@@ -5,6 +5,8 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 ## [Unreleased]
 
 ### Fixed
+- People list: "Email not confirmed" is shown in the Status column. It used to sit inside the email cell, which is cut to fit, so only "…" was left and the address looked cut off.
+- The notice that tells a moderator or support person they cannot save an app's settings is a neutral information box, not the green banner used for "Done".
 - Error pages answer with a real status (404 when something is not there, 502 when an app failed) and one plain sentence, for example "This item doesn't exist any more" or "PixelHop can't be reached right now. Try again in a minute." Raw codes such as `not_found`, `http_405` or a network error only appear in a "Technical details" fold, and only for the owner.
 - Apps only links the pages an app really has. FileHop and PayHop no longer offer Content, Reports and Settings that ended in "http_405"; asking for such a page directly is a plain 404 that says the app doesn't offer it. The same goes for an extension page an app does not declare.
 - An app without an admin connection (RemoteHop) has one page, reached from both its home tile and the side menu, that says it can't be managed here, whether it is up, with "Check again" and "Open site". Its tile says "Offline (can't be reached)" or "Can't be reached since 01:30 UTC" instead of a raw network error; working apps say "Working". The latency and the raw reason are in a tooltip for the owner.

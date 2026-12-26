@@ -488,3 +488,12 @@ html.js .bulk-sure { display:none; }
 .visit-links{display:inline-flex;gap:6px;vertical-align:middle}.visit-links .btn.sm{height:28px;padding:0 10px;font-size:13px}
 table.fit th.w-visit, table.fit td.w-visit{width:1%;white-space:nowrap}
 table.fit td.num, table.fit th.num{text-align:end;font-variant-numeric:tabular-nums}
+
+/* A note is "for your information": a neutral box with an info mark, never the green of "Done" (IMP2-10).
+   .note.err is a problem the reader should know about. */
+.note { display:flex; gap:10px; align-items:flex-start; padding:12px 14px; margin:0 0 14px; border:1px solid var(--line); border-inline-start:3px solid var(--accent); border-radius:12px; background:color-mix(in srgb, var(--accent) 6%, var(--panel)); color:var(--ink); font-size:14px; }
+.note::before { content:"i"; flex:none; display:inline-grid; place-items:center; width:20px; height:20px; border-radius:50%; background:var(--accent); color:var(--panel); font:700 12px/1 var(--hop-font-body, sans-serif); margin-top:1px; }
+.note > p { margin:0; } .note > p + p { margin-top:4px; }
+.note.err { border-inline-start-color:var(--bad); background:color-mix(in srgb, var(--bad) 8%, var(--panel)); }
+.note.err::before { content:"!"; background:var(--bad); }
+.chip.warn { background:color-mix(in srgb, var(--warn) 26%, transparent); color:var(--ink); }

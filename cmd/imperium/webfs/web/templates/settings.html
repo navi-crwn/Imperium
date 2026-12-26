@@ -2,7 +2,7 @@
 {{template "appshell" .Data}}
 <div class="page-head"><h1>{{t "mod.settings"}}</h1>{{if .Data.IsAdmin}}<div class="head-actions"><button class="btn primary" type="submit" form="settings-form">{{t "save"}}</button></div>{{end}}</div>
 {{if .Data.Err}}<p class="flash err">{{.Data.Err}}</p>{{end}}
-{{if not .Data.IsAdmin}}<p class="flash">{{t "settings.only_admin"}}</p>{{end}}
+{{if not .Data.IsAdmin}}<div class="note" role="note"><p>{{t "settings.only_admin"}}</p></div>{{end}}
 <form method="post" action="/apps/{{.Data.App.Slug}}/settings" id="settings-form" class="sect">
   <table class="set-table">
   {{range .Data.Rows}}<tr>

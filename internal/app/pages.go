@@ -71,8 +71,9 @@ func (a *App) usersPage(r *http.Request, rows []userRow, errMsg, next string, ap
 			status += hChip(role, role)
 		}
 		email := esc(u.Email)
+		// An unconfirmed address is said in the Status column: inside the clipped email cell the chip was cut to "…" (IMP2-07).
 		if !u.Verified {
-			email += " " + hChip("", tl(l, "chip.unverified"))
+			status += hChip("warn", tl(l, "chip.email_unconfirmed"))
 		}
 		row := uiRow{PickLabel: tl(l, "bulk.pick_user") + " @" + u.Username, Cells: []uiCell{
 			{template.HTML(`<a href="/users/` + esc(url.PathEscape(u.Sub)) + `">@` + esc(u.Username) + `</a> <span class="muted mono">#` + esc(u.Sub) + `</span>`), "nw"},
