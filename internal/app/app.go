@@ -105,7 +105,7 @@ func (a *App) funcs(l string) template.FuncMap {
 		"pageURL":       pageURL,
 		"cursorURL":     cursorURL,
 		"utcz":          func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
-		"n":             humanAny,
+		"n":             func(v any) string { return humanAnyL(l, v) },
 		"healthOf":      func(slug string) Health { return a.healthSnapshot()[slug] },
 		"reQuote":       reQuote,
 		"has":           func(list []string, x string) bool { return contains(list, x) },

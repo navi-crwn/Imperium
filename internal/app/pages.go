@@ -21,14 +21,30 @@ func ownerCell(l string, r row) template.HTML {
 	return template.HTML(`<span class="muted">` + esc(tl(l, "table.guest")) + `</span>`)
 }
 
-func metricCell(r row) string {
+// metricCell is the one number a content row shows: clicks, views or size. The column header names the unit.
+func metricCell(l string, r row) string {
 	switch {
 	case r.Clicks > 0:
-		return humanInt(r.Clicks) + " clicks"
+		return humanIntL(l, r.Clicks)
 	case r.Views > 0:
-		return humanInt(r.Views) + " views"
+		return humanIntL(l, r.Views)
 	case r.Size > 0:
 		return humanBytes(r.Size)
+	}
+	return ""
+}
+
+// metricLabel names the number column of a content list after what the rows carry (IMP2-12: it had no header).
+func metricLabel(l string, rows []row) string {
+	for _, r := range rows {
+		switch {
+		case r.Clicks > 0:
+			return tl(l, "col.clicks")
+		case r.Views > 0:
+			return tl(l, "col.views")
+		case r.Size > 0:
+			return tl(l, "col.size")
+		}
 	}
 	return ""
 }
@@ -104,7 +120,7 @@ func (a *App) contentPage(r *http.Request, ap *db.App, m *Manifest, typ string, 
 	}
 	p := listPage{Title: title, Path: base, Err: errMsg, Empty: tl(l, "content.none"), Hidden: [][2]string{{"type", typ}}}
 	if total > 0 {
-		p.Count = humanInt(int64(total))
+		p.Count = humanIntL(l, int64(total))
 	}
 	if len(m.ContentTypes) > 1 {
 		for _, t := range m.ContentTypes {
@@ -120,7 +136,8 @@ func (a *App) contentPage(r *http.Request, ap *db.App, m *Manifest, typ string, 
 		p.Filters = append(p.Filters, f)
 	}
 	p.Filters = append(p.Filters, uiFilter{Kind: "text", Name: "owner", Label: tl(l, "table.owner"), Value: q.Get("owner")})
-	p.Cols = []uiCol{{Label: tl(l, "table.item")}, {Label: tl(l, "table.owner")}, {Label: tl(l, "table.status")}, {Label: ""}, {Label: tl(l, "chart.date")}}
+	// Visit and Copy link have a column of their own: inside the clipped title cell they were cut off (IMP2-02).
+	p.Cols = []uiCol{{Label: tl(l, "table.item")}, {Label: tl(l, "table.owner")}, {Label: tl(l, "table.status")}, {Label: metricLabel(l, rows), Class: "num"}, {Label: tl(l, "chart.date")}, {Label: tl(l, "col.open"), Class: "w-visit"}}
 	bulk := bulkContentActions(ct)
 	for _, it := range rows {
 		name := it.Title
@@ -131,13 +148,12 @@ func (a *App) contentPage(r *http.Request, ap *db.App, m *Manifest, typ string, 
 		if it.Preview != "" {
 			item = `<img class="thumb sm" src="` + esc(it.Preview) + `" alt=""> `
 		}
-		item += `<a href="` + esc(base+"/"+url.PathEscape(it.Type)+"/"+url.PathEscape(it.ID)) + `" title="` + esc(name) + `">` + esc(name) + `</a> <span class="muted small mono">` + esc(it.ID) + `</span>`
-		item += string(visitButtons(l, it.URL))
+		item += `<a href="` + esc(base+"/"+url.PathEscape(it.Type)+"/"+url.PathEscape(it.ID)) + `" title="` + esc(name) + `">` + esc(name) + `</a>`
 		status := hChip(it.Status, it.Status)
 		for _, f := range it.Flags {
 			status += hChip("", f)
 		}
-		row := uiRow{Pick: it.ID, PickLabel: tl(l, "bulk.pick_item") + " " + name, Cells: []uiCell{{template.HTML(item), "cut"}, {ownerCell(l, it), "nw"}, {template.HTML(status), "nw"}, {txt(metricCell(it)), "small nw"}, {txt(dayOf(it.Created)), "small muted nw"}}}
+		row := uiRow{Pick: it.ID, PickLabel: tl(l, "bulk.pick_item") + " " + name, Cells: []uiCell{{template.HTML(item), "cut"}, {ownerCell(l, it), "nw"}, {template.HTML(status), "nw"}, {txt(metricCell(l, it)), "small nw num"}, {txt(dayOf(it.Created)), "small muted nw"}, {visitButtons(l, it.URL), "nw w-visit"}}}
 		if can && ct != nil {
 			row.Actions = a.itemActions(l, ap.Slug, it.Type, it.ID, name, len(p.Rows), ct.Actions, it.Status, it.Flags, false)
 		}
@@ -264,9 +280,9 @@ func appSummarySection(l, name string, u map[string]any, errText string, kind st
 		kv := []uiKV{{tl(l, "col.status"), chip(u["status"])}}
 		switch kind {
 		case "pixel":
-			kv = append(kv, uiKV{tl(l, "col.images"), txt(humanAny(u["images"]) + suffix(l, u["albums"], "unit.albums"))}, uiKV{tl(l, "col.storage"), txt(humanBytes(u["storage_bytes"]))})
+			kv = append(kv, uiKV{tl(l, "col.images"), txt(humanAnyL(l, u["images"]) + suffix(l, u["albums"], "unit.albums"))}, uiKV{tl(l, "col.storage"), txt(humanBytes(u["storage_bytes"]))})
 		case "note":
-			kv = append(kv, uiKV{tl(l, "col.notes"), txt(humanAny(u["notes"]) + suffix(l, u["notes_public"], "chip.public"))}, uiKV{tl(l, "user.vault"), txt(map[bool]string{true: tl(l, "chip.set"), false: tl(l, "chip.unset")}[u["vault_set"] == true])})
+			kv = append(kv, uiKV{tl(l, "col.notes"), txt(humanAnyL(l, u["notes"]) + suffix(l, u["notes_public"], "chip.public"))}, uiKV{tl(l, "user.vault"), txt(map[bool]string{true: tl(l, "chip.set"), false: tl(l, "chip.unset")}[u["vault_set"] == true])})
 		default:
 			kv = append(kv, uiKV{tl(l, "col.first_sign_in"), datesz(l, fmt.Sprint(u["created_at"]))}, uiKV{tl(l, "col.last_seen"), datesz(l, fmt.Sprint(u["last_seen_at"]))})
 		}
@@ -321,7 +337,7 @@ func (a *App) userDetailPage(r *http.Request, in userDetailIn) detailPage {
 	case "content":
 		var kv []uiKV
 		for _, k := range sortedKeys(u.Counts) {
-			kv = append(kv, uiKV{keyLabel(l, k), txt(humanInt(u.Counts[k]))})
+			kv = append(kv, uiKV{keyLabel(l, k), txt(humanIntL(l, u.Counts[k]))})
 		}
 		d.Sections = append(d.Sections, uiSection{KV: kv, Empty: map[bool]string{true: tl(l, "none")}[len(kv) == 0]})
 		d.Sections = append(d.Sections, appSummarySection(l, "PixelHop", in.Pixel, in.PixelErr, "pixel"), appSummarySection(l, "NoteHop", in.NoteU, in.NoteErr, "note"),
@@ -486,7 +502,7 @@ func jsonCompact(v any) string {
 
 // suffix is " (12 albums)": the count and its unit in parentheses, or nothing when the count is empty.
 func suffix(l string, v any, unitKey string) string {
-	if s := humanAny(v); s != "" && s != "0" {
+	if s := humanAnyL(l, v); s != "" && s != "0" {
 		return " (" + s + " " + tl(l, unitKey) + ")"
 	}
 	return ""

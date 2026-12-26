@@ -246,11 +246,11 @@ func (a *App) bulkChoices(l string, actions []string) [][2]string {
 	return out
 }
 
-func fmtCount(n int64) string {
+func fmtCount(l string, n int64) string {
 	if n <= 0 {
 		return ""
 	}
-	return humanInt(n)
+	return humanIntL(l, n)
 }
 
 func plural(l, key string, n int) string { return fmt.Sprintf(tl(l, key), n) }

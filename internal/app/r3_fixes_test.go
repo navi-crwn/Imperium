@@ -1,6 +1,7 @@
 package app
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 )
@@ -38,5 +39,49 @@ func TestAuditMarksSuccessfulSessionEventsDone(t *testing.T) {
 	body(res)
 	if row := lastAudit(t, a, "logout"); !row.OK {
 		t.Error("logout audit row has OK=false, want true")
+	}
+}
+
+// ownerApp signs an owner in and returns the client and the server, for the page tests below.
+func ownerApp(t *testing.T) (*fakeHop, *App, *http.Client, string) {
+	t.Helper()
+	hop := newFakeHop(t)
+	a, srv := newApp(t, hop)
+	t.Cleanup(srv.Close)
+	hop.ticket = map[string]any{"sub": "1", "username": "boss", "name": "Boss", "email": "b@x", "roles": []string{"owner"}, "mfa": true, "status": "active"}
+	c := client(t)
+	body(login(t, c, srv))
+	return hop, a, c, srv.URL
+}
+
+// IMP2-02: Visit and Copy link sit in a cell of their own, not inside the clipped ("cut") title cell.
+func TestVisitButtonsHaveTheirOwnColumn(t *testing.T) {
+	_, _, c, base := ownerApp(t)
+	page := mustGet(t, c, base+"/apps/pixelhop/content")
+	i := strings.Index(page, `class="visit-links"`)
+	if i < 0 {
+		t.Fatal("no Visit / Copy link on the content row")
+	}
+	td := page[strings.LastIndex(page[:i], "<td"):i]
+	if strings.Contains(td, "cut") {
+		t.Fatalf("Visit / Copy link is inside a clipped cell: %s", td)
+	}
+	if !strings.Contains(td, "w-visit") {
+		t.Fatalf("Visit / Copy link is not in its own column: %s", td)
+	}
+}
+
+// IMP2-06: thousands follow the language: 1,532 in English, 1.532 in Indonesian.
+func TestNumbersFollowTheLanguage(t *testing.T) {
+	for l, want := range map[string]string{"en": "1,532", "id": "1.532", "de": "1.532", "ja": "1,532", "en ": "1,532"} {
+		if got := humanIntL(strings.TrimSpace(l), 1532); got != want {
+			t.Errorf("%s: %q, want %q", l, got, want)
+		}
+	}
+	if got := humanIntL("en", 1234567); got != "1,234,567" {
+		t.Errorf("en millions: %q", got)
+	}
+	if got := humanIntL("en", 999); got != "999" {
+		t.Errorf("en small: %q", got)
 	}
 }

@@ -752,7 +752,7 @@ func TestSidebarAndAppDashboards(t *testing.T) {
 	// PixelHop dashboard: KPIs (bytes humanised), attention, series, latest images, open reports with the manifest's report actions
 	res, _ = c.Get(srv.URL + "/apps/pixelhop")
 	b = body(res)
-	for _, want := range []string{">1.234<", "Open reports", "Bytes uploaded", `class="h100"`, "cat.jpg", "/apps/pixelhop/content/image/img1", "@rani", "nudity",
+	for _, want := range []string{">1,234<", "Open reports", "Bytes uploaded", `class="h100"`, "cat.jpg", "/apps/pixelhop/content/image/img1", "@rani", "nudity",
 		`class="tab on" href="/apps/pixelhop"`, `href="/apps/pixelhop/content?type=image"`, `href="/apps/pixelhop/content"`, `href="/apps/pixelhop/reports"`, `href="/apps/pixelhop/settings"`, "3.7.0"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("pixelhop dashboard missing %q", want)
