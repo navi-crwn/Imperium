@@ -594,7 +594,9 @@ func TestContentModulesFollowTheManifest(t *testing.T) {
 	// list follows the manifest: first content type by default, filters passed through
 	res, _ := c.Get(srv.URL + "/apps/linkhop/content?status=live")
 	b := body(res)
-	for _, want := range []string{"Links", "Bio pages", ">spam<", "@rani", "password", "/apps/linkhop/content/link/9", "/apps/linkhop/x/ip"} {
+	for _, want := range []string{"Links", "Bio pages", ">spam<", "@rani", "password", "/apps/linkhop/content/link/9", "/apps/linkhop/x/ip",
+		// Visit and Copy link on the row itself (no detour through the detail page).
+		`href="https://hel.ink/spam" target="_blank" rel="noopener noreferrer"`, `data-copy="https://hel.ink/spam"`} {
 		if !strings.Contains(b, want) {
 			t.Errorf("content list missing %q", want)
 		}
