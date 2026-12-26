@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -227,5 +228,41 @@ func TestErrorPagesHaveAStatusAndASentence(t *testing.T) {
 	b = mustGet(t, c2, base+"/announcements/99")
 	if strings.Contains(b, "not_found") || strings.Contains(b, "Technical details") {
 		t.Error("a non-owner sees the raw error code")
+	}
+}
+
+// IMP2-07: an unconfirmed email is said in the Status column, outside the clipped email cell.
+func TestUnconfirmedEmailIsInTheStatusColumn(t *testing.T) {
+	hop := newFakeHop(t)
+	a, srv := newApp(t, hop)
+	defer srv.Close()
+	r := httptest.NewRequest("GET", "/users", nil)
+	r = r.WithContext(context.WithValue(r.Context(), ctxSession, &db.Session{Sub: "1", Username: "boss", Roles: []string{"owner"}}))
+	p := a.usersPage(r, []userRow{{Sub: "9", Username: "rani", Email: "rani1@example.test", Status: "active", Verified: false}}, "", "", nil)
+	cells := p.Rows[0].Cells
+	for _, c := range cells {
+		if strings.Contains(c.Class, "cut") && strings.Contains(string(c.HTML), "chip") {
+			t.Errorf("a chip sits in a clipped cell: %s", c.HTML)
+		}
+	}
+	if !strings.Contains(string(cells[3].HTML), "Email not confirmed") {
+		t.Errorf("status cell %q does not say the email is not confirmed", cells[3].HTML)
+	}
+}
+
+// IMP2-10: telling a moderator they can't save is a neutral note, not the green "Done" banner.
+func TestReadOnlySettingsNoteIsNeutral(t *testing.T) {
+	hop := newFakeHop(t)
+	_, srv := newApp(t, hop)
+	defer srv.Close()
+	hop.ticket = map[string]any{"sub": "3", "username": "dewi", "name": "Dewi", "email": "d@x", "roles": []string{"moderator"}, "mfa": true, "status": "active"}
+	c := client(t)
+	body(login(t, c, srv))
+	page := mustGet(t, c, srv.URL+"/apps/pixelhop/settings")
+	if strings.Contains(page, `<p class="flash">`+tl("en", "settings.only_admin")) {
+		t.Error("the read-only notice uses the success banner")
+	}
+	if !strings.Contains(page, `class="note"`) {
+		t.Error("the read-only notice is not a neutral note")
 	}
 }
