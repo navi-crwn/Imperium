@@ -2,9 +2,9 @@ package app
 
 import (
 	"encoding/hex"
-	"io/fs"
 	"encoding/json"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
