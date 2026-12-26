@@ -172,7 +172,7 @@ func (a *App) nav(r *http.Request) navData {
 			na.Href = "/apps/" + ap.Slug
 			na.Items = a.appItems(r, ap.Slug, a.cachedManifest(ap.Slug), path, typ)
 		} else {
-			na.Href = "/apps"
+			na.Href = "/apps/" + ap.Slug // the same page as the home tile: the app's health and a link to its site (IMP2-04)
 		}
 		if ap.Slug == "linkhop" {
 			na.Name = "LinkHop"
@@ -396,25 +396,25 @@ func (a *App) dashboard(w http.ResponseWriter, r *http.Request) {
 	run(func() {
 		health = a.probe(ctx, s, *ap)
 		a.mu.Lock()
-		a.health[ap.Slug] = health
+		a.storeHealth(health)
 		a.mu.Unlock()
 	})
 	run(func() {
 		if err := a.call(ctx, s, ap, "GET", "/stats", nil, &st); err != nil {
-			statsErr = err.Error()
+			statsErr = failLine(a.langOf(r), ap.Name, err)
 		}
 	})
 	if firstCT != nil {
 		run(func() {
 			if err := a.call(ctx, s, ap, "GET", "/content?type="+url.QueryEscape(firstCT.Type)+"&limit=8", nil, &latest); err != nil {
-				latestErr = err.Error()
+				latestErr = failLine(a.langOf(r), ap.Name, err)
 			}
 		})
 	}
 	if m.HasReports() {
 		run(func() {
 			if err := a.call(ctx, s, ap, "GET", "/reports?status=open&limit=6", nil, &reports); err != nil {
-				reportsErr = err.Error()
+				reportsErr = failLine(a.langOf(r), ap.Name, err)
 			}
 		})
 	}
@@ -428,7 +428,7 @@ func (a *App) dashboard(w http.ResponseWriter, r *http.Request) {
 	for i, ext := range exts {
 		run(func() {
 			if err := a.call(ctx, s, ap, "GET", "/x/"+extPath(ext), nil, &opsData[i]); err != nil {
-				opsErr[i] = err.Error()
+				opsErr[i] = failLine(a.langOf(r), ap.Name, err)
 			}
 		})
 	}

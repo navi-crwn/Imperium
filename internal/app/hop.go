@@ -122,6 +122,8 @@ type Health struct {
 	Detail  string
 	Latency time.Duration
 	At      time.Time
+	// DownSince is when the app was first seen down in the current run of failed checks (zero while it works).
+	DownSince time.Time
 }
 
 // probe asks an app how it is: its /hop/health when it implements the
@@ -205,8 +207,9 @@ func (a *App) probeApps(ctx context.Context, s *db.Session, all []db.App) []Heal
 	}
 	wg.Wait()
 	a.mu.Lock()
-	for _, h := range out {
-		a.health[h.Slug] = h
+	for i, h := range out {
+		a.storeHealth(h)
+		out[i] = a.health[h.Slug] // with DownSince carried over
 	}
 	a.mu.Unlock()
 	return out

@@ -184,7 +184,7 @@ func (a *App) annShow(w http.ResponseWriter, r *http.Request) {
 	l, s, id := a.langOf(r), current(r), r.PathValue("id")
 	var n announcement
 	if _, err := a.callHop(r.Context(), s, "GET", "/announcements/"+url.PathEscape(id), nil, &n); err != nil {
-		a.render(w, r, "error.html", tl(l, "ann.title"), map[string]any{"Err": err.Error(), "Back": "/announcements"})
+		a.failApp(w, r, tl(l, "ann.title"), "HOP ID", err, "/announcements")
 		return
 	}
 	d := detailPage{Title: n.Title, Back: "/announcements", BackLabel: tl(l, "ann.title")}
@@ -280,7 +280,7 @@ func (a *App) annEdit(w http.ResponseWriter, r *http.Request) {
 	l, id := a.langOf(r), r.PathValue("id")
 	var n announcement
 	if _, err := a.callHop(r.Context(), current(r), "GET", "/announcements/"+url.PathEscape(id), nil, &n); err != nil {
-		a.render(w, r, "error.html", tl(l, "ann.title"), map[string]any{"Err": err.Error(), "Back": "/announcements"})
+		a.failApp(w, r, tl(l, "ann.title"), "HOP ID", err, "/announcements")
 		return
 	}
 	f := &annForm{ID: n.ID, Heading: tl(l, "ann.edit"), Action: "/announcements/" + url.PathEscape(n.ID), Back: "/announcements/" + url.PathEscape(n.ID),

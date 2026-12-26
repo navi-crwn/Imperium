@@ -251,15 +251,40 @@ func (a *App) withSource(w http.ResponseWriter, r *http.Request) (*db.App, *Mani
 	}
 	ap, ok := a.source(r.Context(), r.PathValue("app"))
 	if !ok {
-		a.render(w, r, "error.html", "App", map[string]any{"Err": "unknown app or no admin API", "Back": "/apps"})
+		a.noAdminApp(w, r)
 		return nil, nil, false
 	}
 	m, err := a.manifest(r.Context(), current(r), ap, r.URL.Query().Get("refresh") == "1")
 	if err != nil {
-		a.render(w, r, "error.html", ap.Name, map[string]any{"Err": a.Tr(r, "err.manifest") + ": " + err.Error(), "Back": "/apps"})
+		a.failApp(w, r, ap.Name, ap.Name, err, "/apps")
 		return nil, nil, false
 	}
 	return ap, m, true
+}
+
+// noAdminApp answers for an app Imperium cannot manage: a registry app without the admin API gets its own small
+// page (its health and a link to the site, IMP2-04), anything else is a plain 404.
+func (a *App) noAdminApp(w http.ResponseWriter, r *http.Request) {
+	l := a.langOf(r)
+	ap, err := a.db.App(r.Context(), r.PathValue("app"))
+	if err != nil || ap == nil || r.URL.Path != "/apps/"+ap.Slug {
+		a.failPage(w, r, http.StatusNotFound, tl(l, "err.h.title"), tl(l, "err.h.unknown_app"), "", "/apps")
+		return
+	}
+	if r.URL.Query().Get("refresh") == "1" {
+		a.probeApps(r.Context(), current(r), []db.App{*ap})
+	}
+	a.render(w, r, "appinfo.html", ap.Name, map[string]any{"App": ap, "Health": a.healthSnapshot()[ap.Slug]})
+}
+
+// needModule answers 404 when the app's manifest does not declare the page asked for (IMP2-03): FileHop and
+// PayHop have no content, reports or settings, and their links used to end in a raw "http_405".
+func (a *App) needModule(w http.ResponseWriter, r *http.Request, ap *db.App, has bool) bool {
+	if has {
+		return true
+	}
+	a.failPage(w, r, http.StatusNotFound, ap.Name, fmt.Sprintf(a.Tr(r, "err.h.no_page"), ap.Name), "", "/apps/"+ap.Slug)
+	return false
 }
 
 // PixelHop applies status predicates to images only: every album row is
@@ -272,7 +297,7 @@ var pixelHopStatuses = []string{"visible", "hidden", "private", "expiring"}
 // GET /apps/{app}/content?type=&q=&status=&owner=&cursor=
 func (a *App) content(w http.ResponseWriter, r *http.Request) {
 	ap, m, ok := a.withSource(w, r)
-	if !ok {
+	if !ok || !a.needModule(w, r, ap, len(m.ContentTypes) > 0) {
 		return
 	}
 	q := r.URL.Query()
@@ -300,7 +325,7 @@ func (a *App) content(w http.ResponseWriter, r *http.Request) {
 		env, err = a.hop.Call(r.Context(), a.target(*ap), actorOf(current(r)), "GET", "/content?"+params.Encode(), nil)
 	}
 	if err != nil {
-		errMsg = err.Error()
+		errMsg = failLine(a.langOf(r), ap.Name, err)
 	} else if env != nil {
 		_ = json.Unmarshal(env.Data, &rows)
 		a.aliasRows(rows)
@@ -320,7 +345,7 @@ func (a *App) item(w http.ResponseWriter, r *http.Request) {
 	typ, id := r.PathValue("type"), r.PathValue("id")
 	env, err := a.hop.Call(r.Context(), a.target(*ap), actorOf(current(r)), "GET", "/content/"+url.PathEscape(typ)+"/"+url.PathEscape(id), nil)
 	if err != nil {
-		a.render(w, r, "error.html", ap.Name, map[string]any{"Err": err.Error(), "Back": "/apps/" + ap.Slug + "/content?type=" + typ})
+		a.failApp(w, r, ap.Name, ap.Name, err, "/apps/"+ap.Slug+"/content?type="+url.QueryEscape(typ))
 		return
 	}
 	var it row
@@ -389,7 +414,7 @@ func (a *App) itemAction(w http.ResponseWriter, r *http.Request) {
 // GET /apps/{app}/reports?status=
 func (a *App) reports(w http.ResponseWriter, r *http.Request) {
 	ap, m, ok := a.withSource(w, r)
-	if !ok {
+	if !ok || !a.needModule(w, r, ap, m.HasReports()) {
 		return
 	}
 	status := r.URL.Query().Get("status")
@@ -399,7 +424,7 @@ func (a *App) reports(w http.ResponseWriter, r *http.Request) {
 	var rows []map[string]any
 	var errMsg string
 	if err := a.call(r.Context(), current(r), ap, "GET", "/reports?status="+url.QueryEscape(status)+"&limit=100", nil, &rows); err != nil {
-		errMsg = err.Error()
+		errMsg = failLine(a.langOf(r), ap.Name, err)
 	}
 	a.render(w, r, "list.html", ap.Name+" · reports", map[string]any{"App": ap, "M": m, "P": a.reportsPage(r, ap, m, rows, errMsg, status, canActIn(current(r), ap.Slug), reportActionChoices(m, rows))})
 }
@@ -665,13 +690,13 @@ func (a *App) contentBulkAction(w http.ResponseWriter, r *http.Request) {
 // GET /apps/{app}/settings
 func (a *App) settings(w http.ResponseWriter, r *http.Request) {
 	ap, m, ok := a.withSource(w, r)
-	if !ok {
+	if !ok || !a.needModule(w, r, ap, m.HasSettings()) {
 		return
 	}
 	var rows []SettingDef
 	var errMsg string
 	if err := a.call(r.Context(), current(r), ap, "GET", "/settings", nil, &rows); err != nil {
-		errMsg = err.Error()
+		errMsg = failLine(a.langOf(r), ap.Name, err)
 	}
 	a.render(w, r, "settings.html", ap.Name+" · settings", map[string]any{"App": ap, "M": m, "Rows": rows, "Err": errMsg, "IsAdmin": isAdmin(current(r))})
 }
@@ -679,8 +704,8 @@ func (a *App) settings(w http.ResponseWriter, r *http.Request) {
 // POST /apps/{app}/settings
 func (a *App) saveSettings(w http.ResponseWriter, r *http.Request) {
 	s := current(r)
-	ap, _, ok := a.withSource(w, r)
-	if !ok {
+	ap, m, ok := a.withSource(w, r)
+	if !ok || !a.needModule(w, r, ap, m.HasSettings()) {
 		return
 	}
 	back := "/apps/" + ap.Slug + "/settings"
@@ -731,7 +756,7 @@ func keysOf(m map[string]any) []string {
 // GET /apps/{app}/x/{ext}: an extension's data, rendered generically.
 func (a *App) extension(w http.ResponseWriter, r *http.Request) {
 	ap, m, ok := a.withSource(w, r)
-	if !ok {
+	if !ok || !a.needModule(w, r, ap, contains(m.Extensions, r.PathValue("ext"))) {
 		return
 	}
 	ext := r.PathValue("ext")
@@ -739,7 +764,7 @@ func (a *App) extension(w http.ResponseWriter, r *http.Request) {
 	var data any
 	var errMsg string
 	if err := a.call(r.Context(), current(r), ap, "GET", "/x/"+extPath(ext)+"?q="+url.QueryEscape(q), nil, &data); err != nil {
-		errMsg = err.Error()
+		errMsg = failLine(a.langOf(r), ap.Name, err)
 	}
 	n := extStep
 	if v, err := strconv.Atoi(r.URL.Query().Get("n")); err == nil && v >= extStep && v <= 1000 {
@@ -753,8 +778,8 @@ func (a *App) extension(w http.ResponseWriter, r *http.Request) {
 // POST /apps/{app}/x/{ext}/actions: free-form action with p_* params.
 func (a *App) extensionAction(w http.ResponseWriter, r *http.Request) {
 	s := current(r)
-	ap, _, ok := a.withSource(w, r)
-	if !ok {
+	ap, m, ok := a.withSource(w, r)
+	if !ok || !a.needModule(w, r, ap, contains(m.Extensions, r.PathValue("ext"))) {
 		return
 	}
 	ext := r.PathValue("ext")

@@ -1,0 +1,141 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/navi-crwn/imperium/internal/hopproto"
+)
+
+// Errors as people read them (IMP-10, IMP2-04). A page that failed answers with a real status (404 for something
+// that is not there, 502 when an app failed) and one plain sentence; the raw error ("http_405", "dial tcp …") only
+// appears in a "Technical details" fold, and only for the owner.
+
+// failKind sorts an error from an app or HOP ID into what a person can act on.
+func failKind(err error) string {
+	var ae *hopproto.APIError
+	if errors.As(err, &ae) {
+		switch {
+		case ae.Status == http.StatusNotFound || ae.Code == "not_found":
+			return "not_found"
+		case ae.Status == http.StatusMethodNotAllowed:
+			return "no_page"
+		case ae.Status == http.StatusUnauthorized || ae.Status == http.StatusForbidden || ae.Code == "bad_signature":
+			return "refused"
+		case ae.Status >= 500:
+			return "broken"
+		}
+		return "refused"
+	}
+	msg := ""
+	if err != nil {
+		msg = err.Error()
+	}
+	switch msg {
+	case "http_404":
+		return "not_found"
+	case "http_405":
+		return "no_page"
+	}
+	var ne net.Error
+	if errors.As(err, &ne) || errors.Is(err, context.DeadlineExceeded) || strings.Contains(msg, "connection refused") || strings.Contains(msg, "no such host") {
+		return "unreachable"
+	}
+	if strings.HasPrefix(msg, "http_5") {
+		return "broken"
+	}
+	return "unreachable"
+}
+
+// failText is the status, the sentence and the technical text for an error of the named app.
+func failText(l, app string, err error) (int, string, string) {
+	tech := ""
+	if err != nil {
+		tech = err.Error()
+	}
+	switch k := failKind(err); k {
+	case "not_found":
+		return http.StatusNotFound, tl(l, "err.h.not_found"), tech
+	case "no_page":
+		return http.StatusNotFound, fmt.Sprintf(tl(l, "err.h.no_page"), app), tech
+	default:
+		return http.StatusBadGateway, fmt.Sprintf(tl(l, "err.h."+k), app), tech
+	}
+}
+
+// failLine is failText's sentence alone, for an error shown inside a page that did load (a list, a card).
+func failLine(l, app string, err error) string {
+	_, msg, _ := failText(l, app, err)
+	return msg
+}
+
+// fail renders the error page for err: the right status, a sentence, and the raw error for the owner only.
+func (a *App) failApp(w http.ResponseWriter, r *http.Request, title, app string, err error, back string) {
+	st, msg, tech := failText(a.langOf(r), app, err)
+	a.failPage(w, r, st, title, msg, tech, back)
+}
+
+// failPage renders error.html with a status; tech is only passed on for the owner.
+func (a *App) failPage(w http.ResponseWriter, r *http.Request, status int, title, msg, tech, back string) {
+	if !isOwner(current(r)) {
+		tech = ""
+	}
+	a.renderStatus(w, r, status, "error.html", title, map[string]any{"Err": msg, "Tech": tech, "Back": back})
+}
+
+// healthLine is the one line a tile or a card says about an app: "Working", "Under maintenance",
+// "Offline since 01:30", "Not checked yet". The latency and the raw error go into the tooltip (healthTip).
+func healthLine(l string, h Health) string {
+	switch {
+	case h.Status == "maint":
+		return tl(l, "status.maint")
+	case !h.Known:
+		return tl(l, "health.unknown")
+	case h.OK:
+		return tl(l, "health.ok")
+	case !h.DownSince.IsZero():
+		return fmt.Sprintf(tl(l, "health.down_since"), clockOf(h.DownSince))
+	}
+	return tl(l, "health.down")
+}
+
+// healthTip is the tooltip of a tile: the latency when it works, the raw reason when it does not.
+func healthTip(l string, h Health) string {
+	if !h.Known {
+		return ""
+	}
+	if h.OK {
+		tip := fmt.Sprintf("%d ms", h.Latency.Milliseconds())
+		if h.Version != "" {
+			tip += " · " + versionLabel(l, h.Version)
+		}
+		return tip
+	}
+	return h.Detail
+}
+
+// clockOf is "01:30" for a time today (UTC, as the rest of the server-side text) and "26 Dec 01:30" before that.
+func clockOf(t time.Time) string {
+	t = t.UTC()
+	if t.Format("2006-01-02") == time.Now().UTC().Format("2006-01-02") {
+		return t.Format("15:04") + " UTC"
+	}
+	return t.Format("2006-01-02 15:04") + " UTC"
+}
+
+// storeHealth keeps the newest health of an app and remembers since when it has been down.
+func (a *App) storeHealth(h Health) {
+	if h.Known && !h.OK && h.Status != "maint" {
+		if prev, ok := a.health[h.Slug]; ok && prev.Known && !prev.OK && !prev.DownSince.IsZero() {
+			h.DownSince = prev.DownSince
+		} else if h.DownSince.IsZero() {
+			h.DownSince = h.At
+		}
+	}
+	a.health[h.Slug] = h
+}

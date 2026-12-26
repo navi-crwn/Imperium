@@ -119,6 +119,9 @@ func (a *App) funcs(l string) template.FuncMap {
 		"actionLabel":   func(x string) string { return actionLabel(l, x) },
 		"confirmAction": confirmAction,
 		"appMark":       appMark,
+		"healthLine":    func(h Health) string { return healthLine(l, h) },
+		"healthTip":     func(h Health) string { return healthTip(l, h) },
+		"webURL":        webURL,
 	}
 }
 
@@ -403,6 +406,9 @@ type page struct {
 	UI      string // "clean" when the reader chose the optional Clean style (cookie hop_ui)
 	Data    any
 }
+
+// Owner says whether the reader is the owner: only the owner sees the technical details of an error.
+func (p page) Owner() bool { return isOwner(p.Session) }
 
 func (a *App) render(w http.ResponseWriter, r *http.Request, name, title string, data any) {
 	a.renderStatus(w, r, http.StatusOK, name, title, data)
