@@ -379,7 +379,7 @@ func (a *App) fbList(w http.ResponseWriter, r *http.Request) {
 		rows = nil
 	} else if env.Page != nil {
 		if env.Page.Total > 0 {
-			p.Count = humanInt(int64(env.Page.Total))
+			p.Count = humanIntL(a.langOf(r), int64(env.Page.Total))
 		}
 		if env.Page.Next != "" {
 			p.Next = cursorURL("/feedback", f, env.Page.Next)

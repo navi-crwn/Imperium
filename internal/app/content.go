@@ -745,9 +745,9 @@ func (a *App) extension(w http.ResponseWriter, r *http.Request) {
 	if v, err := strconv.Atoi(r.URL.Query().Get("n")); err == nil && v >= extStep && v <= 1000 {
 		n = v / extStep * extStep
 	}
-	tbls := pageTables(tables(data), q, n)
+	tbls := pageTables(tables(a.langOf(r), data), q, n)
 	a.render(w, r, "extension.html", ap.Name+" · "+extLabel(a.langOf(r), ext), map[string]any{"App": ap, "M": m, "Ext": ext, "Data": data, "Tables": tbls, "N": n, "NextN": n + extStep, "Raw": jsonPretty(data), "Err": errMsg, "Q": q,
-		"IsAdmin": isAdmin(current(r)), "Actions": extPlainActions(extActions[ext]), "Dialogs": a.extDialogs(a.langOf(r), ap.Slug, ext), "KV": kvRows(data)})
+		"IsAdmin": isAdmin(current(r)), "Actions": extPlainActions(extActions[ext]), "Dialogs": a.extDialogs(a.langOf(r), ap.Slug, ext), "KV": kvRows(a.langOf(r), data)})
 }
 
 // POST /apps/{app}/x/{ext}/actions: free-form action with p_* params.
@@ -830,7 +830,7 @@ type table struct {
 }
 
 // tables turns {name: [ {..}, .. ], ...} or [ {..} ] into renderable tables.
-func tables(data any) []table {
+func tables(l string, data any) []table {
 	var out []table
 	add := func(name string, list []any) {
 		if len(list) == 0 {
@@ -857,10 +857,10 @@ func tables(data any) []table {
 			var r []string
 			if m, ok := it.(map[string]any); ok {
 				for _, c := range cols {
-					r = append(r, cell(m[c]))
+					r = append(r, cell(l, m[c]))
 				}
 			} else {
-				r = append(r, cell(it))
+				r = append(r, cell(l, it))
 			}
 			t.Rows = append(t.Rows, r)
 		}
@@ -882,7 +882,7 @@ func tables(data any) []table {
 	return out
 }
 
-func cell(v any) string {
+func cell(l string, v any) string {
 	switch x := v.(type) {
 	case nil:
 		return ""
@@ -890,7 +890,7 @@ func cell(v any) string {
 		return x
 	case float64:
 		if x == float64(int64(x)) {
-			return humanInt(int64(x))
+			return humanIntL(l, int64(x))
 		}
 		return strings.TrimRight(strings.TrimRight(jsonPretty(x), "0"), ".")
 	case bool:

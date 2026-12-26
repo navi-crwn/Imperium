@@ -141,28 +141,43 @@ func datesz(l, v string) template.HTML {
 	return template.HTML(template.HTMLEscapeString(v))
 }
 
-func humanInt(n int64) string {
-	s := strconv.FormatInt(n, 10)
-	if len(s) <= 3 {
-		return s
+// thousandsSep is the digit-group separator of each language: "1,532" in English, "1.532" in Indonesian (IMP2-06).
+var thousandsSep = map[string]string{"en": ",", "zh-CN": ",", "ja": ",", "de": ".", "id": ".", "pt-BR": ".", "es": ".", "fr": "\u202f", "ru": "\u00a0"}
+
+// humanIntL writes n with the thousands separator of language l.
+func humanIntL(l string, n int64) string {
+	sep, ok := thousandsSep[l]
+	if !ok {
+		sep = ","
 	}
+	neg := n < 0
+	if neg {
+		n = -n
+	}
+	s := strconv.FormatInt(n, 10)
 	var out []string
 	for len(s) > 3 {
 		out = append([]string{s[len(s)-3:]}, out...)
 		s = s[:len(s)-3]
 	}
-	return s + "." + strings.Join(out, ".")
+	if len(out) > 0 {
+		s += sep + strings.Join(out, sep)
+	}
+	if neg {
+		s = "-" + s
+	}
+	return s
 }
 
-// humanAny formats any integer-ish value with thousands separators.
-func humanAny(v any) string {
+// humanAnyL formats any integer-ish value with the thousands separator of language l.
+func humanAnyL(l string, v any) string {
 	switch x := v.(type) {
 	case int:
-		return humanInt(int64(x))
+		return humanIntL(l, int64(x))
 	case int64:
-		return humanInt(x)
+		return humanIntL(l, x)
 	case float64:
-		return humanInt(int64(x))
+		return humanIntL(l, int64(x))
 	case string:
 		return x
 	default:

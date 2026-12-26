@@ -258,7 +258,7 @@ type opsCard struct {
 }
 
 func (a *App) opsCard(l, ext string, data any, err string) opsCard {
-	c := opsCard{Ext: ext, Label: extLabel(l, ext), Err: err, KV: kvRows(data), Tables: tables(data)}
+	c := opsCard{Ext: ext, Label: extLabel(l, ext), Err: err, KV: kvRows(l, data), Tables: tables(l, data)}
 	for i := range c.Tables {
 		if len(c.Tables[i].Rows) > dashRows {
 			c.Tables[i].Rows = c.Tables[i].Rows[:dashRows]
@@ -310,7 +310,7 @@ func (a *App) kpis(l, slug string, raw map[string]int64) (all, attention []kpi) 
 	keys = append(keys, rest...)
 	for _, k := range keys {
 		v := raw[k]
-		item := kpi{Key: k, Label: kpiLabel(l, k), Value: humanInt(v)}
+		item := kpi{Key: k, Label: kpiLabel(l, k), Value: humanIntL(l, v)}
 		if isBytesKey(k) {
 			item.Value = humanBytes(v)
 		}
@@ -350,7 +350,7 @@ func (a *App) seriesViews(l string, raw map[string][][2]any) []seriesView {
 // kvRow is one scalar of an extension's answer (the queue worker's heartbeat, …).
 type kvRow struct{ Key, Value string }
 
-func kvRows(data any) []kvRow {
+func kvRows(l string, data any) []kvRow {
 	m, ok := data.(map[string]any)
 	if !ok {
 		return nil
@@ -363,7 +363,7 @@ func kvRows(data any) []kvRow {
 		case map[string]any, []any:
 			continue
 		}
-		out = append(out, kvRow{Key: k, Value: cell(m[k])})
+		out = append(out, kvRow{Key: k, Value: cell(l, m[k])})
 	}
 	return out
 }
