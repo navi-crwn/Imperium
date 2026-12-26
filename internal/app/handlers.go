@@ -159,9 +159,12 @@ func (a *App) users(w http.ResponseWriter, r *http.Request) {
 	var errMsg, next string
 	env, err := a.callHop(r.Context(), current(r), "GET", path, nil, &rows)
 	if err != nil {
-		errMsg = err.Error()
+		errMsg = failLine(a.langOf(r), "HOP ID", err)
 	} else if env.Page != nil {
 		next = env.Page.Next
+	}
+	if err == nil && len(rows) == 0 && q.Get("role") == "owner" && q.Get("cursor") == "" {
+		rows, next = a.ownersByScan(r, q), "" // IMP-04: older HOP ID finds no owner under role=owner
 	}
 	for i := range rows {
 		if alias := a.cfg.Alias(rows[i].Username, rows[i].Email); alias != "" {
@@ -170,6 +173,33 @@ func (a *App) users(w http.ResponseWriter, r *http.Request) {
 	}
 	apps, _ := a.db.Apps(r.Context())
 	a.render(w, r, "list.html", a.Tr(r, "users.title"), map[string]any{"P": a.usersPage(r, rows, errMsg, next, apps)})
+}
+
+// ownersByScan finds the owners when HOP ID's role=owner filter answered nothing. HOP ID adds "owner" on the fly to
+// the account named by SUPERADMIN_EMAIL and has no roles row for it, so its filter misses that account (IMP-04),
+// while the unfiltered list shows the role. The first pages of the unfiltered list (same search and status) are
+// read and the owners kept; owners are few, so this stays cheap.
+func (a *App) ownersByScan(r *http.Request, q url.Values) []userRow {
+	var out []userRow
+	cursor := ""
+	for page := 0; page < 5; page++ {
+		var rows []userRow
+		path := "/users?" + url.Values{"q": {q.Get("q")}, "status": {q.Get("status")}, "cursor": {cursor}, "limit": {"100"}}.Encode()
+		env, err := a.callHop(r.Context(), current(r), "GET", path, nil, &rows)
+		if err != nil {
+			break
+		}
+		for _, u := range rows {
+			if contains(u.Roles, "owner") {
+				out = append(out, u)
+			}
+		}
+		if env.Page == nil || env.Page.Next == "" || env.Page.Next == cursor {
+			break
+		}
+		cursor = env.Page.Next
+	}
+	return out
 }
 
 // roleOptions are the roles a form offers: the hub-wide ones, admin:<app> for every registered app (HOP ID

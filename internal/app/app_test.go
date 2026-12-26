@@ -50,6 +50,7 @@ type fakeHop struct {
 	failAction     string                         // an action name HOP ID refuses with a 500 (empty: none)
 	ann            *fakehub.Store                 // HOP ID's announcements (the contract in docs/announcements-contract.md)
 	fb             *fakehub.Feedback              // HOP ID's feedback inbox (the routes of /api/hop/feedback)
+	users          func(q url.Values) string      // overrides HOP ID's answer for GET /api/hop/users when set
 
 	// mu guards the fields below. The handlers run on the fake servers'
 	// goroutines (including the sign-in's background registry sync) while the
@@ -249,6 +250,10 @@ func newFakeHop(t *testing.T) *fakeHop {
 		_, _ = w.Write([]byte(`{"ok":true,"data":[{"kind":"user","id":"26","label":"` + label + `"}]}`))
 	}))
 	mux.HandleFunc("GET /api/hop/users", api(func(w http.ResponseWriter, r *http.Request, _ []byte) {
+		if f.users != nil {
+			_, _ = w.Write([]byte(f.users(r.URL.Query())))
+			return
+		}
 		_, _ = w.Write([]byte(`{"ok":true,"data":[{"sub":"26","username":"rani","name":"Rani","email":"r@x","status":"active","roles":[],"verified":true,"links":3}],"page":{"next":"26"}}`))
 	}))
 	mux.HandleFunc("GET /api/hop/users/26", api(func(w http.ResponseWriter, r *http.Request, _ []byte) {

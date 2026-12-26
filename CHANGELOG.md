@@ -5,6 +5,7 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 ## [Unreleased]
 
 ### Fixed
+- People › Role "owner" lists the owner again. HOP ID's own filter misses the owner set by `SUPERADMIN_EMAIL` (that account has no roles row); when it answers nothing, Imperium now looks through the unfiltered list and keeps the owners. The real fix belongs in HOP ID's users API.
 - An item's page no longer repeats its creation time, no longer lists the raw list of actions, and leaves out empty values (`null`, `[]`). The uploader's IP address is shown to owners and admins only, as on Feedback. A local install on plain http can show the previews of apps on the same machine; an https server is unchanged.
 - People list: "Email not confirmed" is shown in the Status column. It used to sit inside the email cell, which is cut to fit, so only "…" was left and the address looked cut off.
 - The notice that tells a moderator or support person they cannot save an app's settings is a neutral information box, not the green banner used for "Done".
