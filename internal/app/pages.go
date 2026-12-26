@@ -285,7 +285,7 @@ func (a *App) rolesForm(l, id string, options, held []string, admin bool) templa
 		if contains(held, o) {
 			chk = " checked"
 		}
-		b.WriteString(`<label class="check role"><input type="checkbox" name="roles" value="` + esc(o) + `"` + chk + dis + `><span><b>` + esc(o) + `</b><small class="muted">` + esc(desc) + `</small></span></label>`)
+		b.WriteString(`<label class="check role"><input type="checkbox" name="roles" value="` + esc(o) + `"` + chk + dis + `><span><b>` + esc(keyLabel(l, o)) + `</b><small class="muted">` + esc(desc) + `</small></span></label>`)
 	}
 	b.WriteString(`</div>`)
 	if admin {
