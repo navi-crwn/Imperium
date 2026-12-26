@@ -49,6 +49,33 @@ func metricLabel(l string, rows []row) string {
 	return ""
 }
 
+// typeLabel names a content type in the reader's language ("Gambar" for image), else as the app calls it.
+func typeLabel(l, typ string, ct *ContentType) string {
+	if v := tl(l, "grp."+typ); v != "grp."+typ {
+		return v
+	}
+	if ct != nil && ct.Label != "" {
+		return ct.Label
+	}
+	return plainWords(typ)
+}
+
+// contentStatuses are the choices of the Status filter when the app sends no list: the common ones, those seen
+// on this page, and the one asked for, so a select never loses the current value.
+func contentStatuses(rows []row, current string) []string {
+	out := []string{"live", "hidden", "disabled", "expiring"}
+	add := func(s string) {
+		if s != "" && !contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	for _, r := range rows {
+		add(r.Status)
+	}
+	add(current)
+	return out
+}
+
 // ---- Users (list) ----
 
 func (a *App) usersPage(r *http.Request, rows []userRow, errMsg, next string, apps []db.App) listPage {
@@ -118,24 +145,25 @@ func (a *App) usersPage(r *http.Request, rows []userRow, errMsg, next string, ap
 func (a *App) contentPage(r *http.Request, ap *db.App, m *Manifest, typ string, ct *ContentType, rows []row, errMsg, next string, total int, status string, statuses []string, can bool) listPage {
 	l, q := a.langOf(r), r.URL.Query()
 	base := "/apps/" + ap.Slug + "/content"
-	title := typ
-	if ct != nil {
-		title = ct.Label
-	}
+	title := typeLabel(l, typ, ct)
 	p := listPage{Title: title, Path: base, Err: errMsg, Empty: tl(l, "content.none"), Hidden: [][2]string{{"type", typ}}}
 	if total > 0 {
 		p.Count = humanIntL(l, int64(total))
 	}
 	if len(m.ContentTypes) > 1 {
 		for _, t := range m.ContentTypes {
-			p.Subnav = append(p.Subnav, navItem{Label: t.Label, Href: base + "?type=" + url.QueryEscape(t.Type), On: t.Type == typ})
+			p.Subnav = append(p.Subnav, navItem{Label: typeLabel(l, t.Type, &t), Href: base + "?type=" + url.QueryEscape(t.Type), On: t.Type == typ})
 		}
 	}
 	p.Filters = []uiFilter{{Kind: "search", Name: "q", Label: tl(l, "f.q"), Value: q.Get("q"), Class: "grow"}}
 	if ap.Slug != "pixelhop" || typ == "image" {
-		f := uiFilter{Kind: "text", Name: "status", Label: tl(l, "f.status"), Value: status}
-		if ap.Slug == "pixelhop" {
-			f.Kind, f.Options = "select", statuses
+		f := uiFilter{Kind: "select", Name: "status", Label: tl(l, "f.status"), Value: status, Options: statuses}
+		if ap.Slug != "pixelhop" { // no list from the app: the statuses this kind of content is known to have (IMP2-12)
+			f.Options = contentStatuses(rows, status)
+		}
+		f.Labels = map[string]string{}
+		for _, o := range f.Options {
+			f.Labels[o] = keyLabel(l, o)
 		}
 		p.Filters = append(p.Filters, f)
 	}

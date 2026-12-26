@@ -157,6 +157,8 @@ var familyText = map[string][9]string{
 	"grp.link":     {"Links", "链接", "Links", "Tautan", "リンク", "Links", "Enlaces", "Liens", "Ссылки"},
 	"grp.image":    {"Images", "图片", "Bilder", "Gambar", "画像", "Imagens", "Imágenes", "Images", "Изображения"},
 	"grp.note":     {"Notes", "笔记", "Notizen", "Catatan", "ノート", "Notas", "Notas", "Notes", "Заметки"},
+	"grp.album":    {"Albums", "相册", "Alben", "Album", "アルバム", "Álbuns", "Álbumes", "Albums", "Альбомы"},
+	"grp.bio":      {"Bio pages", "Bio 页面", "Bio-Seiten", "Halaman bio", "Bio ページ", "Páginas bio", "Páginas bio", "Pages bio", "Bio-страницы"},
 	"grp.bio_page": {"Bio pages", "Bio 页面", "Bio-Seiten", "Halaman bio", "Bio ページ", "Páginas bio", "Páginas bio", "Pages bio", "Bio-страницы"},
 }
 
