@@ -5,3 +5,5 @@ backups/
 tmp/
 node_modules/
 bin/
+start.sh
+data/

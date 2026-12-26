@@ -30,6 +30,8 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - Content lists: "Visit" and "Copy link" have a column of their own at the end of each row. They sat inside the title cell, which is cut to fit, so on a normal screen they could not be seen. The item's technical ID is no longer squeezed in next to its name (it stays on the item's own page). The number column now has a header ("Clicks", "Views" or "Size").
 - Numbers use the separator of the reader's language: "1,532" in English, "1.532" in Indonesian or German. English used to show "1.532", which reads as one point five.
 - The activity log no longer shows every successful sign-in, sign-out, app list refresh and "signed out by HOP ID" as a failure. Each row now has a Result column that says "Done" or "Failed" in words, so the colour is not the only sign. A refresh of the app list that HOP ID refused is written as failed, with the reason.
+### Added
+- install.sh, update.sh and uninstall.sh: install Imperium next to a HOP hub (or with a new one). It registers itself at the hub as the hidden admin client (php artisan hop:app-add imperium), writes .env and start.sh, and runs a self-test. install-family.sh offers it as the admin panel.
 
 ## [1.3.0] - 2026-11-16
 
