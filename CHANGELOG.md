@@ -14,6 +14,7 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - Dialogs open with one sentence that says what will happen, offer quick reasons, and the button carries the action's name. A bulk action asks for its reason once.
 - Extension pages: one button and one dialog per action, asking only for what that action needs (Release asks for the name; the sub-path field is gone).
 - People: filters apply when they change, the pager is at the top and the bottom, dates are relative ("3 days ago"), IDs are hidden, and on a phone the list is a stack of cards.
+- Every content list has a Status choice (LinkHop and NoteHop had a text box to guess "disabled" in), and content types ("Gambar", "Album") and statuses are in the reader's language.
 - The footer is one plain sentence; the version shows to the owner only.
 
 ### Fixed

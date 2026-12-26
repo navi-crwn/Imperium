@@ -235,3 +235,34 @@ func TestFooterIsPlain(t *testing.T) {
 		t.Error("the plain footer is missing")
 	}
 }
+
+// IMP2-12 and IMP2-13: every content list has a Status choice (never a box to guess "disabled" in), and content
+// types and statuses are in the reader's language.
+func TestContentStatusIsAChoiceInTheReadersLanguage(t *testing.T) {
+	if got := contentStatuses([]row{{Status: "phishing"}}, "odd"); !contains(got, "live") || !contains(got, "phishing") || !contains(got, "odd") {
+		t.Errorf("contentStatuses = %v", got)
+	}
+	if got := typeLabel("id", "image", &ContentType{Label: "Images"}); got != "Gambar" {
+		t.Errorf("image in Indonesian = %q", got)
+	}
+	hop, a, c, base := ownerApp(t)
+	waitRegistrySynced(t, a, hop)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/hop/manifest":
+			_, _ = w.Write([]byte(`{"ok":true,"data":{"app":"texthop","capabilities":["admin_api"],"content_types":[{"type":"link","label":"Links","actions":["disable"]}]}}`))
+		case "/hop/content":
+			_, _ = w.Write([]byte(`{"ok":true,"data":[{"id":"1","title":"a","status":"phishing"}]}`))
+		default:
+			_, _ = w.Write([]byte(`{"ok":true,"data":{}}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	if err := a.db.UpsertApp(t.Context(), &db.App{Slug: "texthop", Name: "TextHop", URL: srv.URL, Prefix: "/hop", Status: "active", Capabilities: []string{"admin_api"}, Secret: "tx-secret-that-is-long-enough-1234567890"}); err != nil {
+		t.Fatal(err)
+	}
+	page := mustGet(t, c, base+"/apps/texthop/content")
+	if strings.Contains(page, `type="text" name="status"`) || !strings.Contains(page, `<select id="f-status" name="status">`) || !strings.Contains(page, `>Phishing</option>`) {
+		t.Error("a content list without a status list from the app still has a text box for Status")
+	}
+}
