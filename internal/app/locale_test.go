@@ -38,7 +38,7 @@ func TestExplicitIndonesianConfigStillWorks(t *testing.T) {
 	body(login(t, c2, srv))
 	res, _ := c2.Get(srv.URL + "/users")
 	b := body(res)
-	if !strings.Contains(b, "Pengguna HOP ID") {
+	if !strings.Contains(b, "<h1>Pengguna") {
 		t.Fatal("with IMPERIUM_LANG=id the users page should render the Indonesian catalog")
 	}
 	if !strings.Contains(b, `<html lang="id">`) {
@@ -56,10 +56,10 @@ func TestUnknownLanguageFallsBackToEnglish(t *testing.T) {
 	body(login(t, c, srv))
 	res, _ := c.Get(srv.URL + "/users")
 	b := body(res)
-	if !strings.Contains(b, "HOP ID users") {
+	if !strings.Contains(b, "<h1>People") {
 		t.Fatal("an unknown language should fall back to the English catalog")
 	}
-	if a.T("nav.home") != "Home" {
+	if a.T("nav.home") != "Today" {
 		t.Fatalf("unknown language should fall back to English strings, got %q", a.T("nav.home"))
 	}
 }

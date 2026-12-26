@@ -44,11 +44,11 @@ func postPrefs(t *testing.T, c *http.Client, base string, v url.Values) (string,
 func TestLanguageIsPerReaderAndConfigIsTheDefault(t *testing.T) {
 	c, base, done := prefsLogin(t, "en")
 	defer done()
-	if b := mustGet(t, c, base+"/users"); !strings.Contains(b, "HOP ID users") || !strings.Contains(b, `<html lang="en"`) {
+	if b := mustGet(t, c, base+"/users"); !strings.Contains(b, "<h1>People") || !strings.Contains(b, `<html lang="en"`) {
 		t.Fatal("without a cookie the instance default (en) must apply")
 	}
 	b, res := postPrefs(t, c, base, url.Values{"lang": {"id"}, "next": {"/users"}})
-	if res.Request.URL.Path != "/users" || !strings.Contains(b, "Pengguna HOP ID") || !strings.Contains(b, `<html lang="id"`) {
+	if res.Request.URL.Path != "/users" || !strings.Contains(b, "<h1>Pengguna") || !strings.Contains(b, `<html lang="id"`) {
 		t.Fatalf("after choosing id the page must be Indonesian, got %s", res.Request.URL)
 	}
 	if other := mustGet(t, client(t), base+"/login"); strings.Contains(other, `<html lang="id"`) {

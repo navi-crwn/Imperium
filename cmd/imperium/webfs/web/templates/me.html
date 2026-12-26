@@ -2,7 +2,7 @@
 <h1>@{{.Data.Username}}</h1>
 <div class="card"><table>
 <tr><th>{{t "login.hop_id"}}</th><td class="mono">{{.Data.Sub}}</td></tr><tr><th>{{t "col.name"}}</th><td>{{.Data.Name}}</td></tr><tr><th>{{t "col.email"}}</th><td>{{or .Data.Email "—"}}</td></tr>
-<tr><th>{{t "user.roles"}}</th><td>{{range .Data.Roles}}<span class="chip {{.}}">{{.}}</span>{{end}}</td></tr>
+<tr><th>{{t "user.roles"}}</th><td>{{range .Data.Roles}}<span class="chip {{roleClass .}}">{{label .}}</span>{{end}}</td></tr>
 <tr><th>{{t "login.mfa_chip"}}</th><td>{{if .Data.MFA}}{{t "yes"}}{{else}}{{t "no"}}{{end}}</td></tr>
 <tr><th>{{t "user.session"}}</th><td class="small">{{datez .Data.Created}} → {{datez .Data.Expires}} · {{.Data.IP}} · {{.Data.UA}}</td></tr>
 </table></div>

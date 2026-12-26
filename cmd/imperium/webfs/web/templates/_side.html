@@ -1,12 +1,21 @@
 {{define "side"}}
 <aside class="side" id="side" aria-label="{{t "nav.menu"}}">
-  <nav class="tree">
-    <div class="tree-group">{{t "nav.imperium"}}</div>
-    {{range .Nav.Pages}}<a class="node {{if .On}}on{{end}}" href="{{.Href}}"><span class="ico ico-{{.Kind}}"></span>{{.Label}}{{if .Badge}}<span class="badge" title="{{t "notif.status.new"}}">{{.Badge}}</span>{{end}}</a>{{end}}
-    <div class="tree-group">{{t "nav.apps_group"}}</div>
-    {{range .Nav.Apps}}
-    <a class="node {{if .Open}}on{{end}}" href="{{.Href}}" {{if .Open}}aria-current="page"{{end}} title="{{.URL}}"><img class="app-mark" src="{{appMark .Slug}}" alt="" width="28" height="28"><span class="name">{{.Name}}</span><span class="dot {{if not .Health.Known}}{{else if eq .Health.Status "maint"}}maint{{else if .Health.OK}}ok{{else}}bad{{end}}"></span></a>
-    {{end}}
-  </nav>
+  <div class="side-card">
+    <a href="/" class="brand"><img class="logo" src="/static/imperium.svg" alt="" width="34" height="34"><span class="brand-word">IMPERIUM</span><span class="brand-badge">{{t "tagline"}}</span></a>
+    <nav class="tree">
+      {{range .Nav.Pages}}<a class="node{{if .On}} on{{end}}" href="{{.Href}}"{{if .On}} aria-current="page"{{end}}><span class="ico ico-{{.Kind}}" aria-hidden="true"></span><span class="name">{{.Label}}</span>{{if .Badge}}<span class="badge">{{.Badge}}</span>{{end}}</a>{{end}}
+    </nav>
+    <div class="side-foot">
+      <div class="tree-group">{{t "pal.title"}}</div>
+      <form class="pal-picker" method="post" action="/prefs"><input type="hidden" name="next" value="{{.Next}}">{{$p := .Palette}}
+        <button type="submit" name="palette" value="classic" aria-pressed="{{if eq $p ""}}true{{else}}false{{end}}"><span class="pal-swatch pal-swatch-classic"></span>{{t "pal.classic"}}</button>
+        <button type="submit" name="palette" value="mist" aria-pressed="{{if eq $p "mist"}}true{{else}}false{{end}}"><span class="pal-swatch pal-swatch-mist"></span>{{t "pal.mist"}}</button>
+        <button type="submit" name="palette" value="sand" aria-pressed="{{if eq $p "sand"}}true{{else}}false{{end}}"><span class="pal-swatch pal-swatch-sand"></span>{{t "pal.sand"}}</button>
+      </form>
+      <a class="node node-sm" href="/me"><span class="ico ico-account" aria-hidden="true"></span><span class="name">{{t "nav.my_account"}}</span></a>
+      <form method="post" action="/logout"><button class="node node-sm" type="submit"><span class="ico ico-logout" aria-hidden="true"></span><span class="name">{{t "nav.logout"}}</span></button></form>
+      <a class="part-of" href="https://hel.ink" rel="noopener"><img src="/static/hub-mark.png" alt="" width="20" height="20"><span>{{partOf (t "footer.part_of")}}</span></a>
+    </div>
+  </div>
 </aside>
 {{end}}

@@ -4,6 +4,18 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Changed
+- Imperium looks like the rest of the HOP family: the menu is a rounded card on the left, the top bar is a card, the active row is a pill, and the hub's colour sets (Classic, Mist, Sand) can be picked at the foot of the menu (stored in the same `hop_palette` cookie as the hub). A rose admin accent marks it as the control room.
+- The menu names the jobs instead of the apps: Today, People, Content, Reports, Announcements, Apps, Problems, Feedback, Activity log. The per-app list moved to Apps.
+- Today greets you and starts with one "Needs attention" row (open reports, new feedback, app problems, apps offline), each a link to the list.
+- Reports is one queue across all apps, newest first, with the subject as a link (a small picture for an image file) and the app's own actions; "Dismiss" reads "Keep it (close report)". After an action you are back on the queue.
+- Content opens the first app with content; chips on top switch app.
+- Statuses, kinds and roles are words in every language ("Suspended", "LinkHop admin"), never keys. The activity log reads as sentences ("Signed in", "Changed LinkHop settings — reason"); the raw key, IP and JSON are in a "Technical details" fold for the owner.
+- Dialogs open with one sentence that says what will happen, offer quick reasons, and the button carries the action's name. A bulk action asks for its reason once.
+- Extension pages: one button and one dialog per action, asking only for what that action needs (Release asks for the name; the sub-path field is gone).
+- People: filters apply when they change, the pager is at the top and the bottom, dates are relative ("3 days ago"), IDs are hidden, and on a phone the list is a stack of cards.
+- The footer is one plain sentence; the version shows to the owner only.
+
 ### Fixed
 - People › Role "owner" lists the owner again. HOP ID's own filter misses the owner set by `SUPERADMIN_EMAIL` (that account has no roles row); when it answers nothing, Imperium now looks through the unfiltered list and keeps the owners. The real fix belongs in HOP ID's users API.
 - An item's page no longer repeats its creation time, no longer lists the raw list of actions, and leaves out empty values (`null`, `[]`). The uploader's IP address is shown to owners and admins only, as on Feedback. A local install on plain http can show the previews of apps on the same machine; an https server is unchanged.

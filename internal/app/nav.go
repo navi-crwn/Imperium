@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/url"
 	"sort"
@@ -62,12 +63,40 @@ func plainWords(k string) string {
 // keyLabel is the label of a key an app reports (a count, a column, a table name): the
 // translated KPI or label when there is one, else the key spelled out. Never raw underscores.
 func keyLabel(l, k string) string {
-	for _, p := range []string{"kpi.", "lbl."} {
+	if app, ok := strings.CutPrefix(k, "admin:"); ok { // admin:linkhop -> "LinkHop admin"
+		return fmt.Sprintf(tl(l, "role.admin_of"), appName(app))
+	}
+	for _, p := range []string{"kpi.", "lbl.", "st.", "role.name."} {
 		if v := tl(l, p+k); v != p+k {
 			return v
 		}
 	}
 	return plainWords(k)
+}
+
+// appName spells an app slug the way people write it.
+func appName(slug string) string {
+	switch slug {
+	case "hub":
+		return "HOP ID"
+	case "linkhop":
+		return "LinkHop"
+	}
+	if strings.HasSuffix(slug, "hop") && len(slug) > 3 {
+		return strings.ToUpper(slug[:1]) + slug[1:len(slug)-3] + "Hop"
+	}
+	return plainWords(slug)
+}
+
+// stChip is a status, kind or role as a coloured chip with a word on it, never the raw key (IMP2-13).
+func stChip(l, k string) string { return hChip(roleClass(k), keyLabel(l, k)) }
+
+// roleClass is the chip colour for a key: app admin roles share the admin colour.
+func roleClass(k string) string {
+	if strings.HasPrefix(k, "admin:") {
+		return "admin"
+	}
+	return k
 }
 
 // splitTabs separates the tabs of an app: the main ones, and the extension tabs that go
@@ -147,19 +176,7 @@ func (a *App) nav(r *http.Request) navData {
 	typ := r.URL.Query().Get("type")
 	sess := current(r)
 	global := globalRole(sess)
-	n := navData{Global: global, Pages: []navItem{{Label: a.Tr(r, "nav.home"), Href: "/", Kind: "home", On: path == "/"}}}
-	if global {
-		n.Pages = append(n.Pages, navItem{Label: a.Tr(r, "nav.users"), Href: "/users", Kind: "users", On: path == "/users" || strings.HasPrefix(path, "/users/")})
-	}
-	n.Pages = append(n.Pages,
-		navItem{Label: a.Tr(r, "nav.apps"), Href: "/apps", Kind: "apps", On: path == "/apps"},
-		navItem{Label: a.Tr(r, "nav.notifications"), Href: "/notifications", Kind: "notifications", On: strings.HasPrefix(path, "/notifications"), Badge: a.newErrors(r)})
-	if fbAllowed(sess) {
-		n.Pages = append(n.Pages, navItem{Label: a.Tr(r, "nav.feedback"), Href: "/feedback", Kind: "feedback", On: strings.HasPrefix(path, "/feedback"), Badge: a.feedbackBadge(r)})
-	}
-	if global {
-		n.Pages = append(n.Pages, navItem{Label: a.Tr(r, "nav.audit"), Href: "/audit", Kind: "audit", On: path == "/audit"})
-	}
+	n := navData{Global: global, Pages: a.menuPages(r)}
 	health := a.healthSnapshot()
 	current := ""
 	if rest, ok := strings.CutPrefix(path, "/apps/"); ok {

@@ -118,7 +118,7 @@ func TestOwnerSeesListDetailBadgeAndFilters(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("list: %d", code)
 	}
-	for _, want := range []string{"Notifications", "GET /l/{code}", "GET /i/{id}", `href="/notifications/` + fmt.Sprint(lh) + `"`, `class="badge"`, ">2</span>", "New · 2", "Resolved · 1", "All · 3"} {
+	for _, want := range []string{"Problems", "GET /l/{code}", "GET /i/{id}", `href="/notifications/` + fmt.Sprint(lh) + `"`, `class="badge"`, ">2</span>", "New · 2", "Resolved · 1", "All · 3"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("list lacks %q", want)
 		}
@@ -337,7 +337,7 @@ func TestHomeShowsNewErrors(t *testing.T) {
 	seed(t, a, "linkhop", "GET /l/{code}", nil)
 	c := signedIn(t, hop, srv, "boss", "owner")
 	_, b := get(t, c, srv.URL+"/")
-	if !strings.Contains(b, "New notifications") || !strings.Contains(b, `href="/notifications?status=new"`) {
+	if !strings.Contains(b, "App problems") || !strings.Contains(b, `href="/notifications?status=new"`) {
 		t.Error("home page lacks the new-errors card")
 	}
 }

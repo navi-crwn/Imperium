@@ -2610,6 +2610,16 @@ const (
 )
 
 // themeOf is "light" or "dark" when the reader chose one, "" to follow the system.
+// paletteCookie is the colour set the hub uses too (Classic, Mist, Sand).
+const paletteCookie = "hop_palette"
+
+func paletteOf(r *http.Request) string {
+	if c, err := r.Cookie(paletteCookie); err == nil && (c.Value == "mist" || c.Value == "sand") {
+		return c.Value
+	}
+	return ""
+}
+
 func themeOf(r *http.Request) string {
 	if c, err := r.Cookie(themeCookie); err == nil && (c.Value == "light" || c.Value == "dark") {
 		return c.Value
@@ -2630,6 +2640,12 @@ func (a *App) prefs(w http.ResponseWriter, r *http.Request) {
 		if l := normLang(v); catalog[l] != nil {
 			set(langCookie, l, false)
 		}
+	}
+	switch v := r.FormValue("palette"); v {
+	case "mist", "sand":
+		set(paletteCookie, v, false)
+	case "classic":
+		set(paletteCookie, "", true)
 	}
 	switch v := r.FormValue("theme"); v {
 	case "light", "dark":

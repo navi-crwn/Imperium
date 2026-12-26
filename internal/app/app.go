@@ -122,6 +122,36 @@ func (a *App) funcs(l string) template.FuncMap {
 		"healthLine":    func(h Health) string { return healthLine(l, h) },
 		"healthTip":     func(h Health) string { return healthTip(l, h) },
 		"webURL":        webURL,
+		"roleClass":     roleClass,
+		"audit":         func(e db.Audit) string { return auditText(l, e) },
+		"appName":       func(v any) string { return appName(str(v)) },
+		"lastPart": func(v any) string {
+			s := str(v)
+			if i := strings.LastIndex(s, "."); i >= 0 {
+				return s[i+1:]
+			}
+			return s
+		},
+		"colLabel": func(cols []uiCol, i int) string {
+			if i < len(cols) {
+				return cols[i].Label
+			}
+			return ""
+		},
+		"dlgWhat": func(action, target string) string { return dlgWhat(l, action, target) },
+		"reasons": func() []string {
+			out := make([]string, len(reasonPresets))
+			for i, k := range reasonPresets {
+				out[i] = tl(l, k)
+			}
+			return out
+		},
+		"initial": func(s string) string {
+			for _, r := range s {
+				return strings.ToUpper(string(r))
+			}
+			return "?"
+		},
 	}
 }
 
@@ -169,6 +199,8 @@ func (a *App) Handler() http.Handler {
 	m.HandleFunc("GET /feedback/{id}", a.member(a.fbShow))
 	m.HandleFunc("GET /feedback/{id}/screenshot", a.member(a.fbShot))
 	m.HandleFunc("POST /feedback/{id}/actions", a.member(a.fbAction))
+	m.HandleFunc("GET /content", a.member(a.contentHub))
+	m.HandleFunc("GET /reports", a.member(a.reportsQueue))
 	m.HandleFunc("GET /apps", a.member(a.apps))
 	m.HandleFunc("POST /apps/sync", a.member(a.appsSync))
 	m.HandleFunc("GET /apps/{app}", a.member(a.dashboard))
@@ -413,6 +445,7 @@ type page struct {
 	Next    string // path plus query of this page, for the preference forms to come back to
 	Theme   string // "light" or "dark" when the reader chose one (cookie hop_theme)
 	UI      string // "clean" when the reader chose the optional Clean style (cookie hop_ui)
+	Palette string // "mist" or "sand" when the reader chose a colour set (cookie hop_palette, as on the hub); "" is Classic
 	Data    any
 }
 
@@ -431,7 +464,7 @@ func (a *App) renderStatus(w http.ResponseWriter, r *http.Request, status int, n
 			d["Items"] = a.appItems(r, ap.Slug, m, r.URL.Path, r.URL.Query().Get("type"))
 		}
 	}
-	p := page{Title: title, Session: current(r), Path: r.URL.Path, Next: r.URL.RequestURI(), Query: r.URL.Query().Get("q"), Version: a.cfg.Version, UI: uiStyle(r), Theme: themeOf(r), Data: data}
+	p := page{Title: title, Session: current(r), Path: r.URL.Path, Next: r.URL.RequestURI(), Query: r.URL.Query().Get("q"), Version: a.cfg.Version, UI: uiStyle(r), Theme: themeOf(r), Palette: paletteOf(r), Data: data}
 	if p.Session != nil {
 		p.Nav = a.nav(r)
 	}

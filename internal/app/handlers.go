@@ -42,7 +42,7 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 	var statsErr string
 	if hubWide {
 		if _, err := a.callHop(r.Context(), s, "GET", "/stats", nil, &st); err != nil {
-			statsErr = err.Error()
+			statsErr = failLine(a.langOf(r), "HOP ID", err)
 		}
 	}
 	kpiOrder := []string{"users", "users_new_7d", "users_suspended"}
@@ -52,7 +52,17 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 			attention[k] = v
 		}
 	}
+	l := a.langOf(r)
+	fb, probs := a.feedbackBadge(r), a.newErrors(r)
+	_, reps, _ := a.openReports(r, "")
+	ok := 0
+	for _, h := range health {
+		if h.OK {
+			ok++
+		}
+	}
 	a.render(w, r, "home.html", a.Tr(r, "nav.home"), map[string]any{
+		"Greeting": greeting(l, s.Username, time.Now()), "Todo": needsAttention(l, len(reps), fb, probs, health), "AppsOK": ok,
 		"Health": health, "Stats": st, "StatsErr": statsErr, "KPIOrder": kpiOrder, "Attention": attention,
 		"Series": a.seriesViews(a.langOf(r), st.Series), "NewErrors": a.newErrors(r), "HubWide": hubWide,
 	})
@@ -638,7 +648,7 @@ func (a *App) audit(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		if _, err := a.callHop(r.Context(), current(r), "GET", "/audit?limit="+strconv.Itoa(n+1), nil, &remote); err != nil {
-			errMsg = err.Error()
+			errMsg = failLine(a.langOf(r), "HOP ID", err)
 		}
 		if more = len(remote) > n; more {
 			remote = remote[:n]
