@@ -100,11 +100,23 @@ func bulkDomains() []map[string]any {
 	return rows
 }
 
+// bulkSettings are LinkHop's settings as its admin API reports them: one editable address and the read-only
+// facts from its configuration, plus one long made-up key to check how an unknown key is shown.
 func bulkSettings() []map[string]any {
-	var rows []map[string]any
-	for i := 0; i < 20; i++ {
-		rows = append(rows, map[string]any{"key": fmt.Sprintf("seo.page_setting_%d", i), "type": []string{"string", "int", "bool"}[i%3], "value": []any{"LinkHop", 10 + i, i%2 == 0}[i%3],
-			"description": "Pengaturan contoh untuk mengukur tata letak tabel pengaturan dengan keterangan yang cukup panjang"})
+	rows := []map[string]any{{"key": "alerts.server_error_email", "type": "string", "value": "ops@example.test", "description": "Email for server errors (500), at most one per kind of error per hour. Empty on an own install: no mail"}}
+	ro := []struct {
+		k string
+		v any
+	}{{"guest_link_max_days", 30}, {"guest_link_idle_days", 7}, {"retired_slug_days", 90}, {"bio_slug_min_length", 3}, {"abuse.threshold_disable", 70},
+		{"abuse.threshold_suspend_user", 90}, {"abuse.register_per_ip_per_hour", 5}, {"turnstile", true}, {"safe_browsing", false}, {"urlhaus", true},
+		{"google_login", true}, {"session_lifetime_min", 120}}
+	for _, x := range ro {
+		typ := "string"
+		if _, ok := x.v.(bool); ok {
+			typ = "bool"
+		}
+		rows = append(rows, map[string]any{"key": x.k, "type": typ, "value": x.v, "readonly": true, "description": ".env / config", "restart_required": true})
 	}
+	rows = append(rows, map[string]any{"key": "seo.page_setting_0", "type": "string", "value": "LinkHop", "description": "Made-up setting with a long description to check the layout of the settings page"})
 	return rows
 }

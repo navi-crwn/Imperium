@@ -16,6 +16,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/navi-crwn/imperium/internal/fakehub"
@@ -47,6 +48,29 @@ var ()
 func ok(w http.ResponseWriter, data any) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "data": data})
+}
+
+// pageQ is page for a list the q parameter narrows (title, id or owner contain it), as the apps' content lists do.
+func pageQ(w http.ResponseWriter, r *http.Request, rows []map[string]any, total int) {
+	if q := strings.ToLower(r.URL.Query().Get("q")); q != "" {
+		rows = matchQ(rows, q)
+		total = len(rows)
+	}
+	page(w, rows, total)
+}
+
+func matchQ(rows []map[string]any, q string) []map[string]any {
+	out := []map[string]any{}
+	for _, row := range rows {
+		hay := strings.ToLower(fmt.Sprint(row["title"], " ", row["id"], " ", row["username"], " ", row["name"], " ", row["email"]))
+		if o, ok := row["owner"].(map[string]any); ok {
+			hay += " " + strings.ToLower(fmt.Sprint(o["username"]))
+		}
+		if strings.Contains(hay, q) {
+			out = append(out, row)
+		}
+	}
+	return out
 }
 
 func page(w http.ResponseWriter, data any, total int) {
@@ -151,11 +175,25 @@ func laravelApp(hub bool) http.Handler {
 			"series": map[string]any{"clicks": series(1400, 1520, 1310, 1780, 2100, 1900, 1650, 1720, 1580, 1660, 1840, 1990, 1750, 1206)}})
 	})
 	s("GET /api/hop/search", func(w http.ResponseWriter, r *http.Request) {
-		ok(w, []map[string]any{{"kind": "user", "id": "26", "label": "@rani", "sub": "Rani Dewi"}})
+		if !*bulk {
+			ok(w, []map[string]any{{"kind": "user", "id": "26", "label": "@rani", "sub": "Rani Dewi"}})
+			return
+		}
+		hits := []map[string]any{}
+		for _, u := range matchQ(bulkUsers(), strings.ToLower(r.URL.Query().Get("q"))) {
+			if len(hits) < 8 {
+				hits = append(hits, map[string]any{"kind": "user", "id": u["sub"], "label": fmt.Sprintf("@%s %s <%s>", u["username"], u["name"], u["email"])})
+			}
+		}
+		ok(w, hits)
 	})
 	s("GET /api/hop/users", func(w http.ResponseWriter, r *http.Request) {
 		if *bulk {
-			pageOf(w, bulkUsers(), r)
+			rows := bulkUsers()
+			if q := strings.ToLower(r.URL.Query().Get("q")); q != "" {
+				rows = matchQ(rows, q)
+			}
+			pageOf(w, rows, r)
 			return
 		}
 		page(w, []map[string]any{
@@ -182,14 +220,18 @@ func laravelApp(hub bool) http.Handler {
 	})
 	s("GET /api/hop/content", func(w http.ResponseWriter, r *http.Request) {
 		if *bulk && r.URL.Query().Get("type") != "bio" {
-			pageOf(w, bulkLinks(), r)
+			rows := bulkLinks()
+			if q := strings.ToLower(r.URL.Query().Get("q")); q != "" {
+				rows = matchQ(rows, q)
+			}
+			pageOf(w, rows, r)
 			return
 		}
 		if r.URL.Query().Get("type") == "bio" {
-			page(w, []map[string]any{{"id": "7", "type": "bio", "title": "Rani · tautan", "owner": map[string]any{"sub": "26", "username": "rani"}, "status": "published", "views": 1200, "created_at": day(9) + "T10:00:00Z", "url": "https://hel.ink/b/rani"}}, 41)
+			pageQ(w, r, []map[string]any{{"id": "7", "type": "bio", "title": "Rani · tautan", "owner": map[string]any{"sub": "26", "username": "rani"}, "status": "published", "views": 1200, "created_at": day(9) + "T10:00:00Z", "url": "https://hel.ink/b/rani"}}, 41)
 			return
 		}
-		page(w, []map[string]any{
+		pageQ(w, r, []map[string]any{
 			{"id": "1532", "type": "link", "title": "/promo-oktober", "owner": map[string]any{"sub": "26", "username": "rani"}, "status": "live", "clicks": 312, "created_at": day(0) + "T07:40:00Z", "url": "https://hel.ink/promo-oktober"},
 			{"id": "1531", "type": "link", "title": "/x9k2", "owner": nil, "status": "live", "clicks": 4, "created_at": day(0) + "T06:12:00Z", "url": "https://hel.ink/x9k2", "flags": []string{"guest"}},
 			{"id": "1530", "type": "link", "title": "/login-bank-verify", "owner": map[string]any{"sub": "31", "username": "budi"}, "status": "disabled", "clicks": 88, "created_at": day(1) + "T22:05:00Z", "url": "https://hel.ink/login-bank-verify", "flags": []string{"phishing", "password"}},
@@ -272,10 +314,10 @@ func pixelhop() http.Handler {
 	})
 	s("GET /hop/content", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("type") == "album" {
-			page(w, []map[string]any{{"id": "a1", "type": "album", "title": "Liburan Bali", "owner": map[string]any{"sub": "26", "username": "rani"}, "status": "public", "size": 420_000_000, "created_at": day(4) + "T10:00:00Z"}}, 310)
+			pageQ(w, r, []map[string]any{{"id": "a1", "type": "album", "title": "Liburan Bali", "owner": map[string]any{"sub": "26", "username": "rani"}, "status": "public", "size": 420_000_000, "created_at": day(4) + "T10:00:00Z"}}, 310)
 			return
 		}
-		page(w, []map[string]any{
+		pageQ(w, r, []map[string]any{
 			{"id": "k3f9a", "type": "image", "title": "sunset.jpg", "owner": map[string]any{"sub": "26", "username": "rani"}, "status": "live", "size": 2_480_000, "views": 310, "created_at": day(0) + "T07:10:00Z", "url": "http://" + *pxAddr + "/i/k3f9a"},
 			{"id": "p0q2z", "type": "image", "title": "IMG_2231.png", "owner": nil, "status": "hidden", "size": 5_100_000, "views": 12, "created_at": day(0) + "T05:42:00Z", "flags": []string{"reported"}},
 			{"id": "m7x1c", "type": "image", "title": "menu.pdf", "owner": map[string]any{"sub": "40", "username": "sari"}, "status": "live", "size": 880_000, "views": 1_920, "created_at": day(1) + "T19:00:00Z"},
@@ -292,7 +334,17 @@ func pixelhop() http.Handler {
 		}, 2)
 	})
 	s("GET /hop/settings", func(w http.ResponseWriter, r *http.Request) {
-		ok(w, []map[string]any{{"key": "guest_uploads", "type": "bool", "value": true, "description": "Let visitors upload without an account"}, {"key": "announcement", "type": "string", "value": "", "description": "Banner shown on every page"}})
+		ok(w, []map[string]any{
+			{"key": "guest_uploads", "type": "bool", "value": true, "description": "Let visitors upload without an account"},
+			{"key": "guest_ttl_days", "type": "int", "value": 30, "description": "Days a new guest upload stays online, 0 = until deleted; existing files are not changed (PIXELHOP_GUEST_TTL_DAYS)"},
+			{"key": "registration", "type": "bool", "value": true, "description": "Let people create accounts"},
+			{"key": "read_only", "type": "bool", "value": false, "description": "Maintenance: pause uploads; everything already online keeps working"},
+			{"key": "announcement", "type": "string", "value": "", "description": "Banner shown on every page (empty = none)"},
+			{"key": "seo_title", "type": "string", "value": "PixelHop", "description": "Title of the home page"},
+			{"key": "max_upload_mb", "type": "int", "value": 20, "readonly": true, "restart_required": true, "description": "Largest picture, in MB (PIXELHOP_MAX_UPLOAD_MB)"},
+			{"key": "storage", "type": "string", "value": "local", "readonly": true, "restart_required": true, "description": "Where new uploads go (PIXELHOP_STORAGE)"},
+			{"key": "turnstile", "type": "bool", "value": true, "readonly": true, "restart_required": true, "description": "Cloudflare Turnstile configured"},
+		})
 	})
 	s("GET /hop/x/ip", func(w http.ResponseWriter, r *http.Request) {
 		ok(w, map[string]any{"bans": []map[string]any{{"ip": "203.0.113.2", "reason": "copyright spam", "created_at": day(1) + "T15:30:00Z"}, {"ip": "198.51.100.7", "reason": "nudity uploads", "created_at": day(0) + "T06:00:00Z"}}})
@@ -320,7 +372,11 @@ func notehop() http.Handler {
 			"series": map[string]any{"notes_created": series(20, 31, 18, 42, 55, 39, 27, 33, 48, 29, 36, 61, 44, 25)}})
 	})
 	s("GET /hop/content", func(w http.ResponseWriter, r *http.Request) {
-		page(w, []map[string]any{
+		if r.URL.Query().Get("type") == "file" {
+			pageQ(w, r, []map[string]any{{"id": "f1", "type": "file", "title": "backup.zip", "owner": map[string]any{"sub": "40", "username": "sari"}, "status": "live", "size": 240_000_000, "created_at": day(3) + "T10:00:00Z"}}, 410)
+			return
+		}
+		pageQ(w, r, []map[string]any{
 			{"id": "3120", "type": "note", "title": "(terenkripsi)", "owner": map[string]any{"sub": "26", "username": "rani"}, "status": "encrypted", "size": 2_048, "views": 3, "created_at": day(0) + "T08:00:00Z", "flags": []string{"burn"}},
 			{"id": "3119", "type": "note", "title": "Daftar belanja", "owner": nil, "status": "public", "size": 512, "views": 41, "created_at": day(0) + "T06:30:00Z", "url": "http://" + *nhAddr + "/n/3119"},
 			{"id": "3118", "type": "note", "title": "(terenkripsi)", "owner": map[string]any{"sub": "40", "username": "sari"}, "status": "encrypted", "size": 90_000, "views": 0, "created_at": day(1) + "T21:00:00Z"},
