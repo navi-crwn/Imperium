@@ -874,6 +874,9 @@ func tables(l string, data any) []table {
 		for _, it := range list {
 			if m, ok := it.(map[string]any); ok {
 				for k := range m {
+					if k == "id" { // an internal number; the address, domain or name says which row it is
+						continue
+					}
 					if !seen[k] {
 						seen[k] = true
 						cols = append(cols, k)

@@ -266,3 +266,16 @@ func TestContentStatusIsAChoiceInTheReadersLanguage(t *testing.T) {
 		t.Error("a content list without a status list from the app still has a text box for Status")
 	}
 }
+
+// Extension tables leave out the internal id column; ISO times read as dates.
+func TestExtensionTablesAreReadable(t *testing.T) {
+	got := tables("en", map[string]any{"bans": []any{map[string]any{"id": 1.0, "ip": "203.0.113.9", "created_at": "2026-12-23T00:00:00Z"}}})
+	if len(got) != 1 || contains(got[0].Cols, "id") {
+		t.Fatalf("tables = %+v", got)
+	}
+	for _, v := range got[0].Rows[0] {
+		if strings.Contains(v, "T00:00:00Z") {
+			t.Errorf("raw ISO time %q", v)
+		}
+	}
+}
