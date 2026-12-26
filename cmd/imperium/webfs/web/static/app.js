@@ -327,3 +327,56 @@ document.addEventListener('click', (e) => {
     document.querySelectorAll('button[form="settings-form"]').forEach((b) => b.addEventListener('click', () => { dirty = false; }));
     window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 })();
+// Settings sub-tabs: one group at a time, all fields stay in the one form (so switching keeps what was typed and
+// Save sends everything). The group is in the address (?group=), a dot marks a tab with unsaved changes, and the
+// arrow keys move between tabs. Without this script every group is on the page.
+(() => {
+    const list = document.querySelector('[data-set-tabs]');
+    const form = document.querySelector('form[data-settings]');
+    if (!list || !form) return;
+    const tabs = [...list.querySelectorAll('[role=tab]')];
+    const panels = [...form.querySelectorAll('section[data-group]')];
+    const field = form.querySelector('[data-group-field]');
+    const show = (id, push, focus) => {
+        const tab = tabs.find((t) => t.dataset.group === id) || tabs[0];
+        tabs.forEach((t) => {
+            const on = t === tab;
+            t.classList.toggle('on', on);
+            t.setAttribute('aria-selected', on ? 'true' : 'false');
+            t.tabIndex = on ? 0 : -1;
+        });
+        panels.forEach((p) => p.classList.toggle('set-inactive', p.dataset.group !== tab.dataset.group));
+        if (field) field.value = tab.dataset.group;
+        if (focus) tab.focus();
+        tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        if (push) {
+            const u = new URL(location.href);
+            u.searchParams.set('group', tab.dataset.group);
+            history.pushState({ group: tab.dataset.group }, '', u);
+        }
+    };
+    list.addEventListener('click', (e) => {
+        const t = e.target.closest('[role=tab]');
+        if (!t || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        e.preventDefault();
+        if (t.getAttribute('aria-selected') !== 'true') show(t.dataset.group, true, false);
+    });
+    list.addEventListener('keydown', (e) => {
+        const i = tabs.indexOf(document.activeElement);
+        if (i < 0 || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+        e.preventDefault();
+        const n = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+        show(tabs[n].dataset.group, true, true);
+    });
+    window.addEventListener('popstate', () => show(new URL(location.href).searchParams.get('group') || tabs[0].dataset.group, false, false));
+    const markDirty = (e) => {
+        const p = e.target.closest && e.target.closest('section[data-group]');
+        const t = p && tabs.find((x) => x.dataset.group === p.dataset.group);
+        if (!t) return;
+        t.classList.add('dirty');
+        const lab = t.querySelector('[data-dot-label]');
+        if (lab) lab.hidden = false;
+    };
+    form.addEventListener('input', markDirty);
+    form.addEventListener('change', markDirty);
+})();
