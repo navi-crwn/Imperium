@@ -60,12 +60,18 @@ func (a *App) usersPage(r *http.Request, rows []userRow, errMsg, next string, ap
 		{Kind: "select", Name: "status", Label: tl(l, "f.status"), Value: q.Get("status"), Options: []string{"active", "suspended"}},
 		{Kind: "select", Name: "role", Label: tl(l, "user.roles"), Value: q.Get("role"), Options: roleOptions(apps, nil)},
 	}
+	for i := range p.Filters { // options as words: "Suspended", "LinkHop admin", never the raw key
+		p.Filters[i].Labels = map[string]string{}
+		for _, o := range p.Filters[i].Options {
+			p.Filters[i].Labels[o] = keyLabel(l, o)
+		}
+	}
 	p.Cols = []uiCol{{Label: tl(l, "col.account")}, {Label: tl(l, "col.name"), Class: "w22"}, {Label: tl(l, "col.email"), Class: "w22"}, {Label: tl(l, "col.status")}, {Label: tl(l, "col.links")}, {Label: tl(l, "col.joined")}, {Label: tl(l, "col.last_login")}}
 	for _, u := range rows {
 		locked := u.Sub == s.Sub || contains(u.Roles, "owner")
-		status := hChip(u.Status, u.Status)
+		status := stChip(l, u.Status)
 		for _, role := range u.Roles {
-			status += hChip(role, role)
+			status += stChip(l, role)
 		}
 		email := esc(u.Email)
 		// An unconfirmed address is said in the Status column: inside the clipped email cell the chip was cut to "…" (IMP2-07).
@@ -73,9 +79,9 @@ func (a *App) usersPage(r *http.Request, rows []userRow, errMsg, next string, ap
 			status += hChip("warn", tl(l, "chip.email_unconfirmed"))
 		}
 		row := uiRow{PickLabel: tl(l, "bulk.pick_user") + " @" + u.Username, Cells: []uiCell{
-			{template.HTML(`<a href="/users/` + esc(url.PathEscape(u.Sub)) + `">@` + esc(u.Username) + `</a> <span class="muted mono">#` + esc(u.Sub) + `</span>`), "nw"},
+			{template.HTML(`<a href="/users/` + esc(url.PathEscape(u.Sub)) + `">@` + esc(u.Username) + `</a>`), "nw"},
 			{txt(u.Name), "cut"}, {template.HTML(email), "cut"}, {template.HTML(status), "nw"},
-			{txt(fmt.Sprint(u.Links)), ""}, {datesz(l, u.CreatedAt), "small muted nw"}, {datesz(l, u.LastLoginAt), "small muted nw"}}}
+			{txt(humanIntL(l, u.Links)), "num"}, {relText(l, u.CreatedAt), "small muted nw"}, {relText(l, u.LastLoginAt), "small muted nw"}}}
 		if admin && !locked {
 			row.Pick = u.Sub
 			uid := url.PathEscape(u.Sub)
@@ -147,9 +153,9 @@ func (a *App) contentPage(r *http.Request, ap *db.App, m *Manifest, typ string, 
 			item = `<img class="thumb sm" src="` + esc(it.Preview) + `" alt=""> `
 		}
 		item += `<a href="` + esc(base+"/"+url.PathEscape(it.Type)+"/"+url.PathEscape(it.ID)) + `" title="` + esc(name) + `">` + esc(name) + `</a>`
-		status := hChip(it.Status, it.Status)
+		status := stChip(l, it.Status)
 		for _, f := range it.Flags {
-			status += hChip("", f)
+			status += hChip("", keyLabel(l, f))
 		}
 		row := uiRow{Pick: it.ID, PickLabel: tl(l, "bulk.pick_item") + " " + name, Cells: []uiCell{{template.HTML(item), "cut"}, {ownerCell(l, it), "nw"}, {template.HTML(status), "nw"}, {txt(metricCell(l, it)), "small nw num"}, {txt(dayOf(it.Created)), "small muted nw"}, {visitButtons(l, it.URL), "nw w-visit"}}}
 		if can && ct != nil {
@@ -195,9 +201,9 @@ func (a *App) reportsPage(r *http.Request, ap *db.App, m *Manifest, rows []map[s
 		}
 		ks := str(kind)
 		when := datesz(l, str(row["created_at"])+str(row["created"]))
-		kindCell := hChip("", ks)
+		kindCell := hChip("", keyLabel(l, ks))
 		if sc := row["score"]; sc != nil {
-			kindCell += " " + hChip("locked", fmt.Sprint(sc))
+			kindCell += " " + `<span class="chip locked" title="` + esc(fmt.Sprintf(tl(l, "rep.score"), sc)) + `">` + esc(fmt.Sprint(sc)) + `</span>`
 		}
 		subject := ""
 		if sub, ok := row["subject"].(map[string]any); ok {
@@ -209,7 +215,7 @@ func (a *App) reportsPage(r *http.Request, ap *db.App, m *Manifest, rows []map[s
 			}
 		}
 		summary := strings.TrimSpace(str(row["reason"]) + " " + str(row["summary"]) + " " + str(row["note"]))
-		ur := uiRow{Pick: id + "|" + ks, PickLabel: tl(l, "bulk.pick") + " " + ks + " " + id, Cells: []uiCell{{when, "small nw"}, {template.HTML(kindCell), "nw"}, {txt(subject), "small cut"}, {txt(summary), "small cut"}, {template.HTML(hChip(str(row["status"]), str(row["status"]))), "nw"}}}
+		ur := uiRow{Pick: id + "|" + ks, PickLabel: tl(l, "bulk.pick") + " " + ks + " " + id, Cells: []uiCell{{when, "small nw"}, {template.HTML(kindCell), "nw"}, {txt(subject), "small cut"}, {txt(summary), "small cut"}, {template.HTML(stChip(l, str(row["status"]))), "nw"}}}
 		if can {
 			for _, act := range m.ReportActions(kind) {
 				ur.Actions = append(ur.Actions, uiAction{Label: actionLabel(l, act), Action: act, URL: base + "/" + url.PathEscape(id) + "/actions", Fields: [][2]string{{"kind", ks}},
@@ -274,7 +280,7 @@ func appSummarySection(l, name string, u map[string]any, errText string, kind st
 	sec := uiSection{Title: name}
 	switch {
 	case len(u) > 0:
-		chip := func(v any) template.HTML { return template.HTML(hChip(str(v), str(v))) }
+		chip := func(v any) template.HTML { return template.HTML(stChip(l, str(v))) }
 		kv := []uiKV{{tl(l, "col.status"), chip(u["status"])}}
 		switch kind {
 		case "pixel":
@@ -310,9 +316,9 @@ func (a *App) userDetailPage(r *http.Request, in userDetailIn) detailPage {
 	if n := str(p["name"]); n != "" {
 		d.Chips = append(d.Chips, uiChip{n, "plain"})
 	}
-	d.Chips = append(d.Chips, uiChip{str(p["status"]), str(p["status"])})
+	d.Chips = append(d.Chips, uiChip{keyLabel(l, str(p["status"])), str(p["status"])})
 	for _, role := range u.Roles {
-		d.Chips = append(d.Chips, uiChip{role, role})
+		d.Chips = append(d.Chips, uiChip{keyLabel(l, role), roleClass(role)})
 	}
 	base := "/users/" + uid
 	for _, t := range [][2]string{{"profile", "tab.profile"}, {"content", "tab.content"}, {"sessions", "tab.sessions"}, {"activity", "tab.activity"}} {
@@ -342,7 +348,7 @@ func (a *App) userDetailPage(r *http.Request, in userDetailIn) detailPage {
 			appSummarySection(l, "FileHop", in.File, in.FileErr, "file"), appSummarySection(l, "PayHop", in.Pay, in.PayErr, "file"))
 		t := &uiTable{}
 		for _, row := range u.RecentLinks {
-			t.Rows = append(t.Rows, []template.HTML{txt(str(row["slug"])), txt(str(row["target_url"])), template.HTML(hChip(str(row["status"]), str(row["status"]))), txt(fmt.Sprint(row["clicks"]))})
+			t.Rows = append(t.Rows, []template.HTML{txt(str(row["slug"])), txt(str(row["target_url"])), template.HTML(stChip(l, str(row["status"]))), txt(fmt.Sprint(row["clicks"]))})
 		}
 		d.Sections = append(d.Sections, uiSection{Title: tl(l, "user.links"), Table: t, Empty: map[bool]string{true: tl(l, "none")}[len(t.Rows) == 0]})
 	case "sessions":
@@ -452,9 +458,9 @@ func (a *App) itemDetailPage(r *http.Request, ap *db.App, m *Manifest, typ, id s
 		name = typ + " " + id
 	}
 	d := detailPage{Title: name, Back: "/apps/" + ap.Slug + "/content?type=" + url.QueryEscape(typ), BackLabel: tl(l, "back"), Link: it.URL}
-	d.Chips = append(d.Chips, uiChip{it.Status, it.Status})
+	d.Chips = append(d.Chips, uiChip{keyLabel(l, it.Status), it.Status})
 	for _, f := range it.Flags {
-		d.Chips = append(d.Chips, uiChip{f, ""})
+		d.Chips = append(d.Chips, uiChip{keyLabel(l, f), ""})
 	}
 	if ct := m.ContentType(typ); can && ct != nil {
 		d.Actions = a.itemActions(l, ap.Slug, typ, id, name, 0, ct.Actions, it.Status, it.Flags, true)

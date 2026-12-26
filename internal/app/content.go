@@ -333,7 +333,7 @@ func (a *App) content(w http.ResponseWriter, r *http.Request) {
 			next, total = env.Page.Next, env.Page.Total
 		}
 	}
-	a.render(w, r, "list.html", ap.Name+" · "+typ, map[string]any{"App": ap, "M": m, "P": a.contentPage(r, ap, m, typ, ct, rows, errMsg, next, total, status, pixelHopStatuses, canActIn(current(r), ap.Slug))})
+	a.render(w, r, "list.html", ap.Name+" · "+typ, map[string]any{"App": ap, "M": m, "Switch": a.appSwitch(r, "content", ap.Slug), "P": a.contentPage(r, ap, m, typ, ct, rows, errMsg, next, total, status, pixelHopStatuses, canActIn(current(r), ap.Slug))})
 }
 
 // GET /apps/{app}/content/{type}/{id}
@@ -426,7 +426,7 @@ func (a *App) reports(w http.ResponseWriter, r *http.Request) {
 	if err := a.call(r.Context(), current(r), ap, "GET", "/reports?status="+url.QueryEscape(status)+"&limit=100", nil, &rows); err != nil {
 		errMsg = failLine(a.langOf(r), ap.Name, err)
 	}
-	a.render(w, r, "list.html", ap.Name+" · reports", map[string]any{"App": ap, "M": m, "P": a.reportsPage(r, ap, m, rows, errMsg, status, canActIn(current(r), ap.Slug), reportActionChoices(m, rows))})
+	a.render(w, r, "list.html", ap.Name+" · reports", map[string]any{"App": ap, "M": m, "Switch": a.appSwitch(r, "reports", ap.Slug), "P": a.reportsPage(r, ap, m, rows, errMsg, status, canActIn(current(r), ap.Slug), reportActionChoices(m, rows))})
 }
 
 // POST /apps/{app}/reports/{id}/actions  (form field kind = report|flag|"" picks the upstream path)
@@ -440,10 +440,13 @@ func (a *App) reportAction(w http.ResponseWriter, r *http.Request) {
 	id, kind, action := r.PathValue("id"), r.FormValue("kind"), r.FormValue("action")
 	if needAck(action, r.FormValue("ack")) {
 		a.flashError(w, a.Tr(r, "err.need_ack"))
-		http.Redirect(w, r, "/apps/"+ap.Slug+"/reports", http.StatusFound)
+		http.Redirect(w, r, map[bool]string{true: "/reports", false: "/apps/" + ap.Slug + "/reports"}[r.FormValue("next") == "/reports"], http.StatusFound)
 		return
 	}
 	back := "/apps/" + ap.Slug + "/reports"
+	if r.FormValue("next") == "/reports" { // the cross-app queue
+		back = "/reports"
+	}
 	if !canActIn(s, ap.Slug) || action == "" {
 		a.flashError(w, a.Tr(r, "err.forbidden"))
 		http.Redirect(w, r, back, http.StatusFound)
@@ -807,7 +810,12 @@ func (a *App) extensionAction(w http.ResponseWriter, r *http.Request) {
 	}
 	reason := strings.TrimSpace(r.FormValue("reason"))
 	// An optional sub-path picks a nested resource: NoteHop releases a slug hold at /x/names/holds/{slug}/actions.
+	// The Release dialog asks for the name only and builds the path here.
 	sub := strings.Trim(r.FormValue("path"), "/")
+	if sub == "" && ext == "names" && action == "release" && str(params["slug"]) != "" {
+		sub = "holds/" + str(params["slug"])
+		delete(params, "slug")
+	}
 	if !safeSubPath(sub) {
 		a.flashError(w, a.Tr(r, "action.failed"))
 		http.Redirect(w, r, back, http.StatusFound)
@@ -912,6 +920,11 @@ func cell(l string, v any) string {
 	case nil:
 		return ""
 	case string:
+		if len(x) >= 20 && x[4] == '-' && x[10] == 'T' { // an ISO time: a date people read
+			if t := parseWhen(x); !t.IsZero() {
+				return t.UTC().Format("2006-01-02 15:04") + " UTC"
+			}
+		}
 		return x
 	case float64:
 		if x == float64(int64(x)) {

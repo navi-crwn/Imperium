@@ -239,11 +239,11 @@ func TestExtensionIrreversibleActionsNeedTheDialogAndAReason(t *testing.T) {
 	body(login(t, c, srv))
 	page := body(bulkGet(t, c, srv.URL+"/apps/linkhop/x/names"))
 	d := dialogOf(t, page, "dlg-0-x-names-release")
-	if !strings.Contains(d, `name="ack" value="yes"`) || !strings.Contains(d, `name="reason" required`) || !strings.Contains(d, `name="path" required`) {
+	if !strings.Contains(d, `name="ack" value="yes"`) || !strings.Contains(d, `name="reason" required`) || !strings.Contains(d, `name="p_slug" required`) {
 		t.Fatalf("the release dialog lacks ack, a required reason or its target: %s", d)
 	}
-	if strings.Contains(strings.SplitN(page, `<details class="sect run-action">`, 2)[1], `<option value="release">`) {
-		t.Error("release must not stay in the plain form")
+	if strings.Contains(page, `<option value="release">`) {
+		t.Error("release must not stay in a plain form")
 	}
 	post := "/apps/linkhop/x/names/actions"
 	// no ack: refused, nothing logged

@@ -225,10 +225,10 @@ func TestEveryLanguageHasEveryKey(t *testing.T) {
 
 func TestNewLanguagesRenderTheirOwnWords(t *testing.T) {
 	for lang, want := range map[string]string{
-		"de":    "Startseite",
-		"ja":    "ホーム",
-		"zh-CN": "首页",
-		"ru":    "Главная",
+		"de":    "Heute",
+		"ja":    "今日",
+		"zh-CN": "今天",
+		"ru":    "Сегодня",
 	} {
 		a := &App{cfg: Config{Lang: lang}}
 		if got := a.T("nav.home"); got != want {
@@ -253,10 +253,10 @@ func TestNewLanguagesRenderTheirOwnWords(t *testing.T) {
 	if !strings.Contains(page, `<html lang="de">`) {
 		t.Error("a German page must declare lang=\"de\"")
 	}
-	if strings.Contains(page, "HOP ID users") || strings.Contains(page, "Nothing matches.") {
+	if strings.Contains(page, ">People<") || strings.Contains(page, "Nothing matches.") {
 		t.Error("a German page still shows English table text")
 	}
-	if !strings.Contains(page, "HOP ID") {
+	if !strings.Contains(page, "Hop Easy Link") {
 		t.Error("the product name must stay as it is")
 	}
 }

@@ -1,0 +1,389 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"html/template"
+	"net/http"
+	"net/url"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/navi-crwn/imperium/internal/db"
+)
+
+// The HOP family look (phase F of the review): the menu names the jobs (Today, People, Content, Reports, ...)
+// instead of the apps, Content and Reports work across apps, and Today starts with what needs attention.
+
+// menuPages is the side menu, in the order of the plan. Roles that may not open a page do not see it.
+func (a *App) menuPages(r *http.Request) []navItem {
+	path := r.URL.Path
+	sess := current(r)
+	global := globalRole(sess)
+	inApp := func(mod string) bool { // /apps/<slug>/<mod>...
+		rest, ok := strings.CutPrefix(path, "/apps/")
+		if !ok {
+			return false
+		}
+		_, sub, _ := strings.Cut(rest, "/")
+		return sub == mod || strings.HasPrefix(sub, mod+"/")
+	}
+	out := []navItem{{Label: a.Tr(r, "nav.home"), Href: "/", Kind: "home", On: path == "/"}}
+	if global {
+		out = append(out, navItem{Label: a.Tr(r, "nav.users"), Href: "/users", Kind: "users", On: path == "/users" || strings.HasPrefix(path, "/users/") || path == "/apps/hub/content"})
+	}
+	out = append(out,
+		navItem{Label: a.Tr(r, "nav.content"), Href: "/content", Kind: "content", On: path == "/content" || (inApp("content") && path != "/apps/hub/content")},
+		navItem{Label: a.Tr(r, "nav.reports"), Href: "/reports", Kind: "reports", On: path == "/reports" || inApp("reports")})
+	if global {
+		out = append(out, navItem{Label: a.Tr(r, "nav.announcements"), Href: "/announcements", Kind: "announcements", On: strings.HasPrefix(path, "/announcements")})
+	}
+	appsOn := path == "/apps" || (strings.HasPrefix(path, "/apps/") && !inApp("content") && !inApp("reports"))
+	out = append(out,
+		navItem{Label: a.Tr(r, "nav.apps"), Href: "/apps", Kind: "apps", On: appsOn},
+		navItem{Label: a.Tr(r, "nav.notifications"), Href: "/notifications", Kind: "notifications", On: strings.HasPrefix(path, "/notifications"), Badge: a.newErrors(r)})
+	if fbAllowed(sess) {
+		out = append(out, navItem{Label: a.Tr(r, "nav.feedback"), Href: "/feedback", Kind: "feedback", On: strings.HasPrefix(path, "/feedback"), Badge: a.feedbackBadge(r)})
+	}
+	if global {
+		out = append(out, navItem{Label: a.Tr(r, "nav.audit"), Href: "/audit", Kind: "audit", On: path == "/audit"})
+	}
+	return out
+}
+
+// modApp is an app the reader may manage, with its manifest.
+type modApp struct {
+	App *db.App
+	M   *Manifest
+}
+
+// moduleApps lists the apps the reader may open that offer a module ("content" or "reports"), in the order of
+// the side menu of old: HOP ID first, then the registry. Manifests come from the cache, else are fetched at once.
+func (a *App) moduleApps(r *http.Request, module string) []modApp {
+	s := current(r)
+	var cands []*db.App
+	apps, _ := a.db.Apps(r.Context())
+	for _, ap := range visibleApps(s, apps) {
+		if ap.Status == "off" || ap.Slug == "hub" {
+			continue
+		}
+		if src, ok := a.source(r.Context(), ap.Slug); ok {
+			cands = append(cands, src)
+		}
+	}
+	out := make([]modApp, len(cands))
+	var wg sync.WaitGroup
+	for i, ap := range cands {
+		wg.Add(1)
+		go func(i int, ap *db.App) {
+			defer wg.Done()
+			m := a.cachedManifest(ap.Slug)
+			if m == nil {
+				ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+				defer cancel()
+				m, _ = a.manifest(ctx, s, ap, false)
+			}
+			if m != nil && ((module == "content" && len(m.ContentTypes) > 0) || (module == "reports" && m.HasReports())) {
+				out[i] = modApp{ap, m}
+			}
+		}(i, ap)
+	}
+	wg.Wait()
+	var keep []modApp
+	for _, x := range out {
+		if x.App != nil {
+			keep = append(keep, x)
+		}
+	}
+	return keep
+}
+
+// appSwitch is the row of app chips above a cross-app page: one per app that offers the module.
+func (a *App) appSwitch(r *http.Request, module, current string) []navItem {
+	var out []navItem
+	for _, x := range a.moduleApps(r, module) {
+		out = append(out, navItem{Label: x.App.Name, Href: "/apps/" + x.App.Slug + "/" + module, On: x.App.Slug == current, Kind: x.App.Slug})
+	}
+	if len(out) < 2 {
+		return nil
+	}
+	return out
+}
+
+// GET /content: the content of the first app that has any; the chips on top switch app.
+func (a *App) contentHub(w http.ResponseWriter, r *http.Request) {
+	apps := a.moduleApps(r, "content")
+	if len(apps) == 0 {
+		a.failPage(w, r, http.StatusNotFound, a.Tr(r, "nav.content"), a.Tr(r, "content.none"), "", "/")
+		return
+	}
+	http.Redirect(w, r, "/apps/"+apps[0].App.Slug+"/content", http.StatusFound)
+}
+
+// queueRow is one open report in the cross-app queue.
+type queueRow struct {
+	App  modApp
+	Row  map[string]any
+	When time.Time
+}
+
+// GET /reports: every open report of every app the reader may see, newest first, with the subject as a link or a
+// picture, and the app's own actions (Keep it, Hide, Delete ...) each in one dialog.
+func (a *App) reportsQueue(w http.ResponseWriter, r *http.Request) {
+	l, s := a.langOf(r), current(r)
+	appFilter := r.URL.Query().Get("app")
+	apps, rows, failed := a.openReports(r, appFilter)
+
+	p := listPage{Title: tl(l, "nav.reports"), Path: "/reports", Empty: tl(l, "rep.none")}
+	if len(failed) > 0 {
+		p.Err = fmt.Sprintf(tl(l, "rep.app_failed"), strings.Join(failed, ", "))
+	}
+	if len(apps) > 1 {
+		p.Subnav = append(p.Subnav, navItem{Label: tl(l, "rep.all_apps"), Href: "/reports", On: appFilter == ""})
+		for _, x := range apps {
+			p.Subnav = append(p.Subnav, navItem{Label: x.App.Name, Href: "/reports?app=" + url.QueryEscape(x.App.Slug), On: appFilter == x.App.Slug})
+		}
+	}
+	p.Cols = []uiCol{{Label: tl(l, "col.subject")}, {Label: tl(l, "col.summary")}, {Label: tl(l, "col.kind")}, {Label: tl(l, "col.when")}}
+	for i, q := range rows {
+		row, ap, m := q.Row, q.App.App, q.App.M
+		id, ks := str(row["id"]), str(row["kind"])
+		if id == "" {
+			id = fmt.Sprint(row["id"])
+		}
+		subject, name := reportPreview(l, ap.Slug, row)
+		summary := strings.TrimSpace(str(row["reason"]) + " " + str(row["summary"]) + " " + str(row["note"]))
+		kind := `<img class="app-mark sm" src="` + esc(appMark(ap.Slug)) + `" alt="" width="18" height="18"> ` + esc(ap.Name) + " · " + esc(keyLabel(l, ks))
+		if sc := row["score"]; sc != nil {
+			kind += ` <span class="chip warn" title="` + esc(fmt.Sprintf(tl(l, "rep.score"), sc)) + `">` + esc(fmt.Sprint(sc)) + `/100</span>`
+		}
+		ur := uiRow{Cells: []uiCell{{subject, "rep-subject"}, {txt(summary), "small"}, {template.HTML(kind), "small nw"}, {relTime(l, q.When), "small nw"}}}
+		if canActIn(s, ap.Slug) {
+			p.HasMenu = true
+			for _, act := range m.ReportActions(row["kind"]) {
+				ur.Actions = append(ur.Actions, uiAction{Label: actionLabel(l, act), Action: act, URL: "/apps/" + ap.Slug + "/reports/" + url.PathEscape(id) + "/actions",
+					Fields: [][2]string{{"kind", ks}, {"next", "/reports"}}, ID: dlgID(i, "q", ap.Slug+ks, id, act), Target: name, Danger: destructiveAction(act)})
+			}
+		}
+		p.Rows = append(p.Rows, ur)
+	}
+	if len(rows) > 0 {
+		p.Count = humanIntL(l, int64(len(rows)))
+	}
+	a.render(w, r, "list.html", tl(l, "nav.reports"), map[string]any{"P": p, "Queue": true})
+}
+
+// openReports reads the open reports of every app the reader may see (or of one app), newest first, and names the
+// apps that did not answer.
+func (a *App) openReports(r *http.Request, appFilter string) ([]modApp, []queueRow, []string) {
+	s := current(r)
+	apps := a.moduleApps(r, "reports")
+	var mu sync.Mutex
+	var rows []queueRow
+	var failed []string
+	var wg sync.WaitGroup
+	for _, x := range apps {
+		if appFilter != "" && x.App.Slug != appFilter {
+			continue
+		}
+		wg.Add(1)
+		go func(x modApp) {
+			defer wg.Done()
+			var got []map[string]any
+			err := a.call(r.Context(), s, x.App, "GET", "/reports?status=open&limit=100", nil, &got)
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				failed = append(failed, x.App.Name)
+				return
+			}
+			for _, row := range got {
+				rows = append(rows, queueRow{App: x, Row: row, When: parseWhen(str(row["created_at"]) + str(row["created"]))})
+			}
+		}(x)
+	}
+	wg.Wait()
+	sort.SliceStable(rows, func(i, j int) bool { return rows[i].When.After(rows[j].When) })
+	sort.Strings(failed)
+	return apps, rows, failed
+}
+
+// reportPreview is the subject of a report as a link to the item (and a small picture for an image), plus a short
+// name for the dialog title.
+func reportPreview(l, app string, row map[string]any) (template.HTML, string) {
+	for _, k := range []string{"content", "image"} {
+		if c, ok := row[k].(map[string]any); ok && str(c["url"]) != "" {
+			u := str(c["url"])
+			name := str(c["id"])
+			if name == "" {
+				name = u
+			}
+			h := `<a class="rep-prev" href="` + esc(u) + `" target="_blank" rel="noopener noreferrer">`
+			if isPicture(u) { // a picture file; a viewer page would show as a broken image
+				h += `<img class="rep-thumb" src="` + esc(u) + `" alt="" loading="lazy" width="48" height="48">`
+			}
+			return template.HTML(h + `<span>` + esc(keyLabel(l, "image")) + " " + esc(name) + ` ↗</span></a>`), keyLabel(l, "image") + " " + name
+		}
+	}
+	if sub, ok := row["subject"].(map[string]any); ok {
+		text := reportSubject(l, sub)
+		typ, id := str(sub["type"]), str(sub["id"])
+		if id == "" && sub["id"] != nil {
+			id = fmt.Sprint(sub["id"])
+		}
+		if typ != "" && sub["id"] != nil && typ != "bio_page" {
+			name := keyLabel(l, typ) + " " + id
+			return template.HTML(`<a href="/apps/` + esc(app) + `/content/` + esc(url.PathEscape(typ)) + `/` + esc(url.PathEscape(id)) + `">` + esc(name) + `</a>`), name
+		}
+		return txt(text), text
+	}
+	return txt("–"), str(row["kind"]) + " " + str(row["id"])
+}
+
+func isPicture(u string) bool {
+	p := strings.ToLower(u)
+	if i := strings.IndexAny(p, "?#"); i >= 0 {
+		p = p[:i]
+	}
+	for _, ext := range []string{".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif"} {
+		if strings.HasSuffix(p, ext) {
+			return true
+		}
+	}
+	return false
+}
+
+func parseWhen(v string) time.Time {
+	v = strings.TrimSpace(v)
+	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04:05", "2006-01-02 15:04:05", "2006-01-02"} {
+		if t, err := time.Parse(layout, v); err == nil {
+			return t
+		}
+	}
+	return time.Time{}
+}
+
+// relTime says how long ago t was ("3 days ago"), with the exact time in the tooltip.
+func relTime(l string, t time.Time) template.HTML {
+	if t.IsZero() || t.Unix() <= 0 {
+		return template.HTML(`<span class="muted">` + esc(tl(l, "rel.never")) + `</span>`)
+	}
+	d := time.Since(t)
+	var s string
+	switch {
+	case d < time.Minute:
+		s = tl(l, "rel.now")
+	case d < time.Hour:
+		s = fmt.Sprintf(tl(l, "rel.min"), int(d.Minutes()))
+	case d < 36*time.Hour:
+		s = fmt.Sprintf(tl(l, "rel.hour"), int(d.Hours()))
+	default:
+		s = fmt.Sprintf(tl(l, "rel.day"), int(d.Hours()/24))
+	}
+	utc := t.UTC()
+	return template.HTML(`<time datetime="` + utc.Format(time.RFC3339) + `" data-rel title="` + utc.Format("2006-01-02 15:04") + ` UTC">` + esc(s) + `</time>`)
+}
+
+// relText is relTime for a timestamp that arrives as text.
+func relText(l, v string) template.HTML {
+	if strings.TrimSpace(v) == "" {
+		return template.HTML(`<span class="muted">–</span>`)
+	}
+	t := parseWhen(v)
+	if t.IsZero() {
+		return txt(v)
+	}
+	return relTime(l, t)
+}
+
+// dlgWhat is the sentence a dialog opens with: what the action will do to the thing it names.
+func dlgWhat(l, action, target string) string {
+	if target == "" {
+		target = "…"
+	}
+	if f := tl(l, "dlg.what."+action); f != "dlg.what."+action {
+		return fmt.Sprintf(f, target)
+	}
+	return tl(l, "dlg.what.generic")
+}
+
+// reasonPresets are the quick reasons a dialog offers; any other text is fine too.
+var reasonPresets = []string{"rsn.spam", "rsn.illegal", "rsn.copyright", "rsn.abuse", "rsn.request"}
+
+// todo is one entry of the "Needs attention" row on Today.
+type todo struct {
+	Label, Href string
+	N           int64
+}
+
+// needsAttention gathers what needs a person: open reports and flags, new feedback, new app problems, apps that are down.
+func needsAttention(l string, openReports, newFeedback, newProblems int, health []Health) []todo {
+	var out []todo
+	if openReports > 0 {
+		out = append(out, todo{tl(l, "todo.reports"), "/reports", int64(openReports)})
+	}
+	if newFeedback > 0 {
+		out = append(out, todo{tl(l, "todo.feedback"), "/feedback", int64(newFeedback)})
+	}
+	if newProblems > 0 {
+		out = append(out, todo{tl(l, "todo.problems"), "/notifications?status=new", int64(newProblems)})
+	}
+	var down int64
+	for _, h := range health {
+		if h.Known && !h.OK && h.Status != "maint" {
+			down++
+		}
+	}
+	if down > 0 {
+		out = append(out, todo{tl(l, "todo.offline"), "/apps", down})
+	}
+	return out
+}
+
+// greeting fits the hour of the server's clock.
+func greeting(l, name string, now time.Time) string {
+	key := "home.evening"
+	switch h := now.Hour(); {
+	case h >= 4 && h < 12:
+		key = "home.morning"
+	case h >= 12 && h < 18:
+		key = "home.afternoon"
+	}
+	return fmt.Sprintf(tl(l, key), name)
+}
+
+// auditText is one line of the activity log as a sentence: "Suspended adi", "Changed LinkHop settings", never the
+// raw key user.suspend (IMP2-11). The reason, when there is one, follows.
+func auditText(l string, e db.Audit) string {
+	target := e.Target
+	if _, name, ok := strings.Cut(target, ":"); ok && name != "" && !strings.Contains(name, ":") {
+		target = name // "5:adi" is the id and the name; the name is enough here
+	}
+	var s string
+	if f := tl(l, "aud."+e.Action); f != "aud."+e.Action {
+		if strings.Contains(f, "%s") {
+			arg := target
+			if e.Action == "settings.update" {
+				arg = appName(e.App)
+			}
+			s = fmt.Sprintf(f, arg)
+		} else {
+			s = f
+		}
+	} else {
+		_, act, _ := strings.Cut(e.Action, ".")
+		if act == "" {
+			act = e.Action
+		}
+		s = strings.TrimSpace(actionLabel(l, act) + " " + target)
+		if e.App != "" && e.App != "hub" {
+			s += " · " + appName(e.App)
+		}
+	}
+	if reason := strings.TrimSpace(str(e.Detail["reason"])); reason != "" {
+		s += " — " + reason
+	}
+	return s
+}

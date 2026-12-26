@@ -23,7 +23,7 @@ func TestScopedAdminHomeHasNoHubNumbers(t *testing.T) {
 	if code != 200 || !strings.Contains(b, "PixelHop") {
 		t.Fatalf("admin:pixelhop home: status %d, PixelHop card present: %v", code, strings.Contains(b, "PixelHop"))
 	}
-	for _, leak := range []string{html.EscapeString(a.T("home.kpi")), html.EscapeString(a.T("home.attention")), html.EscapeString(a.T("kpi.users_new_7d")), ">74<", html.EscapeString(a.T("series.signups"))} {
+	for _, leak := range []string{html.EscapeString(a.T("home.kpi")) /* "Needs attention" stays: it lists only its own app's reports and feedback */, html.EscapeString(a.T("kpi.users_new_7d")), ">74<", html.EscapeString(a.T("series.signups"))} {
 		if strings.Contains(b, leak) {
 			t.Errorf("admin:pixelhop home shows hub-wide data: %q", leak)
 		}

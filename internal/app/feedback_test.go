@@ -272,7 +272,7 @@ func TestFeedbackScopedAdminSeesItsAppOnly(t *testing.T) {
 	}
 	// only the number of its own app on the menu
 	_, home := e.get(t, "/feedback")
-	if !strings.Contains(home, `ico-feedback"></span>Feedback`) {
+	if !strings.Contains(home, `ico-feedback" aria-hidden="true"></span><span class="name">Feedback</span>`) {
 		t.Error("the menu has Feedback")
 	}
 }
@@ -468,7 +468,7 @@ func TestFeedbackHubDownOldAndGone(t *testing.T) {
 	}
 }
 
-var badgeRE = regexp.MustCompile(`ico-feedback"></span>Feedback<span class="badge"[^>]*>(\d+)</span>`)
+var badgeRE = regexp.MustCompile(`ico-feedback"[^>]*></span><span class="name">Feedback</span><span class="badge"[^>]*>(\d+)</span>`)
 
 func badgeOf(page string) string {
 	if m := badgeRE.FindStringSubmatch(page); m != nil {

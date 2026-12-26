@@ -599,7 +599,7 @@ func TestContentModulesFollowTheManifest(t *testing.T) {
 	// list follows the manifest: first content type by default, filters passed through
 	res, _ := c.Get(srv.URL + "/apps/linkhop/content?status=live")
 	b := body(res)
-	for _, want := range []string{"Links", "Bio pages", ">spam<", "@rani", "password", "/apps/linkhop/content/link/9", "/apps/linkhop/x/ip",
+	for _, want := range []string{"Links", "Bio pages", ">spam<", "@rani", "Password", "/apps/linkhop/content/link/9", "/apps/linkhop/x/ip",
 		// Visit and Copy link on the row itself (no detour through the detail page).
 		`href="https://hel.ink/spam" target="_blank" rel="noopener noreferrer"`, `data-copy="https://hel.ink/spam"`} {
 		if !strings.Contains(b, want) {
@@ -634,7 +634,7 @@ func TestContentModulesFollowTheManifest(t *testing.T) {
 	}
 	// settings: editable field saved, read-only shown, bool typed
 	res, _ = c.Get(srv.URL + "/apps/linkhop/settings")
-	if b := body(res); !strings.Contains(b, `name="s_seo.site_title"`) || !strings.Contains(b, "read-only") {
+	if b := body(res); !strings.Contains(b, `name="s_seo.site_title"`) || !strings.Contains(b, "Set on the server") {
 		t.Fatal("settings page")
 	}
 	res, _ = c.PostForm(srv.URL+"/apps/linkhop/settings", url.Values{"t_seo.site_title": {"string"}, "s_seo.site_title": {"New title"}})

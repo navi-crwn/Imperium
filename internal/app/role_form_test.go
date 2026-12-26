@@ -36,7 +36,7 @@ func TestScopedAdminRoleCanBeGivenFromTheUserPage(t *testing.T) {
 			t.Errorf("user page lacks the role checkbox %s", role)
 		}
 	}
-	if _, list := get(t, c, srv.URL+"/users"); !strings.Contains(list, ">admin:pixelhop</option>") {
+	if _, list := get(t, c, srv.URL+"/users"); !strings.Contains(list, `<option value="admin:pixelhop" >PixelHop admin</option>`) {
 		t.Error("the role filter of the user list lacks admin:pixelhop")
 	}
 

@@ -22,6 +22,7 @@ type uiCol struct{ Label, Class string }
 type uiInput struct {
 	Name, Label string
 	Required    bool
+	Type        string // "text" when empty; "date" for an optional end date
 }
 
 // uiAction is one entry of an Actions menu. Every entry opens a confirmation dialog that asks for a reason (required),
@@ -278,20 +279,27 @@ func extPlainActions(all []string) []string {
 	return out
 }
 
-// extDialogs are the dialogs of the irreversible actions of one extension: each asks for the value it acts on
-// and for a reason, and sends ack=yes.
+// extDialogs are the actions of one extension, one button and one dialog each: the dialog asks only for what that
+// action needs (the address, the domain, the name), says what will happen, and asks for a reason.
 func (a *App) extDialogs(l, slug, ext string) []uiAction {
-	value := map[string]uiInput{
-		"ban":     {Name: "p_ip", Label: tl(l, "lbl.ip"), Required: true},
-		"remove":  {Name: "p_domain", Label: tl(l, "lbl.domain"), Required: true},
-		"release": {Name: "path", Label: tl(l, "ext.sub"), Required: true},
+	ip := uiInput{Name: "p_ip", Label: tl(l, "lbl.ip"), Required: true}
+	domain := uiInput{Name: "p_domain", Label: tl(l, "lbl.domain"), Required: true}
+	inputs := map[string][]uiInput{
+		"ban":     {ip, {Name: "p_expires_at", Label: tl(l, "ext.until"), Type: "date"}},
+		"unban":   {ip},
+		"unwatch": {ip},
+		"add":     {domain, {Name: "p_category", Label: tl(l, "lbl.category")}},
+		"remove":  {domain},
+		"release": {{Name: "p_slug", Label: tl(l, "ext.name"), Required: true}},
 	}
 	var out []uiAction
 	for _, act := range extActions[ext] {
-		if in, ok := value[act]; ok && extDestructive(act) {
-			out = append(out, uiAction{Label: actionLabel(l, act), Action: act, URL: "/apps/" + slug + "/x/" + url.PathEscape(ext) + "/actions",
-				ID: dlgID(0, "x", ext, act), Target: extLabel(l, ext), Inputs: []uiInput{in}, Danger: true})
+		in, ok := inputs[act]
+		if !ok {
+			continue
 		}
+		out = append(out, uiAction{Label: actionLabel(l, act), Action: act, URL: "/apps/" + slug + "/x/" + url.PathEscape(ext) + "/actions",
+			ID: dlgID(0, "x", ext, act), Inputs: in, Danger: extDestructive(act)})
 	}
 	return out
 }

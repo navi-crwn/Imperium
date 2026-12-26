@@ -13,7 +13,7 @@
   {{range $d.Latest}}<tr>
     <td class="cut">{{if .Preview}}<img class="thumb sm" src="{{.Preview}}" alt=""> {{end}}<a href="/apps/{{$d.App.Slug}}/content/{{.Type}}/{{.ID}}">{{if .Title}}{{.Title}}{{else}}{{.ID}}{{end}}</a></td>
     <td class="small nw">{{if .OwnerSub}}<a href="/users/{{.OwnerSub}}">{{.OwnerName}}</a>{{else}}<span class="muted">{{t "table.guest"}}</span>{{end}}</td>
-    <td class="nw"><span class="chip {{.Status}}">{{.Status}}</span>{{range .Flags}}<span class="chip">{{.}}</span>{{end}}</td>
+    <td class="nw"><span class="chip {{.Status}}">{{label .Status}}</span>{{range .Flags}}<span class="chip">{{label .}}</span>{{end}}</td>
     <td class="small muted nw">{{if .Clicks}}{{n .Clicks}}{{else if .Views}}{{n .Views}}{{else if .Size}}{{bytes .Size}}{{end}}</td>
     <td class="small muted nw">{{day .Created}}</td>
   </tr>{{else}}<tr><td colspan="5" class="muted">{{t "content.none"}}</td></tr>{{end}}

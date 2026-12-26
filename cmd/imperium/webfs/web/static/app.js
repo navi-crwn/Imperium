@@ -3,7 +3,7 @@
 // the reader's own zone and say which zone it is. Without JavaScript the UTC text and
 // its "UTC" label stay as they are, which is honest either way.
 (function localiseTimes() {
-    const times = document.querySelectorAll('time[datetime]');
+    const times = document.querySelectorAll('time[datetime]:not([data-rel])'); // a relative time ("3 days ago") stays as written
     if (!times.length) return;
     let zone = '';
     try {
@@ -133,6 +133,7 @@ document.querySelectorAll('.dash-tabs').forEach(nav => {
     const confirmBox = document.querySelector('[data-bulk-confirm]');
     const count = document.querySelector('[data-bulk-count]');
     if (!form) return;
+    if (reason) reason.required = false; // the dialog asks for the reason, once (IMP2-09)
     const picks = () => [...document.querySelectorAll('input.bulk-pick')];
     if (apply && !apply.dataset.label) apply.dataset.label = apply.textContent.trim();
     const sync = () => {
@@ -258,3 +259,17 @@ document.querySelectorAll('.dash-tabs').forEach(nav => {
         });
     });
 })();
+
+// Filters apply as soon as one changes (no OK button); a search box applies on Enter as before.
+document.querySelectorAll('form[data-autosubmit]').forEach((form) => {
+    form.addEventListener('change', (e) => {
+        if (e.target.matches('select, input[type=checkbox], input[type=date]')) form.requestSubmit();
+    });
+});
+// A quick reason fills the reason field of its dialog.
+document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-reason-fill]');
+    if (!b) return;
+    const input = b.closest('form').querySelector('input[name=reason]');
+    if (input) { input.value = b.dataset.reasonFill; input.focus(); }
+});

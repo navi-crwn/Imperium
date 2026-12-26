@@ -5,22 +5,6 @@
 {{if .Data.Err}}<p class="flash err">{{.Data.Err}}</p>{{end}}
 {{if .Data.KV}}<div class="sect kv"><table class="tight">{{range .Data.KV}}<tr><th>{{label .Key}}</th><td class="mono">{{if .Value}}{{.Value}}{{else}}<span class="muted">—</span>{{end}}</td></tr>{{end}}</table></div>{{end}}
 {{range .Data.Tables}}<h2>{{label .Name}}{{if .Total}} <span class="muted normal small">{{printf (t "page.showing") (len .Rows) .Total}}</span>{{end}}</h2><div class="scroll-x"><table class="fit"><tr>{{range .Cols}}<th>{{label .}}</th>{{end}}</tr>{{range .Rows}}<tr>{{range .}}<td class="small cut" title="{{.}}">{{.}}</td>{{end}}</tr>{{end}}</table></div>{{if .Total}}<p class="mt10"><a class="btn" href="/apps/{{$.Data.App.Slug}}/x/{{$.Data.Ext}}?q={{$.Data.Q}}&amp;n={{$.Data.NextN}}">{{t "page.show_more"}}</a></p>{{end}}{{end}}
-{{if .Data.IsAdmin}}
-<details class="sect run-action"><summary>{{t "ext.run"}}</summary>
-  <form method="post" action="/apps/{{.Data.App.Slug}}/x/{{.Data.Ext}}/actions" class="grid g-form">
-    <div><label for="f-extension-action-1">{{t "col.action"}}</label>{{if .Data.Actions}}<select id="f-extension-action-1" name="action">{{range .Data.Actions}}<option value="{{.}}">{{.}}</option>{{end}}</select>{{else}}<input id="f-extension-action-1" type="text" name="action" placeholder="ban, add, release…" required>{{end}}</div>
-    <div><label for="f-extension-p-ip-2">{{t "lbl.ip"}}</label><input id="f-extension-p-ip-2" type="text" name="p_ip"></div>
-    <div><label for="f-extension-p-domain-3">{{t "lbl.domain"}}</label><input id="f-extension-p-domain-3" type="text" name="p_domain"></div>
-    <div><label for="f-extension-p-slug-4">{{t "lbl.slug"}} / {{t "lbl.id"}}</label><input id="f-extension-p-slug-4" type="text" name="p_slug"></div>
-    <div><label for="f-extension-p-category-5">{{t "lbl.category"}}</label><input id="f-extension-p-category-5" type="text" name="p_category"></div>
-    <div><label for="f-extension-p-expires-at-6">{{t "lbl.expires_at"}}</label><input id="f-extension-p-expires-at-6" type="text" name="p_expires_at"></div>
-    <div><label for="f-extension-path-7">{{t "ext.sub"}}</label><input id="f-extension-path-7" type="text" name="path" placeholder="holds/slug"></div>
-    <div><label for="f-extension-reason-8">{{t "action.reason"}}</label><input id="f-extension-reason-8" type="text" name="reason"></div>
-    <div><label>&nbsp;</label><button class="btn" type="submit">{{t "ext.action"}}</button></div>
-  </form>
-  <p class="small muted">{{t "ext.hint"}}</p>
-  {{if .Data.Dialogs}}<p class="ext-danger">{{range .Data.Dialogs}}<a class="btn destructive" href="#{{.ID}}" data-dialog="{{.ID}}">{{.Label}}</a> {{end}}</p>{{end}}
-</details>{{template "dialogs" .Data.Dialogs}}
-{{end}}
-<details class="mt14"><summary>{{t "raw.json"}}</summary><pre class="mono">{{.Data.Raw}}</pre></details>
+{{if and .Data.IsAdmin .Data.Dialogs}}<div class="ext-actions">{{range .Data.Dialogs}}<a class="btn{{if .Danger}} destructive{{end}}" href="#{{.ID}}" data-dialog="{{.ID}}">{{.Label}}</a>{{end}}</div>{{template "dialogs" .Data.Dialogs}}{{end}}
+{{if .Owner}}<details class="mt14 tech"><summary>{{t "raw.json"}}</summary><pre class="mono">{{.Data.Raw}}</pre></details>{{end}}
 {{template "foot" .}}
