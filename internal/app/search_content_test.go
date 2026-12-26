@@ -434,7 +434,7 @@ func TestSettingsSubTabsShowOneGroupAtATime(t *testing.T) {
 			t.Errorf("the form lacks %s", name)
 		}
 	}
-	if n := strings.Count(page, `class="set-group set-inactive"`); n != 3 {
+	if n := strings.Count(page, `class="set-group tab-inactive"`); n != 3 {
 		t.Errorf("%d inactive groups, want 3", n)
 	}
 	// ?group= picks the tab, so a reload or Back keeps it; an unknown group falls back to the first.
@@ -466,7 +466,7 @@ func TestSettingsSubTabsShowOneGroupAtATime(t *testing.T) {
 	}
 	// An app with one group gets no tab row.
 	_, page = e.get(t, "/apps/pixelhop/settings")
-	if strings.Contains(page, `role="tablist"`) || strings.Contains(page, "set-inactive") {
+	if strings.Contains(page, `role="tablist"`) || strings.Contains(page, "tab-inactive") {
 		t.Error("one group must not get a tab row")
 	}
 }
@@ -477,15 +477,51 @@ func TestSettingsSubTabsAreProgressive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{".set-tabs { display:none; }", ".js .set-tabs {", "overflow-x:auto", ".js .set-form.has-tabs .set-inactive { display:none; }", ".set-tab.dirty .set-dot"} {
+	for _, want := range []string{".set-tabs { display:none; }", ".js .set-tabs {", "overflow-x:auto", ".js .tab-inactive { display:none; }", ".set-tab.dirty .set-dot", "table.cards td[data-label]:not([data-label=\"\"]) { position:relative; padding-inline-start:36%;"} {
 		if !strings.Contains(string(css), want) {
 			t.Errorf("app.css lacks %q", want)
 		}
 	}
 	js, _ := fs.ReadFile(webfs.FS, "web/static/app.js")
-	for _, want := range []string{"[data-set-tabs]", "history.pushState", "'ArrowLeft', 'ArrowRight', 'Home', 'End'", "classList.add('dirty')", "popstate"} {
+	for _, want := range []string{"[data-set-tabs], [data-tabs]", "history.pushState", "'ArrowLeft', 'ArrowRight', 'Home', 'End'", "classList.add('dirty')", "popstate"} {
 		if !strings.Contains(string(js), want) {
 			t.Errorf("app.js lacks %q", want)
 		}
+	}
+}
+
+// An extension page with two or more lists (NoteHop's held and reserved names, LinkHop's bans and watch list)
+// shows one list at a time behind sub-tabs, picked with ?t=; with one list there is no tab row.
+func TestExtensionListsAreSubTabs(t *testing.T) {
+	e := newSearchEnv(t, "owner")
+	mux := e.hop.srv.Config.Handler.(*http.ServeMux)
+	mux.HandleFunc("GET /api/hop/x/ip", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.ReadAll(r.Body)
+		_, _ = w.Write([]byte(`{"ok":true,"data":{"bans":[{"ip":"203.0.113.9","reason":"spam"}],"watchlist":[{"ip":"198.51.100.4","attempts":14}]}}`))
+	})
+	mux.HandleFunc("GET /api/hop/x/domains", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"ok":true,"data":[{"domain":"bad.example"}]}`))
+	})
+	// LinkHop's manifest with the two extensions, as the cache holds it.
+	e.a.manifests.Lock()
+	e.a.manifests.m["linkhop"] = &Manifest{App: "linkhop", Name: "LinkHop", Capabilities: []string{"admin_api"}, Extensions: []string{"ip", "domains"}, FetchedAt: time.Now()}
+	e.a.manifests.Unlock()
+	code, page := e.get(t, "/apps/linkhop/x/ip")
+	if code != 200 || !strings.Contains(page, `role="tablist"`) {
+		t.Fatalf("no sub-tabs on a page with two lists: %d", code)
+	}
+	if !strings.Contains(page, `id="xtab-bans" href="/apps/linkhop/x/ip?t=bans" aria-controls="xt-bans" aria-selected="true"`) || !strings.Contains(page, `class="x-panel tab-inactive" id="xt-watchlist"`) {
+		t.Error("the first list should be the selected tab and the other hidden")
+	}
+	if !strings.Contains(page, "203.0.113.9") || !strings.Contains(page, "198.51.100.4") {
+		t.Error("both lists must stay in the page (shown without JavaScript)")
+	}
+	_, page = e.get(t, "/apps/linkhop/x/ip?t=watchlist")
+	if !strings.Contains(page, `aria-controls="xt-watchlist" aria-selected="true"`) || !strings.Contains(page, `class="x-panel tab-inactive" id="xt-bans"`) {
+		t.Error("?t=watchlist is not the selected tab")
+	}
+	_, page = e.get(t, "/apps/linkhop/x/domains")
+	if strings.Contains(page, `role="tablist"`) || strings.Contains(page, "tab-inactive") {
+		t.Error("one list must not get a tab row")
 	}
 }
