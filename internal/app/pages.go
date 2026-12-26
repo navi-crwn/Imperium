@@ -472,7 +472,14 @@ func (a *App) itemDetailPage(r *http.Request, ap *db.App, m *Manifest, typ, id s
 		kv = append(kv, e)
 	}
 	kv = append(kv, uiKV{tl(l, "col.owner"), ownerCell(l, it)}, uiKV{tl(l, "col.created"), datesz(l, it.Created)})
+	sess := current(r)
+	admin := sess != nil && isAdmin(sess)
 	for _, k := range sortedAnyKeys(it.Extra) {
+		// IMP-14: the menu's actions and the creation time are already on the page, an empty value says nothing, and an
+		// address of the uploader is for owners and admins only (as on Feedback).
+		if k == "actions" || k == "created" || emptyValue(it.Extra[k]) || (!admin && isIPKey(k)) {
+			continue
+		}
 		// An address in the extra fields (direct_url, …) is a link with Visit and Copy too, not plain text.
 		if v, ok := it.Extra[k].(string); ok && webURL(v) {
 			kv = append(kv, uiKV{keyLabel(l, k), template.HTML(`<a href="`+esc(v)+`" target="_blank" rel="noopener">`+esc(v)+`</a> `) + visitButtons(l, v)})
@@ -489,6 +496,26 @@ func (a *App) itemDetailPage(r *http.Request, ap *db.App, m *Manifest, typ, id s
 		d.Sections = append(d.Sections, uiSection{HTML: template.HTML(`<details><summary>` + esc(tl(l, "raw.json")) + `</summary><pre class="mono">` + esc(raw) + `</pre></details>`)})
 	}
 	return d
+}
+
+// emptyValue is a value with nothing to show: null, "", [] or {}.
+func emptyValue(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return true
+	case string:
+		return strings.TrimSpace(x) == ""
+	case []any:
+		return len(x) == 0
+	case map[string]any:
+		return len(x) == 0
+	}
+	return false
+}
+
+// isIPKey is a field that carries a network address (ip, uploader_ip, last_ip).
+func isIPKey(k string) bool {
+	return k == "ip" || strings.HasSuffix(k, "_ip") || strings.HasPrefix(k, "ip_")
 }
 
 func reQuote(s string) string { return "^" + regexp.QuoteMeta(s) + "$" }
