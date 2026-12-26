@@ -260,7 +260,7 @@ hub_db_from_hub() {
     *) die "The hub in $HUB_DIR uses a database $APP does not know ('$DB')." ;;
   esac
 }
-# LinkHop and BioHop: after the migrations, the hub's tables must be there, or every page would be an error (INST-04).
+# LinkHop and BioHop: after the migrations, the hub's tables must be there, or every page would be an error.
 hub_db_check() {
   [ "$SHARES_DB" = 1 ] && [ "$DRY" = 0 ] || return 0
   local c f

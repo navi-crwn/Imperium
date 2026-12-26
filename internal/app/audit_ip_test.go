@@ -49,7 +49,7 @@ func noteWithXFF(t *testing.T, trust bool, xff ...string) string {
 	return lastAudit(t, a, "user.note").IP
 }
 
-// IMP-02: nginx overwrites X-Forwarded-For with $remote_addr, so the audit IP
+// Nginx overwrites X-Forwarded-For with $remote_addr, so the audit IP
 // is the last entry; anything before it was typed by the client.
 func TestAuditIPIgnoresClientPlantedXFF(t *testing.T) {
 	if ip := noteWithXFF(t, true, "203.0.113.9, 198.51.100.7"); ip != "198.51.100.7" {

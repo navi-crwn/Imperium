@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// The alias hides the owner's real identity on every screen, search results included (IMP-08).
+// The alias hides the owner's real identity on every screen, search results included.
 func TestSearchHidesAliasedIdentity(t *testing.T) {
 	hop := newFakeHop(t)
 	a, srv := newApp(t, hop)

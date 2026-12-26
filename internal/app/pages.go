@@ -34,7 +34,7 @@ func metricCell(l string, r row) string {
 	return ""
 }
 
-// metricLabel names the number column of a content list after what the rows carry (IMP2-12: it had no header).
+// metricLabel names the number column of a content list after what the rows carry (it had no header).
 func metricLabel(l string, rows []row) string {
 	for _, r := range rows {
 		switch {
@@ -101,7 +101,7 @@ func (a *App) usersPage(r *http.Request, rows []userRow, errMsg, next string, ap
 			status += stChip(l, role)
 		}
 		email := esc(u.Email)
-		// An unconfirmed address is said in the Status column: inside the clipped email cell the chip was cut to "…" (IMP2-07).
+		// An unconfirmed address is said in the Status column: inside the clipped email cell the chip was cut to "…".
 		if !u.Verified {
 			status += hChip("warn", tl(l, "chip.email_unconfirmed"))
 		}
@@ -158,7 +158,7 @@ func (a *App) contentPage(r *http.Request, ap *db.App, m *Manifest, typ string, 
 	p.Filters = []uiFilter{{Kind: "search", Name: "q", Label: tl(l, "f.q"), Value: q.Get("q"), Class: "grow"}}
 	if ap.Slug != "pixelhop" || typ == "image" {
 		f := uiFilter{Kind: "select", Name: "status", Label: tl(l, "f.status"), Value: status, Options: statuses}
-		if ap.Slug != "pixelhop" { // no list from the app: the statuses this kind of content is known to have (IMP2-12)
+		if ap.Slug != "pixelhop" { // no list from the app: the statuses this kind of content is known to have
 			f.Options = contentStatuses(rows, status)
 		}
 		f.Labels = map[string]string{}
@@ -168,7 +168,7 @@ func (a *App) contentPage(r *http.Request, ap *db.App, m *Manifest, typ string, 
 		p.Filters = append(p.Filters, f)
 	}
 	p.Filters = append(p.Filters, uiFilter{Kind: "text", Name: "owner", Label: tl(l, "table.owner"), Value: q.Get("owner")})
-	// Visit and Copy link have a column of their own: inside the clipped title cell they were cut off (IMP2-02).
+	// Visit and Copy link have a column of their own: inside the clipped title cell they were cut off.
 	p.Cols = []uiCol{{Label: tl(l, "table.item")}, {Label: tl(l, "table.owner")}, {Label: tl(l, "table.status")}, {Label: metricLabel(l, rows), Class: "num"}, {Label: tl(l, "chart.date")}, {Label: tl(l, "col.open"), Class: "w-visit"}}
 	bulk := bulkContentActions(ct)
 	for _, it := range rows {
@@ -506,7 +506,7 @@ func (a *App) itemDetailPage(r *http.Request, ap *db.App, m *Manifest, typ, id s
 	sess := current(r)
 	admin := sess != nil && isAdmin(sess)
 	for _, k := range sortedAnyKeys(it.Extra) {
-		// IMP-14: the menu's actions and the creation time are already on the page, an empty value says nothing, and an
+		// The menu's actions and the creation time are already on the page, an empty value says nothing, and an
 		// address of the uploader is for owners and admins only (as on Feedback).
 		if k == "actions" || k == "created" || emptyValue(it.Extra[k]) || (!admin && isIPKey(k)) {
 			continue

@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// IMP-06: uptime_s is a plain JSON number of seconds.
+// Uptime_s is a plain JSON number of seconds.
 func TestHealthzUptimeIsPlainSeconds(t *testing.T) {
 	hop := newFakeHop(t)
 	a, srv := newApp(t, hop)

@@ -133,7 +133,7 @@ document.querySelectorAll('.dash-tabs').forEach(nav => {
     const confirmBox = document.querySelector('[data-bulk-confirm]');
     const count = document.querySelector('[data-bulk-count]');
     if (!form) return;
-    if (reason) reason.required = false; // the dialog asks for the reason, once (IMP2-09)
+    if (reason) reason.required = false; // the dialog asks for the reason, once
     const picks = () => [...document.querySelectorAll('input.bulk-pick')];
     if (apply && !apply.dataset.label) apply.dataset.label = apply.textContent.trim();
     const sync = () => {

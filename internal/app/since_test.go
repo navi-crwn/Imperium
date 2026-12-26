@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// IMP-09: relative times follow the configured catalogue language.
+// Relative times follow the configured catalogue language.
 func TestHumanSinceFollowsLanguage(t *testing.T) {
 	two := time.Now().Add(-2 * time.Hour)
 	for lang, want := range map[string]string{"en": "2 h", "id": "2 jam"} {

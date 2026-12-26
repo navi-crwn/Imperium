@@ -484,12 +484,12 @@ html.js .bulk-sure { display:none; }
 .inline-form { display:inline; margin:0; }
 .ico-feedback { --ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M4 5h16v11H9l-5 4z'/%3E%3C/svg%3E"); }
 
-/* Visit and Copy link sit in a column of their own, never inside the clipped title cell (IMP2-02). */
+/* Visit and Copy link sit in a column of their own, never inside the clipped title cell. */
 .visit-links{display:inline-flex;gap:6px;vertical-align:middle}.visit-links .btn.sm{height:28px;padding:0 10px;font-size:13px}
 table.fit th.w-visit, table.fit td.w-visit{width:1%;white-space:nowrap}
 table.fit td.num, table.fit th.num{text-align:end;font-variant-numeric:tabular-nums}
 
-/* A note is "for your information": a neutral box with an info mark, never the green of "Done" (IMP2-10).
+/* A note is "for your information": a neutral box with an info mark, never the green of "Done".
    .note.err is a problem the reader should know about. */
 .note { display:flex; gap:10px; align-items:flex-start; padding:12px 14px; margin:0 0 14px; border:1px solid var(--line); border-inline-start:3px solid var(--accent); border-radius:12px; background:color-mix(in srgb, var(--accent) 6%, var(--panel)); color:var(--ink); font-size:14px; }
 .note::before { content:"i"; flex:none; display:inline-grid; place-items:center; width:20px; height:20px; border-radius:50%; background:var(--accent); color:var(--panel); font:700 12px/1 var(--hop-font-body, sans-serif); margin-top:1px; }
@@ -499,7 +499,7 @@ table.fit td.num, table.fit th.num{text-align:end;font-variant-numeric:tabular-n
 .chip.warn { background:color-mix(in srgb, var(--warn) 26%, transparent); color:var(--ink); }
 .app-cell{display:flex;align-items:center;gap:12px}.app-cell .app-links{margin-top:2px}
 
-/* ===== HOP family look (phase F) =====
+/* ===== HOP family look =====
    The hub's shape in Imperium's own CSS: a soft page backdrop, the menu as a rounded card on the left, the top bar
    as a card, the active row as a pill with an accent icon, and the hub's three colour sets (Classic, Mist, Sand via
    <html data-palette>, cookie hop_palette). Imperium keeps a rose admin accent of its own (the logo's colour) so an

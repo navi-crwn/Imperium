@@ -263,7 +263,7 @@ func (a *App) withSource(w http.ResponseWriter, r *http.Request) (*db.App, *Mani
 }
 
 // noAdminApp answers for an app Imperium cannot manage: a registry app without the admin API gets its own small
-// page (its health and a link to the site, IMP2-04), anything else is a plain 404.
+// page (its health and a link to the site), anything else is a plain 404.
 func (a *App) noAdminApp(w http.ResponseWriter, r *http.Request) {
 	l := a.langOf(r)
 	ap, err := a.db.App(r.Context(), r.PathValue("app"))
@@ -277,7 +277,7 @@ func (a *App) noAdminApp(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, "appinfo.html", ap.Name, map[string]any{"App": ap, "Health": a.healthSnapshot()[ap.Slug]})
 }
 
-// needModule answers 404 when the app's manifest does not declare the page asked for (IMP2-03): FileHop and
+// needModule answers 404 when the app's manifest does not declare the page asked for: FileHop and
 // PayHop have no content, reports or settings, and their links used to end in a raw "http_405".
 func (a *App) needModule(w http.ResponseWriter, r *http.Request, ap *db.App, has bool) bool {
 	if has {

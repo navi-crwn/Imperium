@@ -1,6 +1,6 @@
 package app
 
-// The HOP family look (phase F): the new menu, plain words instead of keys, the Today page, dialogs that say what
+// The HOP family look: the new menu, plain words instead of keys, the Today page, dialogs that say what
 // will happen, and the colour sets. Nine languages in the order of langOrder: en, zh-CN, de, id, ja, pt-BR, es, fr,
 // ru. Some keys replace older wording ("HOP ID users" becomes "People", "Audit" becomes "Activity log"); the file is
 // named so that its init runs after the other catalogue files.

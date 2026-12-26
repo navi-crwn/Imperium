@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// IMP-07: HTML is not cached; static assets keep their own caching.
+// HTML is not cached; static assets keep their own caching.
 func TestHTMLIsNoStoreAndStaticStaysCached(t *testing.T) {
 	hop := newFakeHop(t)
 	_, srv := newApp(t, hop)

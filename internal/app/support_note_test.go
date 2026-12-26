@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// IMP-19: support is read-only, so it cannot post a user note either.
+// Support is read-only, so it cannot post a user note either.
 func TestSupportCannotPostUserNote(t *testing.T) {
 	hop := newFakeHop(t)
 	_, srv := newApp(t, hop)
