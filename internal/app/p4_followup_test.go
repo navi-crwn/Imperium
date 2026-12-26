@@ -362,7 +362,8 @@ func TestDevelopmentVersionAndSingleSecurityHeaders(t *testing.T) {
 
 func TestCursorURLAlwaysSeparatesTheQuery(t *testing.T) {
 	got := cursorURL("/users", url.Values{"role": {""}}, "a b&c")
-	if got != "/users?cursor=a+b%26c&role=" {
+	// "prev=-" is the trail back to the first page (the Previous button of the next page).
+	if got != "/users?cursor=a+b%26c&prev=-&role=" {
 		t.Fatalf("cursor URL = %q", got)
 	}
 }

@@ -82,8 +82,10 @@ func (a *App) usersPage(r *http.Request, rows []userRow, errMsg, next string, ap
 		p.BulkActions = a.bulkChoices(l, userBulkActions)
 		p.BulkHidden = [][2]string{{"q", q.Get("q")}, {"status", q.Get("status")}, {"role", q.Get("role")}}
 	}
+	p.PageNo = pageNumber(q)
 	if q.Get("cursor") != "" {
-		p.First = pageURL("/users", q, "cursor")
+		p.First = pageURL("/users", q, "cursor", "prev")
+		p.Prev = prevURL("/users", q)
 	}
 	if next != "" {
 		p.Next = cursorURL("/users", q, next)
@@ -150,8 +152,10 @@ func (a *App) contentPage(r *http.Request, ap *db.App, m *Manifest, typ string, 
 			p.Rows[i].Pick = ""
 		}
 	}
+	p.PageNo = pageNumber(q)
 	if q.Get("cursor") != "" {
-		p.First = pageURL(base, q, "cursor")
+		p.First = pageURL(base, q, "cursor", "prev")
+		p.Prev = prevURL(base, q)
 	}
 	if next != "" {
 		p.Next = cursorURL(base, q, next)

@@ -385,8 +385,10 @@ func (a *App) fbList(w http.ResponseWriter, r *http.Request) {
 			p.Next = cursorURL("/feedback", f, env.Page.Next)
 		}
 	}
+	p.PageNo = pageNumber(f)
 	if f.Get("cursor") != "" {
-		p.First = pageURL("/feedback", f, "cursor")
+		p.First = pageURL("/feedback", f, "cursor", "prev")
+		p.Prev = prevURL("/feedback", f)
 	}
 	appLabels := map[string]string{}
 	for _, ap := range apps {
