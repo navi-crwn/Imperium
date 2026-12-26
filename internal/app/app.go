@@ -460,6 +460,9 @@ type page struct {
 // Owner says whether the reader is the owner: only the owner sees the technical details of an error.
 func (p page) Owner() bool { return isOwner(p.Session) }
 
+// SeesUsers says whether the reader may open a person's page; admin:<app> may not, so owners show as plain names.
+func (p page) SeesUsers() bool { return globalRole(p.Session) }
+
 // SettingsOn marks the Settings link in the menu foot while an app's settings page is open.
 func (p page) SettingsOn() bool {
 	return p.Path == "/settings" || (strings.HasPrefix(p.Path, "/apps/") && strings.HasSuffix(p.Path, "/settings"))
