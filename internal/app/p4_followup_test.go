@@ -126,7 +126,7 @@ func TestSettingsInputsFollowServerSideSaveScope(t *testing.T) {
 		if code != 200 || !strings.Contains(page, "Only an owner or a global admin can save these.") {
 			t.Errorf("%s lacks the Settings scope explanation: %d %q", role, code, page)
 		}
-		if strings.Contains(page, `name="s_guest_uploads"`) || !strings.Contains(page, `class="mono">true</span>`) || strings.Contains(page, `class="btn primary" type="submit"`) {
+		if strings.Contains(page, `name="s_guest_uploads"`) || !strings.Contains(page, `>On</span>`) || strings.Contains(page, `class="btn primary" type="submit"`) {
 			t.Errorf("%s can edit or submit Settings: %q", role, page)
 		}
 		res, err := c.PostForm(srv.URL+"/apps/pixelhop/settings", url.Values{"t_guest_uploads": {"bool"}, "s_guest_uploads": {"1"}})

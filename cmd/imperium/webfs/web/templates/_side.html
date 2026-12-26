@@ -12,6 +12,7 @@
         <button type="submit" name="palette" value="mist" aria-pressed="{{if eq $p "mist"}}true{{else}}false{{end}}"><span class="pal-swatch pal-swatch-mist"></span>{{t "pal.mist"}}</button>
         <button type="submit" name="palette" value="sand" aria-pressed="{{if eq $p "sand"}}true{{else}}false{{end}}"><span class="pal-swatch pal-swatch-sand"></span>{{t "pal.sand"}}</button>
       </form>
+      {{if .Owner}}<a class="node node-sm{{if .SettingsOn}} on{{end}}" href="/settings"{{if .SettingsOn}} aria-current="page"{{end}}><span class="ico ico-settings" aria-hidden="true"></span><span class="name">{{t "nav.settings"}}</span></a>{{end}}
       <a class="node node-sm" href="/me"><span class="ico ico-account" aria-hidden="true"></span><span class="name">{{t "nav.my_account"}}</span></a>
       <form method="post" action="/logout"><button class="node node-sm" type="submit"><span class="ico ico-logout" aria-hidden="true"></span><span class="name">{{t "nav.logout"}}</span></button></form>
       <a class="part-of" href="https://hel.ink" rel="noopener"><img src="/static/hub-mark.png" alt="" width="20" height="20"><span>{{partOf (t "footer.part_of")}}</span></a>

@@ -273,3 +273,57 @@ document.addEventListener('click', (e) => {
     const input = b.closest('form').querySelector('input[name=reason]');
     if (input) { input.value = b.dataset.reasonFill; input.focus(); }
 });
+// "/" from anywhere (outside a text field) jumps to the top search; on the results page ↑ and ↓ move between results.
+(() => {
+    const box = document.querySelector('header .search input[name=q]');
+    // Today starts in the search box on a wide screen, so finding someone is: type, Enter. Phones are left alone
+    // (focus would open the keyboard over the page).
+    if (box && location.pathname === '/' && window.matchMedia('(min-width: 900px)').matches && !location.hash) box.focus({ preventScroll: true });
+    document.addEventListener('keydown', (e) => {
+        const t = e.target;
+        const typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+        if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && box && !document.querySelector('dialog[open]')) {
+            e.preventDefault();
+            box.focus();
+            box.select();
+            return;
+        }
+        if (e.key === 'Escape' && t === box) { box.blur(); return; }
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+        const results = [...document.querySelectorAll('[data-result]')];
+        if (!results.length || document.querySelector('dialog[open], details.pop[open]')) return;
+        if (typing && t !== box) return;
+        const i = results.indexOf(t.closest ? t.closest('[data-result]') : null);
+        if (i < 0 && t !== box && e.key === 'ArrowUp') return;
+        e.preventDefault();
+        const next = i < 0 ? (e.key === 'ArrowDown' ? 0 : -1) : i + (e.key === 'ArrowDown' ? 1 : -1);
+        if (next < 0) { if (box) box.focus(); return; }
+        if (next < results.length) results[next].focus();
+    });
+})();
+// The Undo notice after an action counts down from ten seconds and then goes away.
+(() => {
+    const toast = document.querySelector('[data-undo-toast]');
+    if (!toast) return;
+    const count = toast.querySelector('[data-undo-count]');
+    let left = 10;
+    const tick = () => {
+        if (count) count.textContent = '(' + left + ')';
+        if (left-- <= 0) { toast.classList.add('gone'); setTimeout(() => toast.remove(), 300); return; }
+        setTimeout(tick, 1000);
+    };
+    tick();
+})();
+// Settings: a bar says there are unsaved changes, and leaving the page asks first.
+(() => {
+    const form = document.querySelector('form[data-settings]');
+    const bar = form && form.querySelector('[data-unsaved]');
+    if (!form || !bar) return;
+    let dirty = false;
+    const mark = () => { dirty = true; bar.hidden = false; };
+    form.addEventListener('input', mark);
+    form.addEventListener('change', mark);
+    form.addEventListener('submit', () => { dirty = false; });
+    document.querySelectorAll('button[form="settings-form"]').forEach((b) => b.addEventListener('click', () => { dirty = false; }));
+    window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+})();

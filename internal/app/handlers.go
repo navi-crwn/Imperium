@@ -111,29 +111,6 @@ type hit struct {
 	URL   string `json:"url"`
 }
 
-func (a *App) search(w http.ResponseWriter, r *http.Request) {
-	if !a.requireGlobal(w, r) {
-		return
-	}
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	var hits []hit
-	var errMsg string
-	if q != "" {
-		if _, err := a.callHop(r.Context(), current(r), "GET", "/search?q="+url.QueryEscape(q), nil, &hits); err != nil {
-			errMsg = err.Error()
-		}
-	}
-	for i := range hits {
-		if hits[i].Kind == "user" {
-			hits[i].URL = "/users/" + url.PathEscape(hits[i].ID)
-			if alias := a.cfg.Alias(hitIdentity(hits[i].Label)); alias != "" {
-				hits[i].Label, hits[i].Sub = alias, ""
-			}
-		}
-	}
-	a.render(w, r, "search.html", "Search", map[string]any{"Q": q, "Hits": hits, "Err": errMsg})
-}
-
 // hitIdentity splits the label HOP ID gives a person, "@username name <email>", into username and email.
 func hitIdentity(label string) (username, email string) {
 	username, _, _ = strings.Cut(strings.TrimPrefix(label, "@"), " ")
@@ -438,6 +415,9 @@ func (a *App) userAction(w http.ResponseWriter, r *http.Request) {
 		a.flashError(w, a.Tr(r, "action.failed")+": "+err.Error())
 	} else {
 		a.flash(w, a.Tr(r, "action.done"))
+		if !a.undoDone(w, r) && (action == "suspend" || action == "activate") {
+			a.offerUndo(w, r, r.URL.Path, action, reverseAction(action), reason, nil)
+		}
 	}
 	if action == "delete" && err == nil {
 		http.Redirect(w, r, "/users", http.StatusFound)
