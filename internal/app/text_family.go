@@ -153,6 +153,10 @@ var familyText = map[string][9]string{
 	"settings.on":          {"On", "开", "An", "Aktif", "オン", "Ligado", "Activado", "Activé", "Вкл."},
 	"settings.off":         {"Off", "关", "Aus", "Nonaktif", "オフ", "Desligado", "Desactivado", "Désactivé", "Выкл."},
 
+	"dash.title":          {"Dashboard", "仪表板", "Dashboard", "Ringkasan", "ダッシュボード", "Painel", "Panel", "Tableau de bord", "Панель управления"},
+	"lbl.last_attempt_at": {"Last attempt", "最近一次尝试", "Letzter Versuch", "Percobaan terakhir", "最後の試行", "Última tentativa", "Último intento", "Dernière tentative", "Последняя попытка"},
+	"lbl.expires_at":      {"Expires", "到期", "Läuft ab", "Kedaluwarsa", "期限", "Expira", "Caduca", "Expire", "Истекает"},
+
 	// Search results.
 	"grp.link":     {"Links", "链接", "Links", "Tautan", "リンク", "Links", "Enlaces", "Liens", "Ссылки"},
 	"grp.image":    {"Images", "图片", "Bilder", "Gambar", "画像", "Imagens", "Imágenes", "Images", "Изображения"},

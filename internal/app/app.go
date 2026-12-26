@@ -82,7 +82,7 @@ func (a *App) funcs(l string) template.FuncMap {
 		"date":        func(t time.Time) string { return t.Local().Format("2006-01-02 15:04") },
 		"datez":       func(t time.Time) template.HTML { return dateWithZone(l, t) },
 		"datesz":      func(v string) template.HTML { return datesz(l, v) },
-		"label":       func(k string) string { return keyLabel(l, k) },
+		"label":       func(k any) string { return keyLabel(l, str(k)) },
 		"tabsMain":    func(it []navItem) []navItem { m, _ := splitTabs(it); return m },
 		"tabsMore":    func(it []navItem) []navItem { _, m := splitTabs(it); return m },
 		"anyOn": func(it []navItem) bool {
@@ -123,8 +123,14 @@ func (a *App) funcs(l string) template.FuncMap {
 		"healthTip":     func(h Health) string { return healthTip(l, h) },
 		"webURL":        webURL,
 		"roleClass":     roleClass,
-		"audit":         func(e db.Audit) string { return auditText(l, e) },
-		"appName":       func(v any) string { return appName(str(v)) },
+		"typeName": func(ct *ContentType) string {
+			if ct == nil {
+				return ""
+			}
+			return typeLabel(l, ct.Type, ct)
+		},
+		"audit":   func(e db.Audit) string { return auditText(l, e) },
+		"appName": func(v any) string { return appName(str(v)) },
 		"lastPart": func(v any) string {
 			s := str(v)
 			if i := strings.LastIndex(s, "."); i >= 0 {

@@ -279,3 +279,15 @@ func TestExtensionTablesAreReadable(t *testing.T) {
 		}
 	}
 }
+
+// IMP2-13: words that came through raw in Indonesian are translated.
+func TestIndonesianLeftovers(t *testing.T) {
+	for k, want := range map[string]string{"dash.title": "Ringkasan", "lbl.last_attempt_at": "Percobaan terakhir"} {
+		if got := tl("id", k); got != want {
+			t.Errorf("%s = %q, want %q", k, got, want)
+		}
+	}
+	if got := keyLabel("id", "flag"); got != "Ditandai otomatis" {
+		t.Errorf("flag = %q", got)
+	}
+}
