@@ -374,6 +374,12 @@ func (a *App) userAction(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/users/"+url.PathEscape(id), http.StatusFound)
 		return
 	}
+	// The delete dialog asks to type "@username": the browser's pattern= is only a hint, so it is checked here too.
+	if action == "delete" && params["confirm"] != "@"+str(target.Profile["username"]) {
+		a.flashError(w, a.Tr(r, "err.confirm_typed"))
+		http.Redirect(w, r, "/users/"+url.PathEscape(id), http.StatusFound)
+		return
+	}
 	// HOP ID's own page refuses to suspend or delete the account you are signed in with.
 	if (action == "suspend" || action == "delete") && sameAccount(id, s.Sub) {
 		a.flashError(w, a.Tr(r, "err.self"))
