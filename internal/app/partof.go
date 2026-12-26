@@ -6,7 +6,7 @@ import (
 )
 
 // partOf fills the name into the translated "Part of {name}" sentence; the name
-// stays "Hop Easy Link" in every language.
+// stays "HEL.ink" in every language, as in the hop-ui footer.
 func partOf(s string) template.HTML {
-	return template.HTML(strings.Replace(template.HTMLEscapeString(s), "{name}", "<b>Hop Easy Link</b>", 1))
+	return template.HTML(strings.Replace(template.HTMLEscapeString(s), "{name}", "<b>HEL.ink</b>", 1))
 }

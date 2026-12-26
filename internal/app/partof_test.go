@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// The sign-in page says Imperium belongs to Hop Easy Link.
+// The sign-in page says Imperium belongs to HEL.ink.
 func TestLoginFooterPartOfFamily(t *testing.T) {
 	hop := newFakeHop(t)
 	defer hop.srv.Close()
@@ -15,7 +15,7 @@ func TestLoginFooterPartOfFamily(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if page := body(res); !strings.Contains(page, `class="part-of" href="https://hel.ink"`) || !strings.Contains(page, "Part of <b>Hop Easy Link</b>") {
+	if page := body(res); !strings.Contains(page, `class="part-of" href="https://hel.ink"`) || !strings.Contains(page, "Part of <b>HEL.ink</b>") {
 		t.Fatal("footer row missing on the sign-in page")
 	}
 }
