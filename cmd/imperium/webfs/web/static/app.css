@@ -497,3 +497,4 @@ table.fit td.num, table.fit th.num{text-align:end;font-variant-numeric:tabular-n
 .note.err { border-inline-start-color:var(--bad); background:color-mix(in srgb, var(--bad) 8%, var(--panel)); }
 .note.err::before { content:"!"; background:var(--bad); }
 .chip.warn { background:color-mix(in srgb, var(--warn) 26%, transparent); color:var(--ink); }
+.app-cell{display:flex;align-items:center;gap:12px}.app-cell .app-links{margin-top:2px}
