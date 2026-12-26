@@ -789,7 +789,16 @@ func (a *App) extension(w http.ResponseWriter, r *http.Request) {
 		n = v / extStep * extStep
 	}
 	tbls := pageTables(tables(a.langOf(r), data), q, n)
-	a.render(w, r, "extension.html", ap.Name+" · "+extLabel(a.langOf(r), ext), map[string]any{"App": ap, "M": m, "Ext": ext, "Data": data, "Tables": tbls, "N": n, "NextN": n + extStep, "Raw": jsonPretty(data), "Err": errMsg, "Q": q,
+	active := ""
+	if len(tbls) > 1 { // two or more lists: one sub-tab each (?t=), the first by default
+		active = tbls[0].ID()
+		for _, t := range tbls {
+			if t.ID() == r.URL.Query().Get("t") {
+				active = t.ID()
+			}
+		}
+	}
+	a.render(w, r, "extension.html", ap.Name+" · "+extLabel(a.langOf(r), ext), map[string]any{"App": ap, "M": m, "Ext": ext, "Data": data, "Tables": tbls, "Active": active, "N": n, "NextN": n + extStep, "Raw": jsonPretty(data), "Err": errMsg, "Q": q,
 		"IsAdmin": isAdmin(current(r)), "Actions": extPlainActions(extActions[ext]), "Dialogs": a.extDialogs(a.langOf(r), ap.Slug, ext), "KV": kvRows(a.langOf(r), data)})
 }
 
@@ -876,6 +885,9 @@ type table struct {
 	Rows  [][]string
 	Total int // rows before the page was cut; 0 when nothing was cut
 }
+
+// ID is the list's name in the address and in element ids (?t=bans).
+func (t table) ID() string { return groupID(t.Name) }
 
 // tables turns {name: [ {..}, .. ], ...} or [ {..} ] into renderable tables.
 func tables(l string, data any) []table {
