@@ -7,7 +7,7 @@
 </div>{{end}}
 {{if $d.Series}}<div class="grid g1">{{range $d.Series}}{{template "chart" .}}{{end}}</div>{{end}}
 {{if $d.CT}}<section class="sect">
-  <h2 class="sect-title">{{t "dash.latest"}} · {{$d.CT.Label}} <a class="small" href="/apps/{{$d.App.Slug}}/content?type={{$d.CT.Type}}">{{t "dash.all"}} →</a></h2>
+  <h2 class="sect-title">{{t "dash.latest"}} · {{typeName $d.CT}} <a class="small" href="/apps/{{$d.App.Slug}}/content?type={{$d.CT.Type}}">{{t "dash.all"}} →</a></h2>
   {{if $d.LatestErr}}<p class="flash err">{{$d.LatestErr}}</p>{{end}}
   <div class="scroll-x"><table class="fit"><tr><th>{{t "table.item"}}</th><th>{{t "table.owner"}}</th><th>{{t "table.status"}}</th><th></th><th>{{t "chart.date"}}</th></tr>
   {{range $d.Latest}}<tr>
@@ -25,8 +25,8 @@
   <div class="scroll-x"><table class="fit"><tr><th>{{t "chart.date"}}</th><th>{{t "table.kind"}}</th><th>{{t "table.subject"}}</th></tr>
   {{range $d.Reports}}<tr>
     <td class="small muted nw">{{day (index . "created_at")}}{{day (index . "created")}}</td>
-    <td class="nw"><span class="chip">{{index . "kind"}}</span>{{with index . "score"}} <span class="chip locked">{{.}}</span>{{end}}</td>
-    <td class="small cut"><a href="/apps/{{$d.App.Slug}}/reports">{{with index . "subject"}}{{with index . "type"}}{{.}} {{end}}{{index . "id"}}{{end}}{{with index . "content"}}{{with index . "url"}}{{.}}{{end}}{{end}}</a> <span class="muted">{{index . "reason"}} {{index . "summary"}} {{index . "note"}}</span></td>
+    <td class="nw"><span class="chip">{{label (index . "kind")}}</span>{{with index . "score"}} <span class="chip warn" title="{{printf (t "rep.score") .}}">{{.}}/100</span>{{end}}</td>
+    <td class="small cut"><a href="/reports?app={{$d.App.Slug}}">{{with index . "subject"}}{{with index . "type"}}{{label .}} {{end}}{{index . "id"}}{{end}}{{with index . "content"}}{{with index . "url"}}{{.}}{{end}}{{end}}</a> <span class="muted">{{index . "reason"}} {{index . "summary"}} {{index . "note"}}</span></td>
   </tr>{{else}}<tr><td colspan="3" class="muted">{{t "dash.no_reports"}}</td></tr>{{end}}
   </table></div>
 </section>{{end}}
