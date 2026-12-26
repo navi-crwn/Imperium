@@ -650,3 +650,45 @@ dialog .target { font-weight:500; color:var(--muted); font-size:.8em; }
 .tabs-more > summary::after { content:none; }
 .tabs-more .chev, .menu-btn .chev { margin-inline-start:6px; }
 summary.menu-btn, .tabs-more > summary { white-space:nowrap; }
+.ico-settings { --ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0'/%3E%3Ccircle cx='16' cy='6' r='2'/%3E%3Ccircle cx='10' cy='12' r='2'/%3E%3Ccircle cx='18' cy='18' r='2'/%3E%3C/svg%3E"); }
+/* Search results: one card per group (People, Links, Images ...), each row with its own buttons. */
+.srch-hint { margin:-6px 0 14px; }
+.srch-group { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:4px 16px 8px; margin:0 0 16px; }
+.srch-head { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+.srch-head h2 { margin:12px 0 6px; }
+.srch-list { list-style:none; margin:0; padding:0; }
+.srch-row { display:flex; align-items:center; gap:12px; padding:10px 0; border-top:1px solid var(--line); }
+.srch-row:first-child { border-top:0; }
+.srch-main { flex:1; min-width:0; }
+.srch-title { font-weight:600; display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.srch-title:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:4px; }
+.srch-sub { margin-top:2px; } .srch-sub .chip { margin-right:2px; } .srch-sub .app-mark { vertical-align:-3px; }
+.srch-acts { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:6px; flex:none; }
+.btn.destructive-soft { color:var(--red); }
+.thumb.sm { width:32px; height:32px; }
+@media (max-width: 700px) { .srch-row { flex-wrap:wrap; } .srch-acts { width:100%; justify-content:flex-start; } }
+.more-row { text-align:center; margin:14px 0; }
+/* Undo notice: bottom of the screen, ten seconds. */
+.toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); z-index:30; display:flex; align-items:center; gap:14px; max-width:min(640px, calc(100vw - 24px));
+  padding:10px 12px 10px 16px; border-radius:12px; background:var(--ink); color:var(--bg); box-shadow:var(--shadow); transition:opacity .3s ease; }
+.toast form { margin:0; } .toast .btn { background:transparent; color:inherit; border-color:color-mix(in srgb, var(--bg) 40%, transparent); }
+.toast-note { opacity:.8; font-size:13px; } .toast-count { font-weight:400; opacity:.75; } .toast.gone { opacity:0; }
+/* Settings in groups: label and help on the left, the switch or the field on the right. */
+.set-group { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:4px 16px 6px; margin:0 0 16px; }
+.set-group h2 { margin:14px 0 4px; }
+.set-row { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 22rem); gap:8px 24px; align-items:center; padding:12px 0; border-top:1px solid var(--line); }
+.set-row:first-child { border-top:0; }
+.set-label { display:block; margin:0 0 2px; color:var(--ink); font-size:14px; font-weight:600; }
+.set-text .set-flag { margin-top:6px; }
+.set-value .narrow { max-width:9rem; } .set-ro { font-weight:600; }
+.set-switch { display:inline-flex; align-items:center; gap:10px; margin:0; cursor:pointer; color:var(--ink); }
+.set-switch .sw-on, .set-switch .sw-off { font-size:13px; font-weight:600; }
+.set-switch input:checked ~ .sw-off, .set-switch input:not(:checked) ~ .sw-on { display:none; }
+.set-unsaved { position:sticky; bottom:12px; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 12px 10px 16px; margin-top:8px;
+  border:1px solid var(--amber); border-radius:12px; background:var(--panel); box-shadow:var(--shadow); }
+.set-unsaved[hidden] { display:none; }
+@media (max-width: 700px) { .set-row { grid-template-columns:1fr; } }
+.switch.set-switch { width:auto; min-width:38px; height:22px; padding-left:48px; }
+.set-switch .track { right:auto; width:38px; }
+table.fit th.w-item { width:34%; }
+@media (max-width: 900px) { .srch-hint { display:none; } }

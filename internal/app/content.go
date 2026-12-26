@@ -400,6 +400,9 @@ func (a *App) itemAction(w http.ResponseWriter, r *http.Request) {
 		a.flashError(w, a.Tr(r, "action.failed")+": "+err.Error())
 	} else {
 		a.flash(w, a.Tr(r, "action.done"))
+		if rev := reverseAction(action); !a.undoDone(w, r) && rev != "" && contains(ct.Actions, rev) {
+			a.offerUndo(w, r, r.URL.Path, action, rev, reason, nil)
+		}
 		if action == "delete" || action == "purge" {
 			back = "/apps/" + ap.Slug + "/content?type=" + typ
 		}
@@ -432,7 +435,7 @@ func (a *App) reports(w http.ResponseWriter, r *http.Request) {
 // POST /apps/{app}/reports/{id}/actions  (form field kind = report|flag|"" picks the upstream path)
 func (a *App) reportAction(w http.ResponseWriter, r *http.Request) {
 	s := current(r)
-	ap, _, ok := a.withSource(w, r)
+	ap, m, ok := a.withSource(w, r)
 	if !ok {
 		return
 	}
@@ -468,6 +471,9 @@ func (a *App) reportAction(w http.ResponseWriter, r *http.Request) {
 		a.flashError(w, a.Tr(r, "action.failed")+": "+err.Error())
 	} else {
 		a.flash(w, a.Tr(r, "action.done"))
+		if !a.undoDone(w, r) && reportReopen(m, kind, action) {
+			a.offerUndo(w, r, r.URL.Path, action, "reopen", reason, [][2]string{{"kind", kind}, {"next", r.FormValue("next")}})
+		}
 	}
 	http.Redirect(w, r, back, http.StatusFound)
 }
@@ -701,7 +707,11 @@ func (a *App) settings(w http.ResponseWriter, r *http.Request) {
 	if err := a.call(r.Context(), current(r), ap, "GET", "/settings", nil, &rows); err != nil {
 		errMsg = failLine(a.langOf(r), ap.Name, err)
 	}
-	a.render(w, r, "settings.html", ap.Name+" · settings", map[string]any{"App": ap, "M": m, "Rows": rows, "Err": errMsg, "IsAdmin": isAdmin(current(r))})
+	var sw []navItem
+	if isOwner(current(r)) {
+		sw = a.appSwitch(r, "settings", ap.Slug)
+	}
+	a.render(w, r, "settings.html", ap.Name+" · "+a.Tr(r, "mod.settings"), map[string]any{"App": ap, "M": m, "Rows": rows, "Groups": settingGroups(a.langOf(r), rows), "Switch": sw, "Err": errMsg, "IsAdmin": isAdmin(current(r))})
 }
 
 // POST /apps/{app}/settings

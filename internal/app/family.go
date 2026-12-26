@@ -40,7 +40,8 @@ func (a *App) menuPages(r *http.Request) []navItem {
 	if global {
 		out = append(out, navItem{Label: a.Tr(r, "nav.announcements"), Href: "/announcements", Kind: "announcements", On: strings.HasPrefix(path, "/announcements")})
 	}
-	appsOn := path == "/apps" || (strings.HasPrefix(path, "/apps/") && !inApp("content") && !inApp("reports"))
+	// The owner has Settings at the foot of the menu, which lights up on an app's settings page instead of Apps.
+	appsOn := path == "/apps" || (strings.HasPrefix(path, "/apps/") && !inApp("content") && !inApp("reports") && !(isOwner(sess) && inApp("settings")))
 	out = append(out,
 		navItem{Label: a.Tr(r, "nav.apps"), Href: "/apps", Kind: "apps", On: appsOn},
 		navItem{Label: a.Tr(r, "nav.notifications"), Href: "/notifications", Kind: "notifications", On: strings.HasPrefix(path, "/notifications"), Badge: a.newErrors(r)})
@@ -85,7 +86,7 @@ func (a *App) moduleApps(r *http.Request, module string) []modApp {
 				defer cancel()
 				m, _ = a.manifest(ctx, s, ap, false)
 			}
-			if m != nil && ((module == "content" && len(m.ContentTypes) > 0) || (module == "reports" && m.HasReports())) {
+			if m != nil && ((module == "content" && len(m.ContentTypes) > 0) || (module == "reports" && m.HasReports()) || (module == "settings" && m.HasSettings())) {
 				out[i] = modApp{ap, m}
 			}
 		}(i, ap)
@@ -109,17 +110,10 @@ func (a *App) appSwitch(r *http.Request, module, current string) []navItem {
 	if len(out) < 2 {
 		return nil
 	}
-	return out
-}
-
-// GET /content: the content of the first app that has any; the chips on top switch app.
-func (a *App) contentHub(w http.ResponseWriter, r *http.Request) {
-	apps := a.moduleApps(r, "content")
-	if len(apps) == 0 {
-		a.failPage(w, r, http.StatusNotFound, a.Tr(r, "nav.content"), a.Tr(r, "content.none"), "", "/")
-		return
+	if module == "content" { // the merged list of every app comes first
+		out = append([]navItem{{Label: a.Tr(r, "cnt.all_apps"), Href: "/content", On: current == "", Kind: "all"}}, out...)
 	}
-	http.Redirect(w, r, "/apps/"+apps[0].App.Slug+"/content", http.StatusFound)
+	return out
 }
 
 // queueRow is one open report in the cross-app queue.
@@ -279,6 +273,8 @@ func relTime(l string, t time.Time) template.HTML {
 		s = fmt.Sprintf(tl(l, "rel.min"), int(d.Minutes()))
 	case d < 36*time.Hour:
 		s = fmt.Sprintf(tl(l, "rel.hour"), int(d.Hours()))
+	case d < 48*time.Hour:
+		s = tl(l, "rel.day1") // "1 days ago" read wrong
 	default:
 		s = fmt.Sprintf(tl(l, "rel.day"), int(d.Hours()/24))
 	}

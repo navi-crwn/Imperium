@@ -5,11 +5,14 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 ## [Unreleased]
 
 ### Changed
+- The search at the top looks through people at HOP ID and through the content of every app (links, bio pages, images, notes). Results come in groups, People first, then one group per kind of content with a "See all" link. Each row has its own buttons: Suspend or Activate for a person, Hide, Disable, Unpublish or Delete for an item, and Open, Visit and Copy link. Each button opens the usual dialog with quick reasons. Finding and suspending someone, or hiding a link, now takes five steps from Today instead of seven: Today starts with the cursor in the search box on a computer, and / jumps there from any page. ↑ and ↓ move between results.
+- Content is one list across apps, newest first, with a Kind filter (links, bio pages, images, notes ...), an App filter, the order (newest or oldest first) and "Show more". Each row has Visit, Copy link and the app's own actions. The list of one app is still there, with its bulk actions, behind the app chips.
+- An app's settings are in groups (Site and search engines, Accounts and sign-in, Visitors without an account, Limits, Abuse protection, Alerts, Storage and connected services, Other), each with a plain name in the reader's language instead of the key. A yes/no setting is a switch that says On or Off, also when it is set on the server. A bar says when there are unsaved changes. The key and the server variable behind a setting are only in a "Technical details" fold for the owner.
+- "1 days ago" reads "1 day ago".
 - Imperium looks like the rest of the HOP family: the menu is a rounded card on the left, the top bar is a card, the active row is a pill, and the hub's colour sets (Classic, Mist, Sand) can be picked at the foot of the menu (stored in the same `hop_palette` cookie as the hub). A rose admin accent marks it as the control room.
 - The menu names the jobs instead of the apps: Today, People, Content, Reports, Announcements, Apps, Problems, Feedback, Activity log. The per-app list moved to Apps.
 - Today greets you and starts with one "Needs attention" row (open reports, new feedback, app problems, apps offline), each a link to the list.
 - Reports is one queue across all apps, newest first, with the subject as a link (a small picture for an image file) and the app's own actions; "Dismiss" reads "Keep it (close report)". After an action you are back on the queue.
-- Content opens the first app with content; chips on top switch app.
 - Statuses, kinds and roles are words in every language ("Suspended", "LinkHop admin"), never keys. The activity log reads as sentences ("Signed in", "Changed LinkHop settings — reason"); the raw key, IP and JSON are in a "Technical details" fold for the owner.
 - Dialogs open with one sentence that says what will happen, offer quick reasons, and the button carries the action's name. A bulk action asks for its reason once.
 - Extension pages: one button and one dialog per action, asking only for what that action needs (Release asks for the name; the sub-path field is gone).
@@ -31,6 +34,8 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - Numbers use the separator of the reader's language: "1,532" in English, "1.532" in Indonesian or German. English used to show "1.532", which reads as one point five.
 - The activity log no longer shows every successful sign-in, sign-out, app list refresh and "signed out by HOP ID" as a failure. Each row now has a Result column that says "Done" or "Failed" in words, so the colour is not the only sign. A refresh of the app list that HOP ID refused is written as failed, with the reason.
 ### Added
+- Undo: after hiding, disabling or unpublishing an item, suspending or activating a person, or closing a LinkHop visitor report, a notice at the bottom of the page offers Undo for ten seconds. Undo sends the opposite action through the same checks and adds its own line to the activity log ("Undo: <reason>"). Nothing is offered where there is no way back (Delete, PixelHop and NoteHop reports). After a suspension the notice says that the API tokens taken away stay revoked.
+- Settings in the menu foot, for the owner: it opens the settings of the first app, with a chip per app to switch.
 - install.sh, update.sh and uninstall.sh: install Imperium next to a HOP hub (or with a new one). It registers itself at the hub as the hidden admin client (php artisan hop:app-add imperium), writes .env and start.sh, and runs a self-test. install-family.sh offers it as the admin panel.
 
 ## [1.3.0] - 2026-11-16

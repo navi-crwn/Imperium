@@ -5,7 +5,7 @@
 <div class="page-head"><h1>{{$p.Title}}{{if $p.Count}} <span class="count">{{$p.Count}}</span>{{end}}</h1>{{if $p.New}}<div class="head-actions"><a class="btn primary" href="{{$p.New}}">{{$p.NewLabel}}</a></div>{{end}}</div>
 {{if $p.Subnav}}<nav class="seg" aria-label="{{$p.Title}}">{{range $p.Subnav}}<a class="seg-item{{if .On}} on{{end}}" href="{{.Href}}"{{if .On}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>{{end}}
 {{if $p.Filters}}<form method="get" action="{{$p.Path}}" class="filters" data-autosubmit>{{range $p.Hidden}}<input type="hidden" name="{{index . 0}}" value="{{index . 1}}">{{end}}
-  {{range $i, $f := $p.Filters}}<div class="{{$f.Class}}"><label for="f-{{$f.Name}}">{{$f.Label}}</label>{{if eq $f.Kind "select"}}<select id="f-{{$f.Name}}" name="{{$f.Name}}"><option value="">—</option>{{range $f.Options}}<option value="{{.}}" {{if eq . $f.Value}}selected{{end}}>{{$f.Text .}}</option>{{end}}</select>{{else if eq $f.Kind "search"}}<input id="f-{{$f.Name}}" type="search" name="{{$f.Name}}" value="{{$f.Value}}" placeholder="{{t "search.ph"}}">{{else}}<input id="f-{{$f.Name}}" type="text" name="{{$f.Name}}" value="{{$f.Value}}">{{end}}</div>{{end}}
+  {{range $i, $f := $p.Filters}}<div class="{{$f.Class}}"><label for="f-{{$f.Name}}">{{$f.Label}}</label>{{if eq $f.Kind "select"}}<select id="f-{{$f.Name}}" name="{{$f.Name}}">{{if not $f.NoBlank}}<option value="">{{or $f.Blank "—"}}</option>{{end}}{{range $f.Options}}<option value="{{.}}" {{if eq . $f.Value}}selected{{end}}>{{$f.Text .}}</option>{{end}}</select>{{else if eq $f.Kind "search"}}<input id="f-{{$f.Name}}" type="search" name="{{$f.Name}}" value="{{$f.Value}}" placeholder="{{t "search.ph"}}">{{else}}<input id="f-{{$f.Name}}" type="text" name="{{$f.Name}}" value="{{$f.Value}}">{{end}}</div>{{end}}
   <button class="btn nojs-only" type="submit">{{t "f.filter"}}</button></form>{{end}}
 {{if $p.Err}}<p class="flash err mt14">{{$p.Err}}</p>{{end}}
 {{if $p.BulkURL}}<form method="post" action="{{$p.BulkURL}}" id="bulk-form">{{range $p.BulkHidden}}<input type="hidden" name="{{index . 0}}" value="{{index . 1}}">{{end}}
@@ -22,6 +22,7 @@
 {{range $p.Rows}}<tr>{{if $p.BulkURL}}<td class="w-chk">{{if .Pick}}<label class="check"><input type="checkbox" class="bulk-pick" name="pick" value="{{.Pick}}" form="bulk-form" aria-label="{{.PickLabel}}"></label>{{end}}</td>{{end}}{{range $i, $c := .Cells}}<td class="{{$c.Class}}" data-label="{{colLabel $p.Cols $i}}">{{$c.HTML}}</td>{{end}}{{if $p.HasMenu}}<td class="w-act">{{template "rowmenu" .Actions}}</td>{{end}}</tr>
 {{else}}<tr><td colspan="9" class="muted">{{$p.Empty}}</td></tr>{{end}}
 </table></div>
+{{if $p.More}}<p class="more-row"><a class="btn" href="{{$p.More}}">{{t "cnt.more"}}</a></p>{{end}}
 {{if or $p.First $p.Next}}<nav class="pager pager-end" aria-label="{{t "page.navigation"}}">{{if $p.First}}<a class="btn ghost sm" href="{{$p.First}}">{{t "page.first"}}</a>{{end}}{{if $p.Prev}}<a class="btn sm" href="{{$p.Prev}}" rel="prev">‹ {{t "page.prev"}}</a>{{end}}{{if $p.PageNo}}<span class="muted small pager-no">{{printf (t "page.n") $p.PageNo}}</span>{{end}}{{if $p.Next}}<a class="btn sm" href="{{$p.Next}}" rel="next">{{t "page.next"}} ›</a>{{end}}</nav>{{end}}
 {{range $p.Rows}}{{template "dialogs" .Actions}}{{end}}
 {{template "foot" .}}

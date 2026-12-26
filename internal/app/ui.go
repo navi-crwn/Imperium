@@ -46,6 +46,8 @@ type uiFilter struct {
 	Kind, Name, Label, Value, Class string
 	Options                         []string
 	Labels                          map[string]string // shown text of an option when it differs from its value
+	Blank                           string            // the text of the empty choice ("All types"); "—" when empty
+	NoBlank                         bool              // a select that always has a value (the sort order)
 }
 
 // Text is what an option of a select shows: its translated label, else the value itself.
@@ -78,6 +80,7 @@ type listPage struct {
 	HasMenu      bool
 	New          string // a primary button next to the title, for example "New announcement"
 	NewLabel     string
+	More         string // "Show more": the same list with a longer window
 }
 
 type uiKV struct {
