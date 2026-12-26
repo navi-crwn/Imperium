@@ -244,3 +244,17 @@ document.querySelectorAll('.dash-tabs').forEach(nav => {
         const first = d.querySelector('input[type=text]'); if (first) first.focus();
     });
 })();
+
+// "Copy link" on content rows and detail pages (data-copy): copies the address and says so for two seconds.
+(() => {
+    document.addEventListener('click', (e) => {
+        const b = e.target.closest ? e.target.closest('button[data-copy]') : null;
+        if (!b || !navigator.clipboard) return;
+        e.preventDefault();
+        navigator.clipboard.writeText(b.dataset.copy).then(() => {
+            const was = b.textContent;
+            b.textContent = b.dataset.copied || 'Copied';
+            setTimeout(() => { b.textContent = was; }, 2000);
+        });
+    });
+})();

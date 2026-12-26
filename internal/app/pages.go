@@ -130,6 +130,7 @@ func (a *App) contentPage(r *http.Request, ap *db.App, m *Manifest, typ string, 
 			item = `<img class="thumb sm" src="` + esc(it.Preview) + `" alt=""> `
 		}
 		item += `<a href="` + esc(base+"/"+url.PathEscape(it.Type)+"/"+url.PathEscape(it.ID)) + `" title="` + esc(name) + `">` + esc(name) + `</a> <span class="muted small mono">` + esc(it.ID) + `</span>`
+		item += string(visitButtons(l, it.URL))
 		status := hChip(it.Status, it.Status)
 		for _, f := range it.Flags {
 			status += hChip("", f)
@@ -444,13 +445,18 @@ func (a *App) itemDetailPage(r *http.Request, ap *db.App, m *Manifest, typ, id s
 	if it.URL != "" {
 		e := uiKV{tl(l, "col.url"), txt(it.URL)}
 		// Only an http(s) address becomes a link; any other scheme (javascript:, data:) stays plain escaped text.
-		if strings.HasPrefix(it.URL, "http://") || strings.HasPrefix(it.URL, "https://") {
-			e.V = template.HTML(`<a href="` + esc(it.URL) + `" target="_blank" rel="noopener">` + esc(it.URL) + `</a>`)
+		if webURL(it.URL) {
+			e.V = template.HTML(`<a href="`+esc(it.URL)+`" target="_blank" rel="noopener">`+esc(it.URL)+`</a> `) + visitButtons(l, it.URL)
 		}
 		kv = append(kv, e)
 	}
 	kv = append(kv, uiKV{tl(l, "col.owner"), ownerCell(l, it)}, uiKV{tl(l, "col.created"), datesz(l, it.Created)})
 	for _, k := range sortedAnyKeys(it.Extra) {
+		// An address in the extra fields (direct_url, …) is a link with Visit and Copy too, not plain text.
+		if v, ok := it.Extra[k].(string); ok && webURL(v) {
+			kv = append(kv, uiKV{keyLabel(l, k), template.HTML(`<a href="`+esc(v)+`" target="_blank" rel="noopener">`+esc(v)+`</a> `) + visitButtons(l, v)})
+			continue
+		}
 		kv = append(kv, uiKV{keyLabel(l, k), txt(jsonCompact(it.Extra[k]))})
 	}
 	sec := uiSection{KV: kv}
