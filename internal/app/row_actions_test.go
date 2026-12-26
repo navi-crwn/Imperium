@@ -188,3 +188,24 @@ func TestUserDeleteNeedsTheDialogAck(t *testing.T) {
 		t.Fatalf("delete without the dialog's ack reached HOP ID: %+v", hop.actions)
 	}
 }
+
+// The typed "@username" is checked on the server: a wrong name with the ack and a reason deletes nothing, the right one does.
+func TestUserDeleteChecksTheTypedNameOnTheServer(t *testing.T) {
+	hop := newFakeHop(t)
+	defer hop.srv.Close()
+	_, srv := newApp(t, hop)
+	defer srv.Close()
+	hop.ticket = map[string]any{"sub": "1", "username": "boss", "name": "Boss", "email": "b@x", "roles": []string{"owner"}, "mfa": true, "status": "active"}
+	c := client(t)
+	body(login(t, c, srv))
+	res, _ := c.PostForm(srv.URL+"/users/26/actions", url.Values{"action": {"delete"}, "ack": {"yes"}, "reason": {"spam"}, "confirm": {"@WRONG-NAME"}})
+	body(res)
+	if len(hop.actions) != 0 {
+		t.Fatalf("a wrong typed name reached HOP ID: %+v", hop.actions)
+	}
+	res, _ = c.PostForm(srv.URL+"/users/26/actions", url.Values{"action": {"delete"}, "ack": {"yes"}, "reason": {"spam"}, "confirm": {"@rani"}})
+	body(res)
+	if len(hop.actions) != 1 {
+		t.Fatalf("the right typed name should delete: %+v", hop.actions)
+	}
+}
