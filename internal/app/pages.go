@@ -55,9 +55,6 @@ func (a *App) usersPage(r *http.Request, rows []userRow, errMsg, next string, ap
 	l, s, q := a.langOf(r), current(r), r.URL.Query()
 	admin := isAdmin(s)
 	p := listPage{Title: tl(l, "users.title"), Path: "/users", Err: errMsg, Empty: tl(l, "users.none"), HasMenu: admin}
-	if errMsg != "" {
-		p.Err = tl(l, "err.hop") + ": " + errMsg
-	}
 	p.Filters = []uiFilter{
 		{Kind: "search", Name: "q", Label: tl(l, "f.q"), Value: q.Get("q"), Class: "grow"},
 		{Kind: "select", Name: "status", Label: tl(l, "f.status"), Value: q.Get("status"), Options: []string{"active", "suspended"}},

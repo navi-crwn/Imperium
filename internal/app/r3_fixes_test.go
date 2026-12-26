@@ -312,3 +312,22 @@ func TestItemPageSkipsDuplicatesEmptiesAndIPForModerators(t *testing.T) {
 		t.Errorf("a secure install allows http images: %s", csp)
 	}
 }
+
+// IMP-04: HOP ID's role=owner filter misses the owner named by SUPERADMIN_EMAIL; Imperium finds them in the
+// unfiltered list instead of saying "Nothing matches".
+func TestOwnerRoleFilterFindsTheOwner(t *testing.T) {
+	hop, _, c, base := ownerApp(t)
+	hop.users = func(q url.Values) string {
+		if q.Get("role") == "owner" {
+			return `{"ok":true,"data":[],"page":{"next":null}}`
+		}
+		return `{"ok":true,"data":[{"sub":"2","username":"owner.test","name":"Owner","email":"o@x","status":"active","roles":["owner"],"verified":true},{"sub":"26","username":"rani","name":"Rani","email":"r@x","status":"active","roles":[],"verified":true}],"page":{"next":null}}`
+	}
+	page := mustGet(t, c, base+"/users?role=owner")
+	if !strings.Contains(page, "@owner.test") {
+		t.Error("role=owner does not list the owner")
+	}
+	if strings.Contains(page, "@rani") {
+		t.Error("role=owner lists a person who is not an owner")
+	}
+}
