@@ -279,7 +279,7 @@ func (a *App) withSession(next http.Handler) http.Handler {
 				if !strings.HasPrefix(r.URL.Path, "/static/") && !a.hubStillTrusts(r.Context(), s) {
 					// Suspended, deleted or demoted at HOP ID since sign-in: the cookie is worth nothing now.
 					a.db.DeleteSession(r.Context(), s.TokenHash)
-					a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), Action: "session.revoked", Detail: map[string]any{"reason": "hub"}})
+					a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), Action: "session.revoked", Detail: map[string]any{"reason": "hub"}, OK: true})
 					http.SetCookie(w, &http.Cookie{Name: sessionCookie, Path: "/", MaxAge: -1, HttpOnly: true, Secure: a.cfg.Secure, SameSite: http.SameSiteLaxMode})
 				} else {
 					if time.Since(s.LastSeen) > time.Minute {
