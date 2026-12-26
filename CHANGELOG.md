@@ -15,6 +15,7 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - Extension pages: one button and one dialog per action, asking only for what that action needs (Release asks for the name; the sub-path field is gone).
 - People: filters apply when they change, the pager is at the top and the bottom, dates are relative ("3 days ago"), IDs are hidden, and on a phone the list is a stack of cards.
 - Every content list has a Status choice (LinkHop and NoteHop had a text box to guess "disabled" in), and content types ("Gambar", "Album") and statuses are in the reader's language.
+- An app's pages say "Working · version · Open site ↗" instead of "Healthy" and the raw address; "More" has one arrow; extension tables hide the internal id and show dates instead of ISO times.
 - The footer is one plain sentence; the version shows to the owner only.
 
 ### Fixed
