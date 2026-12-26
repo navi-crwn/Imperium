@@ -292,7 +292,7 @@ func (a *App) securityHeaders(next http.Handler) http.Handler {
 }
 
 // devImgSrc lets a local install (Imperium itself on plain http) show the previews of apps on this machine, which
-// are plain http too (IMP-14). A server on https never gets it.
+// are plain http too. A server on https never gets it.
 func (a *App) devImgSrc() string {
 	if a.cfg.Secure || !strings.HasPrefix(a.cfg.BaseURL, "http://") {
 		return ""

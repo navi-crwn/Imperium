@@ -12,7 +12,7 @@ import (
 	"github.com/navi-crwn/imperium/internal/fakehub"
 )
 
-// IMP2-01: a sign-in, a sign-out and a registry sync that worked are written as done, not as failures,
+// A sign-in, a sign-out and a registry sync that worked are written as done, not as failures,
 // and the activity log says so in words.
 func TestAuditMarksSuccessfulSessionEventsDone(t *testing.T) {
 	hop := newFakeHop(t)
@@ -60,7 +60,7 @@ func ownerApp(t *testing.T) (*fakeHop, *App, *http.Client, string) {
 	return hop, a, c, srv.URL
 }
 
-// IMP2-02: Visit and Copy link sit in a cell of their own, not inside the clipped ("cut") title cell.
+// Visit and Copy link sit in a cell of their own, not inside the clipped ("cut") title cell.
 func TestVisitButtonsHaveTheirOwnColumn(t *testing.T) {
 	_, _, c, base := ownerApp(t)
 	page := mustGet(t, c, base+"/apps/pixelhop/content")
@@ -77,7 +77,7 @@ func TestVisitButtonsHaveTheirOwnColumn(t *testing.T) {
 	}
 }
 
-// IMP2-06: thousands follow the language: 1,532 in English, 1.532 in Indonesian.
+// Thousands follow the language: 1,532 in English, 1.532 in Indonesian.
 func TestNumbersFollowTheLanguage(t *testing.T) {
 	for l, want := range map[string]string{"en": "1,532", "id": "1.532", "de": "1.532", "ja": "1,532", "en ": "1,532"} {
 		if got := humanIntL(strings.TrimSpace(l), 1532); got != want {
@@ -121,7 +121,7 @@ func extraApp(t *testing.T, a *App, hop *fakeHop, slug, name string, adminAPI bo
 	return ap
 }
 
-// IMP2-03: an app whose manifest declares no content, reports or settings is not offered those pages, and asking
+// An app whose manifest declares no content, reports or settings is not offered those pages, and asking
 // for them anyway is a plain 404, not a raw "http_405".
 func TestAppsOfferOnlyTheModulesAnAppHas(t *testing.T) {
 	hop, a, c, base := ownerApp(t)
@@ -158,7 +158,7 @@ func TestAppsOfferOnlyTheModulesAnAppHas(t *testing.T) {
 	}
 }
 
-// IMP2-04: an app without the admin API has one page, reached the same way from the home tile and the side menu,
+// An app without the admin API has one page, reached the same way from the home tile and the side menu,
 // that says in words that it can't be managed and whether it is up; the raw Go error is not on the home page.
 func TestAppWithoutAdminAPIHasAPlainPage(t *testing.T) {
 	hop, a, _, base := ownerApp(t)
@@ -190,7 +190,7 @@ func TestAppWithoutAdminAPIHasAPlainPage(t *testing.T) {
 	}
 }
 
-// IMP2-05: the first row of Apps is HOP ID, linked to HOP ID's own page; LinkHop is listed once.
+// The first row of Apps is HOP ID, linked to HOP ID's own page; LinkHop is listed once.
 func TestAppsListsHopIDUnderItsOwnName(t *testing.T) {
 	_, _, c, base := ownerApp(t)
 	page := mustGet(t, c, base+"/apps")
@@ -202,7 +202,7 @@ func TestAppsListsHopIDUnderItsOwnName(t *testing.T) {
 	}
 }
 
-// IMP-10: pages that fail answer with a real status and a sentence; the raw code is for the owner's fold only.
+// Pages that fail answer with a real status and a sentence; the raw code is for the owner's fold only.
 func TestErrorPagesHaveAStatusAndASentence(t *testing.T) {
 	hop, _, c, base := ownerApp(t)
 	res, err := c.Get(base + "/apps/nosuchapp")
@@ -231,7 +231,7 @@ func TestErrorPagesHaveAStatusAndASentence(t *testing.T) {
 	}
 }
 
-// IMP2-07: an unconfirmed email is said in the Status column, outside the clipped email cell.
+// An unconfirmed email is said in the Status column, outside the clipped email cell.
 func TestUnconfirmedEmailIsInTheStatusColumn(t *testing.T) {
 	hop := newFakeHop(t)
 	a, srv := newApp(t, hop)
@@ -250,7 +250,7 @@ func TestUnconfirmedEmailIsInTheStatusColumn(t *testing.T) {
 	}
 }
 
-// IMP2-10: telling a moderator they can't save is a neutral note, not the green "Done" banner.
+// Telling a moderator they can't save is a neutral note, not the green "Done" banner.
 func TestReadOnlySettingsNoteIsNeutral(t *testing.T) {
 	hop := newFakeHop(t)
 	_, srv := newApp(t, hop)
@@ -267,7 +267,7 @@ func TestReadOnlySettingsNoteIsNeutral(t *testing.T) {
 	}
 }
 
-// IMP-14: the item page leaves out what is already shown or empty, keeps the uploader's address for admins, and a
+// The item page leaves out what is already shown or empty, keeps the uploader's address for admins, and a
 // local install may show the http previews of apps on the same machine.
 func TestItemPageSkipsDuplicatesEmptiesAndIPForModerators(t *testing.T) {
 	hop := newFakeHop(t)
@@ -313,7 +313,7 @@ func TestItemPageSkipsDuplicatesEmptiesAndIPForModerators(t *testing.T) {
 	}
 }
 
-// IMP-04: HOP ID's role=owner filter misses the owner named by SUPERADMIN_EMAIL; Imperium finds them in the
+// HOP ID's role=owner filter misses the owner named by SUPERADMIN_EMAIL; Imperium finds them in the
 // unfiltered list instead of saying "Nothing matches".
 func TestOwnerRoleFilterFindsTheOwner(t *testing.T) {
 	hop, _, c, base := ownerApp(t)

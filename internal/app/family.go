@@ -14,7 +14,7 @@ import (
 	"github.com/navi-crwn/imperium/internal/db"
 )
 
-// The HOP family look (phase F of the review): the menu names the jobs (Today, People, Content, Reports, ...)
+// The HOP family look: the menu names the jobs (Today, People, Content, Reports, ...)
 // instead of the apps, Content and Reports work across apps, and Today starts with what needs attention.
 
 // menuPages is the side menu, in the order of the plan. Roles that may not open a page do not see it.
@@ -355,7 +355,7 @@ func greeting(l, name string, now time.Time) string {
 }
 
 // auditText is one line of the activity log as a sentence: "Suspended adi", "Changed LinkHop settings", never the
-// raw key user.suspend (IMP2-11). The reason, when there is one, follows.
+// raw key user.suspend. The reason, when there is one, follows.
 func auditText(l string, e db.Audit) string {
 	target := e.Target
 	if _, name, ok := strings.Cut(target, ":"); ok && name != "" && !strings.Contains(name, ":") {

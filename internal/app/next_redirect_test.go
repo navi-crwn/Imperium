@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// IMP-05: the sign-in redirect must escape next so its query survives.
+// The sign-in redirect must escape next so its query survives.
 func TestMemberRedirectKeepsQueryOfNext(t *testing.T) {
 	hop := newFakeHop(t)
 	_, srv := newApp(t, hop)

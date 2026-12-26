@@ -174,7 +174,7 @@ func (a *App) users(w http.ResponseWriter, r *http.Request) {
 		next = env.Page.Next
 	}
 	if err == nil && len(rows) == 0 && q.Get("role") == "owner" && q.Get("cursor") == "" {
-		rows, next = a.ownersByScan(r, q), "" // IMP-04: older HOP ID finds no owner under role=owner
+		rows, next = a.ownersByScan(r, q), "" // Older HOP ID finds no owner under role=owner
 	}
 	for i := range rows {
 		if alias := a.cfg.Alias(rows[i].Username, rows[i].Email); alias != "" {
@@ -186,7 +186,7 @@ func (a *App) users(w http.ResponseWriter, r *http.Request) {
 }
 
 // ownersByScan finds the owners when HOP ID's role=owner filter answered nothing. HOP ID adds "owner" on the fly to
-// the account named by SUPERADMIN_EMAIL and has no roles row for it, so its filter misses that account (IMP-04),
+// the account named by SUPERADMIN_EMAIL and has no roles row for it, so its filter misses that account,
 // while the unfiltered list shows the role. The first pages of the unfiltered list (same search and status) are
 // read and the owners kept; owners are few, so this stays cheap.
 func (a *App) ownersByScan(r *http.Request, q url.Values) []userRow {
@@ -555,7 +555,7 @@ func errString(err error) string {
 // ---- apps ----
 
 // appRow is one app on the Apps page: its links come from its own manifest, so an app without content, reports
-// or settings (FileHop, PayHop) is not offered pages it does not have (IMP2-03).
+// or settings (FileHop, PayHop) is not offered pages it does not have.
 type appRow struct {
 	App     db.App
 	Health  Health
