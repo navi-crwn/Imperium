@@ -51,7 +51,7 @@ func TestPaletteIsStoredAndApplied(t *testing.T) {
 	}
 }
 
-// Statuses and roles show as words, never as keys (IMP2-13), and app admin roles read "LinkHop admin".
+// Statuses and roles show as words, never as keys, and app admin roles read "LinkHop admin".
 func TestLabelsAreWords(t *testing.T) {
 	if got := keyLabel("en", "admin:linkhop"); got != "LinkHop admin" {
 		t.Errorf("admin:linkhop = %q", got)
@@ -236,7 +236,7 @@ func TestFooterIsPlain(t *testing.T) {
 	}
 }
 
-// IMP2-12 and IMP2-13: every content list has a Status choice (never a box to guess "disabled" in), and content
+// Every content list has a Status choice (never a box to guess "disabled" in), and content
 // types and statuses are in the reader's language.
 func TestContentStatusIsAChoiceInTheReadersLanguage(t *testing.T) {
 	if got := contentStatuses([]row{{Status: "phishing"}}, "odd"); !contains(got, "live") || !contains(got, "phishing") || !contains(got, "odd") {
@@ -280,7 +280,7 @@ func TestExtensionTablesAreReadable(t *testing.T) {
 	}
 }
 
-// IMP2-13: words that came through raw in Indonesian are translated.
+// Words that came through raw in Indonesian are translated.
 func TestIndonesianLeftovers(t *testing.T) {
 	for k, want := range map[string]string{"dash.title": "Ringkasan", "lbl.last_attempt_at": "Percobaan terakhir"} {
 		if got := tl("id", k); got != want {

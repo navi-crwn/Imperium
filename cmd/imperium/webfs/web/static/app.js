@@ -133,7 +133,7 @@ document.querySelectorAll('.dash-tabs').forEach(nav => {
     const confirmBox = document.querySelector('[data-bulk-confirm]');
     const count = document.querySelector('[data-bulk-count]');
     if (!form) return;
-    if (reason) reason.required = false; // the dialog asks for the reason, once (IMP2-09)
+    if (reason) reason.required = false; // the dialog asks for the reason, once
     const picks = () => [...document.querySelectorAll('input.bulk-pick')];
     if (apply && !apply.dataset.label) apply.dataset.label = apply.textContent.trim();
     const sync = () => {
@@ -272,4 +272,112 @@ document.addEventListener('click', (e) => {
     if (!b) return;
     const input = b.closest('form').querySelector('input[name=reason]');
     if (input) { input.value = b.dataset.reasonFill; input.focus(); }
+});
+// "/" from anywhere (outside a text field) jumps to the top search; on the results page ↑ and ↓ move between results.
+(() => {
+    const box = document.querySelector('header .search input[name=q]');
+    // Today starts in the search box on a wide screen, so finding someone is: type, Enter. Phones are left alone
+    // (focus would open the keyboard over the page).
+    if (box && location.pathname === '/' && window.matchMedia('(min-width: 900px)').matches && !location.hash) box.focus({ preventScroll: true });
+    document.addEventListener('keydown', (e) => {
+        const t = e.target;
+        const typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+        if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && box && !document.querySelector('dialog[open]')) {
+            e.preventDefault();
+            box.focus();
+            box.select();
+            return;
+        }
+        if (e.key === 'Escape' && t === box) { box.blur(); return; }
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+        const results = [...document.querySelectorAll('[data-result]')];
+        if (!results.length || document.querySelector('dialog[open], details.pop[open]')) return;
+        if (typing && t !== box) return;
+        const i = results.indexOf(t.closest ? t.closest('[data-result]') : null);
+        if (i < 0 && t !== box && e.key === 'ArrowUp') return;
+        e.preventDefault();
+        const next = i < 0 ? (e.key === 'ArrowDown' ? 0 : -1) : i + (e.key === 'ArrowDown' ? 1 : -1);
+        if (next < 0) { if (box) box.focus(); return; }
+        if (next < results.length) results[next].focus();
+    });
+})();
+// The Undo notice after an action counts down from ten seconds and then goes away.
+(() => {
+    const toast = document.querySelector('[data-undo-toast]');
+    if (!toast) return;
+    const count = toast.querySelector('[data-undo-count]');
+    let left = 10;
+    const tick = () => {
+        if (count) count.textContent = '(' + left + ')';
+        if (left-- <= 0) { toast.classList.add('gone'); setTimeout(() => toast.remove(), 300); return; }
+        setTimeout(tick, 1000);
+    };
+    tick();
+})();
+// Settings: a bar says there are unsaved changes, and leaving the page asks first.
+(() => {
+    const form = document.querySelector('form[data-settings]');
+    const bar = form && form.querySelector('[data-unsaved]');
+    if (!form || !bar) return;
+    let dirty = false;
+    const mark = () => { dirty = true; bar.hidden = false; };
+    form.addEventListener('input', mark);
+    form.addEventListener('change', mark);
+    form.addEventListener('submit', () => { dirty = false; });
+    document.querySelectorAll('button[form="settings-form"]').forEach((b) => b.addEventListener('click', () => { dirty = false; }));
+    window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+})();
+// Sub-tabs (settings groups, the lists of an extension page): one panel at a time, all of them stay in the page, so a
+// form keeps what was typed and Save sends everything. The tab is in the address (?group= or ?t=, from data-param),
+// the arrow keys move between tabs, and with data-dirty a dot marks a tab whose panel has unsaved changes. Without
+// this script the tab row is hidden and every panel is on the page.
+document.querySelectorAll('[data-set-tabs], [data-tabs]').forEach((list) => {
+    const param = list.dataset.param || 'group';
+    const tabs = [...list.querySelectorAll('[role=tab]')];
+    const panels = tabs.map((t) => document.getElementById(t.getAttribute('aria-controls'))).filter(Boolean);
+    const field = document.querySelector('[data-tab-field="' + param + '"]');
+    if (!tabs.length) return;
+    const show = (id, push, focus) => {
+        const tab = tabs.find((t) => t.dataset.tab === id) || tabs[0];
+        tabs.forEach((t) => {
+            const on = t === tab;
+            t.classList.toggle('on', on);
+            t.setAttribute('aria-selected', on ? 'true' : 'false');
+            t.tabIndex = on ? 0 : -1;
+        });
+        panels.forEach((p) => p.classList.toggle('tab-inactive', p.id !== tab.getAttribute('aria-controls')));
+        if (field) field.value = tab.dataset.tab;
+        if (focus) tab.focus();
+        tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        if (push) {
+            const u = new URL(location.href);
+            u.searchParams.set(param, tab.dataset.tab);
+            history.pushState({ tab: tab.dataset.tab }, '', u);
+        }
+    };
+    list.addEventListener('click', (e) => {
+        const t = e.target.closest('[role=tab]');
+        if (!t || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        e.preventDefault();
+        if (t.getAttribute('aria-selected') !== 'true') show(t.dataset.tab, true, false);
+    });
+    list.addEventListener('keydown', (e) => {
+        const i = tabs.indexOf(document.activeElement);
+        if (i < 0 || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+        e.preventDefault();
+        const n = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+        show(tabs[n].dataset.tab, true, true);
+    });
+    window.addEventListener('popstate', () => show(new URL(location.href).searchParams.get(param) || tabs[0].dataset.tab, false, false));
+    if (!('dirty' in list.dataset)) return;
+    const markDirty = (e) => {
+        const p = e.target.closest && panels.find((x) => x.contains(e.target));
+        const t = p && tabs.find((x) => x.getAttribute('aria-controls') === p.id);
+        if (!t) return;
+        t.classList.add('dirty');
+        const lab = t.querySelector('[data-dot-label]');
+        if (lab) lab.hidden = false;
+    };
+    document.addEventListener('input', markDirty);
+    document.addEventListener('change', markDirty);
 });

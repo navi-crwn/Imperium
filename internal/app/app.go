@@ -207,6 +207,7 @@ func (a *App) Handler() http.Handler {
 	m.HandleFunc("POST /feedback/{id}/actions", a.member(a.fbAction))
 	m.HandleFunc("GET /content", a.member(a.contentHub))
 	m.HandleFunc("GET /reports", a.member(a.reportsQueue))
+	m.HandleFunc("GET /settings", a.member(a.settingsHub))
 	m.HandleFunc("GET /apps", a.member(a.apps))
 	m.HandleFunc("POST /apps/sync", a.member(a.appsSync))
 	m.HandleFunc("GET /apps/{app}", a.member(a.dashboard))
@@ -292,7 +293,7 @@ func (a *App) securityHeaders(next http.Handler) http.Handler {
 }
 
 // devImgSrc lets a local install (Imperium itself on plain http) show the previews of apps on this machine, which
-// are plain http too (IMP-14). A server on https never gets it.
+// are plain http too. A server on https never gets it.
 func (a *App) devImgSrc() string {
 	if a.cfg.Secure || !strings.HasPrefix(a.cfg.BaseURL, "http://") {
 		return ""
@@ -453,10 +454,16 @@ type page struct {
 	UI      string // "clean" when the reader chose the optional Clean style (cookie hop_ui)
 	Palette string // "mist" or "sand" when the reader chose a colour set (cookie hop_palette, as on the hub); "" is Classic
 	Data    any
+	Undo    *undoOffer // the Undo notice after an action that can be taken back
 }
 
 // Owner says whether the reader is the owner: only the owner sees the technical details of an error.
 func (p page) Owner() bool { return isOwner(p.Session) }
+
+// SettingsOn marks the Settings link in the menu foot while an app's settings page is open.
+func (p page) SettingsOn() bool {
+	return p.Path == "/settings" || (strings.HasPrefix(p.Path, "/apps/") && strings.HasSuffix(p.Path, "/settings"))
+}
 
 func (a *App) render(w http.ResponseWriter, r *http.Request, name, title string, data any) {
 	a.renderStatus(w, r, http.StatusOK, name, title, data)
@@ -473,6 +480,7 @@ func (a *App) renderStatus(w http.ResponseWriter, r *http.Request, status int, n
 	p := page{Title: title, Session: current(r), Path: r.URL.Path, Next: r.URL.RequestURI(), Query: r.URL.Query().Get("q"), Version: a.cfg.Version, UI: uiStyle(r), Theme: themeOf(r), Palette: paletteOf(r), Data: data}
 	if p.Session != nil {
 		p.Nav = a.nav(r)
+		p.Undo = a.takeUndo(w, r)
 	}
 	if c, err := r.Cookie("imp_flash"); err == nil && c.Value != "" {
 		if v, err := hex.DecodeString(c.Value); err == nil {

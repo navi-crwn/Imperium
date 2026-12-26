@@ -88,7 +88,7 @@ func appName(slug string) string {
 	return plainWords(slug)
 }
 
-// stChip is a status, kind or role as a coloured chip with a word on it, never the raw key (IMP2-13).
+// stChip is a status, kind or role as a coloured chip with a word on it, never the raw key.
 func stChip(l, k string) string { return hChip(roleClass(k), keyLabel(l, k)) }
 
 // roleClass is the chip colour for a key: app admin roles share the admin colour.
@@ -189,7 +189,7 @@ func (a *App) nav(r *http.Request) navData {
 			na.Href = "/apps/" + ap.Slug
 			na.Items = a.appItems(r, ap.Slug, a.cachedManifest(ap.Slug), path, typ)
 		} else {
-			na.Href = "/apps/" + ap.Slug // the same page as the home tile: the app's health and a link to its site (IMP2-04)
+			na.Href = "/apps/" + ap.Slug // the same page as the home tile: the app's health and a link to its site
 		}
 		if ap.Slug == "linkhop" {
 			na.Name = "LinkHop"

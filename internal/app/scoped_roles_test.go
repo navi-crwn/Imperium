@@ -10,7 +10,7 @@ func scopedTicket(sub, name string, roles ...string) map[string]any {
 	return map[string]any{"sub": sub, "username": name, "name": name, "email": name + "@x", "roles": roles, "mfa": true, "status": "active"}
 }
 
-// IMP-03: admin:<app> administers that app only (hub contract, HEL.ink
+// Admin:<app> administers that app only (hub contract, HEL.ink
 // User.php roleNames). It must not reach hub user data or other apps.
 func TestScopedAdminHasNoHubUserAccess(t *testing.T) {
 	hop := newFakeHop(t)

@@ -141,7 +141,7 @@ func datesz(l, v string) template.HTML {
 	return template.HTML(template.HTMLEscapeString(v))
 }
 
-// thousandsSep is the digit-group separator of each language: "1,532" in English, "1.532" in Indonesian (IMP2-06).
+// thousandsSep is the digit-group separator of each language: "1,532" in English, "1.532" in Indonesian.
 var thousandsSep = map[string]string{"en": ",", "zh-CN": ",", "ja": ",", "de": ".", "id": ".", "pt-BR": ".", "es": ".", "fr": "\u202f", "ru": "\u00a0"}
 
 // humanIntL writes n with the thousands separator of language l.

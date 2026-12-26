@@ -111,29 +111,6 @@ type hit struct {
 	URL   string `json:"url"`
 }
 
-func (a *App) search(w http.ResponseWriter, r *http.Request) {
-	if !a.requireGlobal(w, r) {
-		return
-	}
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	var hits []hit
-	var errMsg string
-	if q != "" {
-		if _, err := a.callHop(r.Context(), current(r), "GET", "/search?q="+url.QueryEscape(q), nil, &hits); err != nil {
-			errMsg = err.Error()
-		}
-	}
-	for i := range hits {
-		if hits[i].Kind == "user" {
-			hits[i].URL = "/users/" + url.PathEscape(hits[i].ID)
-			if alias := a.cfg.Alias(hitIdentity(hits[i].Label)); alias != "" {
-				hits[i].Label, hits[i].Sub = alias, ""
-			}
-		}
-	}
-	a.render(w, r, "search.html", "Search", map[string]any{"Q": q, "Hits": hits, "Err": errMsg})
-}
-
 // hitIdentity splits the label HOP ID gives a person, "@username name <email>", into username and email.
 func hitIdentity(label string) (username, email string) {
 	username, _, _ = strings.Cut(strings.TrimPrefix(label, "@"), " ")
@@ -174,7 +151,7 @@ func (a *App) users(w http.ResponseWriter, r *http.Request) {
 		next = env.Page.Next
 	}
 	if err == nil && len(rows) == 0 && q.Get("role") == "owner" && q.Get("cursor") == "" {
-		rows, next = a.ownersByScan(r, q), "" // IMP-04: older HOP ID finds no owner under role=owner
+		rows, next = a.ownersByScan(r, q), "" // Older HOP ID finds no owner under role=owner
 	}
 	for i := range rows {
 		if alias := a.cfg.Alias(rows[i].Username, rows[i].Email); alias != "" {
@@ -186,7 +163,7 @@ func (a *App) users(w http.ResponseWriter, r *http.Request) {
 }
 
 // ownersByScan finds the owners when HOP ID's role=owner filter answered nothing. HOP ID adds "owner" on the fly to
-// the account named by SUPERADMIN_EMAIL and has no roles row for it, so its filter misses that account (IMP-04),
+// the account named by SUPERADMIN_EMAIL and has no roles row for it, so its filter misses that account,
 // while the unfiltered list shows the role. The first pages of the unfiltered list (same search and status) are
 // read and the owners kept; owners are few, so this stays cheap.
 func (a *App) ownersByScan(r *http.Request, q url.Values) []userRow {
@@ -438,6 +415,9 @@ func (a *App) userAction(w http.ResponseWriter, r *http.Request) {
 		a.flashError(w, a.Tr(r, "action.failed")+": "+err.Error())
 	} else {
 		a.flash(w, a.Tr(r, "action.done"))
+		if !a.undoDone(w, r) && (action == "suspend" || action == "activate") {
+			a.offerUndo(w, r, r.URL.Path, action, reverseAction(action), reason, nil)
+		}
 	}
 	if action == "delete" && err == nil {
 		http.Redirect(w, r, "/users", http.StatusFound)
@@ -555,7 +535,7 @@ func errString(err error) string {
 // ---- apps ----
 
 // appRow is one app on the Apps page: its links come from its own manifest, so an app without content, reports
-// or settings (FileHop, PayHop) is not offered pages it does not have (IMP2-03).
+// or settings (FileHop, PayHop) is not offered pages it does not have.
 type appRow struct {
 	App     db.App
 	Health  Health

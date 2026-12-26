@@ -201,7 +201,9 @@ func newFakeHop(t *testing.T) *fakeHop {
 		_, _ = w.Write([]byte(`{"ok":true,"data":{"kpi":{"users":5,"images":1234,"bytes":1073741824,"open_reports":1,"uploads_today":3},"series":{"uploads":[["2026-10-20",2],["2026-10-21",8]],"bytes":[["2026-10-20",1024],["2026-10-21",2048]]},"step":"day"}}`))
 	}))
 	pxmux.HandleFunc("GET /hop/content", px(func(w http.ResponseWriter, r *http.Request, _ []byte) {
+		f.mu.Lock() // Content and the search ask for several types at once
 		f.contentQueries = append(f.contentQueries, r.URL.RawQuery)
+		f.mu.Unlock()
 		_, _ = w.Write([]byte(`{"ok":true,"data":[{"id":"img1","type":"image","title":"cat.jpg","owner":{"sub":"26","username":"rani"},"status":"live","size":20480,"views":7,"created_at":"2026-10-21T10:00:00Z","url":"` + f.px.URL + `/i/img1","preview":"` + f.px.URL + `/t/img1"}],"page":{"next":"","total":1}}`))
 	}))
 	pxmux.HandleFunc("GET /hop/content/image/img1", px(func(w http.ResponseWriter, r *http.Request, _ []byte) {

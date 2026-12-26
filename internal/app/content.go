@@ -263,7 +263,7 @@ func (a *App) withSource(w http.ResponseWriter, r *http.Request) (*db.App, *Mani
 }
 
 // noAdminApp answers for an app Imperium cannot manage: a registry app without the admin API gets its own small
-// page (its health and a link to the site, IMP2-04), anything else is a plain 404.
+// page (its health and a link to the site), anything else is a plain 404.
 func (a *App) noAdminApp(w http.ResponseWriter, r *http.Request) {
 	l := a.langOf(r)
 	ap, err := a.db.App(r.Context(), r.PathValue("app"))
@@ -277,7 +277,7 @@ func (a *App) noAdminApp(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, "appinfo.html", ap.Name, map[string]any{"App": ap, "Health": a.healthSnapshot()[ap.Slug]})
 }
 
-// needModule answers 404 when the app's manifest does not declare the page asked for (IMP2-03): FileHop and
+// needModule answers 404 when the app's manifest does not declare the page asked for: FileHop and
 // PayHop have no content, reports or settings, and their links used to end in a raw "http_405".
 func (a *App) needModule(w http.ResponseWriter, r *http.Request, ap *db.App, has bool) bool {
 	if has {
@@ -400,6 +400,9 @@ func (a *App) itemAction(w http.ResponseWriter, r *http.Request) {
 		a.flashError(w, a.Tr(r, "action.failed")+": "+err.Error())
 	} else {
 		a.flash(w, a.Tr(r, "action.done"))
+		if rev := reverseAction(action); !a.undoDone(w, r) && rev != "" && contains(ct.Actions, rev) {
+			a.offerUndo(w, r, r.URL.Path, action, rev, reason, nil)
+		}
 		if action == "delete" || action == "purge" {
 			back = "/apps/" + ap.Slug + "/content?type=" + typ
 		}
@@ -432,7 +435,7 @@ func (a *App) reports(w http.ResponseWriter, r *http.Request) {
 // POST /apps/{app}/reports/{id}/actions  (form field kind = report|flag|"" picks the upstream path)
 func (a *App) reportAction(w http.ResponseWriter, r *http.Request) {
 	s := current(r)
-	ap, _, ok := a.withSource(w, r)
+	ap, m, ok := a.withSource(w, r)
 	if !ok {
 		return
 	}
@@ -468,6 +471,9 @@ func (a *App) reportAction(w http.ResponseWriter, r *http.Request) {
 		a.flashError(w, a.Tr(r, "action.failed")+": "+err.Error())
 	} else {
 		a.flash(w, a.Tr(r, "action.done"))
+		if !a.undoDone(w, r) && reportReopen(m, kind, action) {
+			a.offerUndo(w, r, r.URL.Path, action, "reopen", reason, [][2]string{{"kind", kind}, {"next", r.FormValue("next")}})
+		}
 	}
 	http.Redirect(w, r, back, http.StatusFound)
 }
@@ -701,7 +707,13 @@ func (a *App) settings(w http.ResponseWriter, r *http.Request) {
 	if err := a.call(r.Context(), current(r), ap, "GET", "/settings", nil, &rows); err != nil {
 		errMsg = failLine(a.langOf(r), ap.Name, err)
 	}
-	a.render(w, r, "settings.html", ap.Name+" · settings", map[string]any{"App": ap, "M": m, "Rows": rows, "Err": errMsg, "IsAdmin": isAdmin(current(r))})
+	var sw []navItem
+	if isOwner(current(r)) {
+		sw = a.appSwitch(r, "settings", ap.Slug)
+	}
+	groups := settingGroups(a.langOf(r), rows)
+	active := activeGroup(groups, r.URL.Query().Get("group"))
+	a.render(w, r, "settings.html", ap.Name+" · "+a.Tr(r, "mod.settings"), map[string]any{"App": ap, "M": m, "Rows": rows, "Groups": groups, "Active": active, "Switch": sw, "Err": errMsg, "IsAdmin": isAdmin(current(r))})
 }
 
 // POST /apps/{app}/settings
@@ -712,6 +724,9 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	back := "/apps/" + ap.Slug + "/settings"
+	if g := r.FormValue("group"); groupIDSafe.MatchString(g) { // back on the sub-tab the save came from
+		back += "?group=" + g
+	}
 	if !isAdmin(s) {
 		a.flashError(w, a.Tr(r, "err.forbidden"))
 		http.Redirect(w, r, back, http.StatusFound)
@@ -774,7 +789,16 @@ func (a *App) extension(w http.ResponseWriter, r *http.Request) {
 		n = v / extStep * extStep
 	}
 	tbls := pageTables(tables(a.langOf(r), data), q, n)
-	a.render(w, r, "extension.html", ap.Name+" · "+extLabel(a.langOf(r), ext), map[string]any{"App": ap, "M": m, "Ext": ext, "Data": data, "Tables": tbls, "N": n, "NextN": n + extStep, "Raw": jsonPretty(data), "Err": errMsg, "Q": q,
+	active := ""
+	if len(tbls) > 1 { // two or more lists: one sub-tab each (?t=), the first by default
+		active = tbls[0].ID()
+		for _, t := range tbls {
+			if t.ID() == r.URL.Query().Get("t") {
+				active = t.ID()
+			}
+		}
+	}
+	a.render(w, r, "extension.html", ap.Name+" · "+extLabel(a.langOf(r), ext), map[string]any{"App": ap, "M": m, "Ext": ext, "Data": data, "Tables": tbls, "Active": active, "N": n, "NextN": n + extStep, "Raw": jsonPretty(data), "Err": errMsg, "Q": q,
 		"IsAdmin": isAdmin(current(r)), "Actions": extPlainActions(extActions[ext]), "Dialogs": a.extDialogs(a.langOf(r), ap.Slug, ext), "KV": kvRows(a.langOf(r), data)})
 }
 
@@ -861,6 +885,9 @@ type table struct {
 	Rows  [][]string
 	Total int // rows before the page was cut; 0 when nothing was cut
 }
+
+// ID is the list's name in the address and in element ids (?t=bans).
+func (t table) ID() string { return groupID(t.Name) }
 
 // tables turns {name: [ {..}, .. ], ...} or [ {..} ] into renderable tables.
 func tables(l string, data any) []table {

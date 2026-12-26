@@ -261,16 +261,15 @@ func TestNewLanguagesRenderTheirOwnWords(t *testing.T) {
 	}
 }
 
-// A settings column that is 766px wide for "10" and 56px for a paragraph: the table
-// now has a class of its own, a label column that takes the rest, a field column that
-// is capped, and a narrow column for numbers; on a phone the rows stack.
+// A settings column that is 766px wide for "10" and 56px for a paragraph: each setting is a row of its own with
+// the label taking the rest, a capped field and a narrow box for numbers; on a phone the rows stack.
 func TestSettingsTemplateAndStylesheetFixTheColumnWidth(t *testing.T) {
 	tpl, err := fs.ReadFile(webfs.FS, "web/templates/settings.html")
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := string(tpl)
-	for _, want := range []string{`class="set-table"`, `class="narrow"`, `only_admin`} {
+	for _, want := range []string{`class="set-row"`, `class="narrow"`, `only_admin`} {
 		if !strings.Contains(s, want) {
 			t.Errorf("settings.html lacks %q", want)
 		}

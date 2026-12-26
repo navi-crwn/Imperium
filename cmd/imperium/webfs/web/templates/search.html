@@ -1,7 +1,16 @@
 {{template "head" .}}{{template "top" .}}
-<h1>"{{.Data.Q}}"</h1>
-{{if .Data.Err}}<p class="flash err">{{t "err.hop"}}: {{.Data.Err}}</p>{{end}}
-<div class="scroll-x"><table><tr><th>{{t "col.kind"}}</th><th>{{t "col.label"}}</th><th>{{t "col.item_id"}}</th><th></th></tr>
-{{range .Data.Hits}}<tr><td><span class="chip">{{.Kind}}</span></td><td>{{.Label}}{{if .Sub}} <span class="muted small">{{.Sub}}</span>{{end}}</td><td class="mono">{{.ID}}</td><td>{{if .URL}}<a href="{{.URL}}">{{t "apps.open"}}</a>{{end}}</td></tr>{{else}}<tr><td colspan="4" class="muted">{{t "users.none"}}</td></tr>{{end}}
-</table></div>
+{{$d := .Data}}
+<div class="page-head"><h1>{{if $d.Q}}{{printf (t "srch.results") $d.Q}}{{if $d.Total}} <span class="count">{{$d.Total}}</span>{{end}}{{else}}{{t "srch.title"}}{{end}}</h1></div>
+<p class="small muted srch-hint">{{t "srch.hint"}}</p>
+{{if $d.Err}}<p class="flash err">{{$d.Err}}</p>{{end}}
+{{if not $d.Q}}<p class="muted">{{t "srch.empty_q"}}</p>{{else if not $d.Groups}}<p class="muted srch-none">{{printf (t "srch.none") $d.Q}}</p>{{end}}
+{{range $d.Groups}}<section class="srch-group" aria-labelledby="sg-{{.Kind}}" data-group="{{.Kind}}">
+  <div class="srch-head"><h2 id="sg-{{.Kind}}">{{.Title}}{{if .Count}} <span class="count">{{.Count}}</span>{{end}}</h2>{{if .More}}<a class="small" href="{{.More}}">{{.MoreLabel}} ›</a>{{end}}</div>
+  <ul class="srch-list">{{range .Rows}}<li class="srch-row">
+    {{if .Thumb}}<img class="thumb sm" src="{{.Thumb}}" alt="">{{end}}
+    <div class="srch-main">{{if .Href}}<a class="srch-title" href="{{.Href}}" data-result>{{.Title}}</a>{{else}}<span class="srch-title">{{.Title}}</span>{{end}}{{if .Sub}}<div class="small muted srch-sub">{{.Sub}}</div>{{end}}</div>
+    <div class="srch-acts">{{range .Inline}}<a class="btn sm{{if .Danger}} destructive-soft{{end}}" href="#{{.ID}}" data-dialog="{{.ID}}">{{.Label}}</a>{{end}}{{if .Href}}<a class="btn sm ghost" href="{{.Href}}">{{t "col.open"}}</a>{{end}}{{.Visit}}{{template "rowmenu" .Menu}}</div>
+  </li>{{end}}</ul>
+</section>
+{{range .Rows}}{{template "dialogs" .Dialogs}}{{end}}{{end}}
 {{template "foot" .}}

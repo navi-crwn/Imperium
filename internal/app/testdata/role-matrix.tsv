@@ -1,7 +1,7 @@
 # Role matrix (OP-06/OP-20), replaces a2/bukti/s5/D/imperium-role-matrix.tsv, where every column read 200 and
 # admin:<app> acted on any app. Columns are the sessions; the fake hub knows two apps, pixelhop and linkhop.
 # GET rows hold the HTTP status. POST rows hold how many actions reached HOP ID or the app (1 = allowed, 0 = refused).
-# Error pages answer with a real status (IMP-10): the fake PixelHop declares no "ip" extension and the fake hub
+# Error pages answer with a real status: the fake PixelHop declares no "ip" extension and the fake hub
 # serves no manifest, so those pages are 404 for whoever may see them, as is an app that does not exist.
 endpoint	owner	admin	moderator	support	admin:pixelhop	admin:linkhop
 GET /users	200	200	200	200	403	403

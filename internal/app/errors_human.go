@@ -12,7 +12,7 @@ import (
 	"github.com/navi-crwn/imperium/internal/hopproto"
 )
 
-// Errors as people read them (IMP-10, IMP2-04). A page that failed answers with a real status (404 for something
+// Errors as people read them. A page that failed answers with a real status (404 for something
 // that is not there, 502 when an app failed) and one plain sentence; the raw error ("http_405", "dial tcp …") only
 // appears in a "Technical details" fold, and only for the owner.
 
