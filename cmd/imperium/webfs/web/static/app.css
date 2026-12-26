@@ -692,3 +692,16 @@ summary.menu-btn, .tabs-more > summary { white-space:nowrap; }
 .set-switch .track { right:auto; width:38px; }
 table.fit th.w-item { width:34%; }
 @media (max-width: 900px) { .srch-hint { display:none; } }
+/* Settings sub-tabs: one group at a time once the script runs; without it every group stays on the page. */
+.set-tabs { display:none; }
+.js .set-tabs { display:flex; flex-wrap:nowrap; gap:4px; max-width:100%; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:thin;
+  margin:0 0 14px; padding:5px; border:1px solid var(--line); border-radius:12px; background:var(--panel); }
+.set-tab { flex:none; display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border-radius:8px; color:var(--muted); font-size:14px; font-weight:600; white-space:nowrap; text-decoration:none; }
+.set-tab:hover { background:var(--panel2); color:var(--ink); text-decoration:none; }
+.set-tab.on { background:var(--panel2); color:var(--ink); box-shadow:inset 0 -2px 0 var(--accent); }
+.set-tab:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+.set-dot { display:none; width:7px; height:7px; border-radius:50%; background:var(--amber); }
+.set-tab.dirty .set-dot { display:inline-block; }
+.js .set-form.has-tabs .set-inactive { display:none; }
+.js .set-form.has-tabs .set-group > h2 { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+.js .set-form.has-tabs .set-group { padding-top:6px; }

@@ -4,15 +4,17 @@
 <div class="page-head"><h1>{{t "mod.settings"}}</h1>{{if .Data.IsAdmin}}<div class="head-actions"><button class="btn primary" type="submit" form="settings-form">{{t "save"}}</button></div>{{end}}</div>
 {{if .Data.Err}}<p class="flash err">{{.Data.Err}}</p>{{end}}
 {{if not .Data.IsAdmin}}<div class="note" role="note"><p>{{t "settings.only_admin"}}</p></div>{{end}}
-<form method="post" action="/apps/{{.Data.App.Slug}}/settings" id="settings-form" class="set-form" data-settings>
-{{range .Data.Groups}}<section class="set-group" aria-labelledby="sg-{{.Key}}"><h2 id="sg-{{.Key}}">{{.Title}}</h2>
+{{$multi := gt (len .Data.Groups) 1}}{{$owner := .Owner}}{{$slug := .Data.App.Slug}}
+{{if $multi}}<div class="set-tabs" role="tablist" aria-label="{{t "set.groups"}}" data-set-tabs>{{range .Data.Groups}}<a class="set-tab{{if .Active}} on{{end}}" role="tab" id="st-{{.ID}}" href="/apps/{{$slug}}/settings?group={{.ID}}" aria-controls="sg-{{.ID}}" aria-selected="{{if .Active}}true{{else}}false{{end}}" tabindex="{{if .Active}}0{{else}}-1{{end}}" data-group="{{.ID}}">{{.Title}}<span class="set-dot" aria-hidden="true"></span><span class="sr" data-dot-label hidden>{{t "settings.unsaved"}}</span></a>{{end}}</div>{{end}}
+<form method="post" action="/apps/{{$slug}}/settings" id="settings-form" class="set-form{{if $multi}} has-tabs{{end}}" data-settings><input type="hidden" name="group" value="{{.Data.Active}}" data-group-field>
+{{range .Data.Groups}}<section class="set-group{{if not .Active}} set-inactive{{end}}" id="sg-{{.ID}}"{{if $multi}} role="tabpanel" aria-labelledby="st-{{.ID}}"{{end}} data-group="{{.ID}}"><h2>{{.Title}}</h2>
   <div class="set-list">{{range .Rows}}{{$editable := and $.Data.IsAdmin (not .Readonly)}}<div class="set-row">
     <div class="set-text"><label class="set-label" for="s-{{.Key}}">{{.Label}}</label>{{if .Help}}<div class="muted small">{{.Help}}</div>{{end}}{{if .Readonly}}<span class="chip set-flag">{{t "settings.readonly"}}</span>{{end}}{{if .Restart}}{{if not .Readonly}}<span class="chip set-flag">{{t "settings.restart"}}</span>{{end}}{{end}}</div>
     <div class="set-value">{{if not $editable}}{{if eq .Type "bool"}}<span class="chip {{if .Value}}ok{{end}}" id="s-{{.Key}}">{{.ValueText}}</span>{{else}}<span class="set-ro" id="s-{{.Key}}">{{.ValueText}}</span>{{end}}{{else}}<input type="hidden" name="t_{{.Key}}" value="{{.Type}}">
       {{if eq .Type "bool"}}<label class="switch set-switch"><input id="s-{{.Key}}" type="checkbox" role="switch" name="s_{{.Key}}" value="1" {{if .Value}}checked{{end}}><span class="track" aria-hidden="true"></span><span class="sw-on">{{t "settings.on"}}</span><span class="sw-off">{{t "settings.off"}}</span></label>{{else if eq .Type "text"}}<textarea id="s-{{.Key}}" name="s_{{.Key}}" rows="3">{{.Value}}</textarea>{{else}}<input id="s-{{.Key}}" type="text" name="s_{{.Key}}" value="{{.Value}}"{{if or (eq .Type "int") (eq .Type "float")}} inputmode="numeric" class="narrow"{{end}}>{{end}}{{end}}</div>
   </div>{{end}}</div>
+  {{if $owner}}<details class="tech mt14"><summary>{{t "err.tech"}}</summary><div class="scroll-x"><table class="small"><tr><th>{{t "set.col_name"}}</th><th>{{t "set.col_key"}}</th><th>{{t "set.col_env"}}</th></tr>{{range .Rows}}<tr><td>{{.Label}}</td><td><code>{{.Key}}</code></td><td>{{if .Env}}<code>{{.Env}}</code>{{end}}</td></tr>{{end}}</table></div></details>{{end}}
 </section>{{else}}<p class="muted">{{t "none"}}</p>{{end}}
 {{if .Data.IsAdmin}}<div class="set-unsaved" data-unsaved hidden role="status"><span>{{t "settings.unsaved"}}</span><button class="btn primary sm" type="submit">{{t "save"}}</button></div>{{end}}
 </form>
-{{if .Owner}}{{if .Data.Rows}}<details class="tech mt14"><summary>{{t "err.tech"}}</summary><div class="scroll-x"><table class="small"><tr><th>{{t "set.col_name"}}</th><th>{{t "set.col_key"}}</th><th>{{t "set.col_env"}}</th></tr>{{range .Data.Groups}}{{range .Rows}}<tr><td>{{.Label}}</td><td><code>{{.Key}}</code></td><td>{{if .Env}}<code>{{.Env}}</code>{{end}}</td></tr>{{end}}{{end}}</table></div></details>{{end}}{{end}}
 {{template "foot" .}}

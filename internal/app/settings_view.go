@@ -22,6 +22,8 @@ type setRow struct {
 
 type setGroup struct {
 	Key, Title string
+	ID         string // the group in the address (?group=limits); "other" for the settings without a group
+	Active     bool   // the sub-tab shown first
 	Rows       []setRow
 }
 
@@ -128,7 +130,7 @@ func settingGroups(l string, rows []SettingDef) []setGroup {
 		g := setGroupOf(s.Key)
 		grp, ok := byKey[g]
 		if !ok {
-			grp = &setGroup{Key: g, Title: setGroupTitle(l, g)}
+			grp = &setGroup{Key: g, Title: setGroupTitle(l, g), ID: groupID(g)}
 			byKey[g] = grp
 			order = append(order, g)
 		}
@@ -155,6 +157,32 @@ func settingGroups(l string, rows []SettingDef) []setGroup {
 	return out
 }
 
+var groupIDSafe = regexp.MustCompile(`^[a-z0-9_-]{1,40}$`)
+
+// groupID is a group's name in the address: its key made safe, "other" for the settings without a group.
+func groupID(g string) string {
+	g = strings.ToLower(idSafe(g))
+	if g == "" || !groupIDSafe.MatchString(g) {
+		return "other"
+	}
+	return g
+}
+
+// activeGroup marks the group asked for in ?group= as the one shown, else the first, and returns its id.
+func activeGroup(groups []setGroup, want string) string {
+	at := 0
+	for i := range groups {
+		if groups[i].ID == want {
+			at = i
+		}
+	}
+	if len(groups) == 0 {
+		return ""
+	}
+	groups[at].Active = true
+	return groups[at].ID
+}
+
 // GET /settings (owner): the settings of every app in one place. It opens the first app that has settings, with a
 // chip per app on top, like Content and Reports.
 func (a *App) settingsHub(w http.ResponseWriter, r *http.Request) {
@@ -167,5 +195,9 @@ func (a *App) settingsHub(w http.ResponseWriter, r *http.Request) {
 		a.failPage(w, r, http.StatusNotFound, a.Tr(r, "mod.settings"), a.Tr(r, "set.none"), "", "/")
 		return
 	}
-	http.Redirect(w, r, "/apps/"+apps[0].App.Slug+"/settings", http.StatusFound)
+	to := "/apps/" + apps[0].App.Slug + "/settings"
+	if g := r.URL.Query().Get("group"); groupIDSafe.MatchString(g) {
+		to += "?group=" + g
+	}
+	http.Redirect(w, r, to, http.StatusFound)
 }

@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/hex"
+	"io/fs"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -12,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/navi-crwn/imperium/cmd/imperium/webfs"
 )
 
 // searchEnv is a signed-in session with LinkHop (links, bio pages) and PixelHop (images, albums) both answering
@@ -404,5 +407,85 @@ func TestRelativeTimeSaysOneDay(t *testing.T) {
 	}
 	if got := string(relTime("en", time.Now().Add(-75*time.Hour))); !strings.Contains(got, ">3 days ago<") {
 		t.Errorf("75 hours ago reads %q", got)
+	}
+}
+
+func TestSettingsSubTabsShowOneGroupAtATime(t *testing.T) {
+	e := newSearchEnv(t, "owner")
+	_, page := e.get(t, "/apps/linkhop/settings")
+	if !strings.Contains(page, `role="tablist"`) {
+		t.Fatal("no sub-tab row")
+	}
+	// One tab per group that has settings, in the page order; the first is selected by default.
+	tabs := regexp.MustCompile(`role="tab" id="st-([a-z0-9_-]+)" href="/apps/linkhop/settings\?group=([a-z0-9_-]+)" aria-controls="sg-[a-z0-9_-]+" aria-selected="(true|false)"`).FindAllStringSubmatch(page, -1)
+	var ids, selected []string
+	for _, m := range tabs {
+		ids = append(ids, m[1])
+		if m[3] == "true" {
+			selected = append(selected, m[1])
+		}
+	}
+	if strings.Join(ids, ",") != "site,guests,protection,alerts" || strings.Join(selected, ",") != "site" {
+		t.Fatalf("tabs %v, selected %v", ids, selected)
+	}
+	// Every field stays in the one form, whichever group is shown; only the other groups are marked inactive.
+	for _, name := range []string{`name="s_alerts.server_error_email"`, `name="s_seo.page_setting_0"`, `name="s_guest_ttl_days"`} {
+		if !strings.Contains(page, name) {
+			t.Errorf("the form lacks %s", name)
+		}
+	}
+	if n := strings.Count(page, `class="set-group set-inactive"`); n != 3 {
+		t.Errorf("%d inactive groups, want 3", n)
+	}
+	// ?group= picks the tab, so a reload or Back keeps it; an unknown group falls back to the first.
+	_, page = e.get(t, "/apps/linkhop/settings?group=alerts")
+	if !strings.Contains(page, `id="st-alerts" href="/apps/linkhop/settings?group=alerts" aria-controls="sg-alerts" aria-selected="true"`) || !strings.Contains(page, `name="group" value="alerts"`) {
+		t.Error("?group=alerts is not the selected tab")
+	}
+	_, page = e.get(t, "/apps/linkhop/settings?group=nope")
+	if !strings.Contains(page, `id="st-site" href="/apps/linkhop/settings?group=site" aria-controls="sg-site" aria-selected="true"`) {
+		t.Error("an unknown group should fall back to the first")
+	}
+	// The technical fold sits at the bottom of each group.
+	sec := page[strings.Index(page, `id="sg-alerts"`):]
+	sec = sec[:strings.Index(sec, "</section>")]
+	if !strings.Contains(sec, `<details class="tech`) || !strings.Contains(sec, "<code>alerts.server_error_email</code>") || strings.Contains(sec, "<code>turnstile</code>") {
+		t.Error("the alerts group does not end with its own technical fold")
+	}
+	// Saving returns to the sub-tab it came from.
+	res, err := e.noFollow().PostForm(e.srv.URL+"/apps/linkhop/settings", url.Values{"group": {"alerts"}, "t_alerts.server_error_email": {"string"}, "s_alerts.server_error_email": {"a@example.test"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loc := res.Header.Get("Location"); loc != "/apps/linkhop/settings?group=alerts" {
+		t.Errorf("save went to %q", loc)
+	}
+	res, _ = e.noFollow().PostForm(e.srv.URL+"/apps/linkhop/settings", url.Values{"group": {"x/../y"}})
+	if loc := res.Header.Get("Location"); loc != "/apps/linkhop/settings" {
+		t.Errorf("an odd group went into the address: %q", loc)
+	}
+	// An app with one group gets no tab row.
+	_, page = e.get(t, "/apps/pixelhop/settings")
+	if strings.Contains(page, `role="tablist"`) || strings.Contains(page, "set-inactive") {
+		t.Error("one group must not get a tab row")
+	}
+}
+
+// Without JavaScript the tab row is hidden and every group is shown; the script hides the inactive ones.
+func TestSettingsSubTabsAreProgressive(t *testing.T) {
+	css, err := fs.ReadFile(webfs.FS, "web/static/app.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{".set-tabs { display:none; }", ".js .set-tabs {", "overflow-x:auto", ".js .set-form.has-tabs .set-inactive { display:none; }", ".set-tab.dirty .set-dot"} {
+		if !strings.Contains(string(css), want) {
+			t.Errorf("app.css lacks %q", want)
+		}
+	}
+	js, _ := fs.ReadFile(webfs.FS, "web/static/app.js")
+	for _, want := range []string{"[data-set-tabs]", "history.pushState", "'ArrowLeft', 'ArrowRight', 'Home', 'End'", "classList.add('dirty')", "popstate"} {
+		if !strings.Contains(string(js), want) {
+			t.Errorf("app.js lacks %q", want)
+		}
 	}
 }

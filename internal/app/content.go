@@ -711,7 +711,9 @@ func (a *App) settings(w http.ResponseWriter, r *http.Request) {
 	if isOwner(current(r)) {
 		sw = a.appSwitch(r, "settings", ap.Slug)
 	}
-	a.render(w, r, "settings.html", ap.Name+" · "+a.Tr(r, "mod.settings"), map[string]any{"App": ap, "M": m, "Rows": rows, "Groups": settingGroups(a.langOf(r), rows), "Switch": sw, "Err": errMsg, "IsAdmin": isAdmin(current(r))})
+	groups := settingGroups(a.langOf(r), rows)
+	active := activeGroup(groups, r.URL.Query().Get("group"))
+	a.render(w, r, "settings.html", ap.Name+" · "+a.Tr(r, "mod.settings"), map[string]any{"App": ap, "M": m, "Rows": rows, "Groups": groups, "Active": active, "Switch": sw, "Err": errMsg, "IsAdmin": isAdmin(current(r))})
 }
 
 // POST /apps/{app}/settings
@@ -722,6 +724,9 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	back := "/apps/" + ap.Slug + "/settings"
+	if g := r.FormValue("group"); groupIDSafe.MatchString(g) { // back on the sub-tab the save came from
+		back += "?group=" + g
+	}
 	if !isAdmin(s) {
 		a.flashError(w, a.Tr(r, "err.forbidden"))
 		http.Redirect(w, r, back, http.StatusFound)

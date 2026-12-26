@@ -25,6 +25,7 @@ var searchText = map[string][9]string{
 
 	"nav.settings": {"Settings", "设置", "Einstellungen", "Pengaturan", "設定", "Configurações", "Ajustes", "Paramètres", "Настройки"},
 	"set.none":     {"No app has settings that can be changed here.", "没有可以在这里修改设置的应用。", "Keine App hat Einstellungen, die sich hier ändern lassen.", "Belum ada aplikasi yang pengaturannya bisa diubah di sini.", "ここで変更できる設定を持つアプリはありません。", "Nenhum app tem configurações que possam ser mudadas aqui.", "Ninguna app tiene ajustes que se puedan cambiar aquí.", "Aucune app n'a de paramètres modifiables ici.", "Ни у одного приложения нет настроек, которые можно изменить здесь."},
+	"set.groups":   {"Setting groups", "设置分组", "Gruppen von Einstellungen", "Kelompok pengaturan", "設定のグループ", "Grupos de configurações", "Grupos de ajustes", "Groupes de paramètres", "Группы настроек"},
 	"set.col_name": {"Setting", "设置", "Einstellung", "Pengaturan", "設定", "Configuração", "Ajuste", "Paramètre", "Настройка"},
 	"set.col_key":  {"Key in the app", "应用中的键名", "Schlüssel in der App", "Kunci di aplikasi", "アプリ内のキー", "Chave no app", "Clave en la app", "Clé dans l'app", "Ключ в приложении"},
 	"set.col_env":  {"Server variable", "服务器变量", "Servervariable", "Variabel server", "サーバー変数", "Variável do servidor", "Variable del servidor", "Variable du serveur", "Переменная сервера"},
