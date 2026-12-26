@@ -2,8 +2,13 @@ package app
 
 import (
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/navi-crwn/imperium/internal/db"
+	"github.com/navi-crwn/imperium/internal/fakehub"
 )
 
 // IMP2-01: a sign-in, a sign-out and a registry sync that worked are written as done, not as failures,
@@ -83,5 +88,144 @@ func TestNumbersFollowTheLanguage(t *testing.T) {
 	}
 	if got := humanIntL("en", 999); got != "999" {
 		t.Errorf("en small: %q", got)
+	}
+}
+
+// extraApp registers an app in Imperium's registry, served by its own small server: with the admin API it
+// answers /hop/health and /hop/manifest with the given manifest; without it, it is a plain registry entry.
+func extraApp(t *testing.T, a *App, hop *fakeHop, slug, name string, adminAPI bool, manifest string) *db.App {
+	t.Helper()
+	waitRegistrySynced(t, a, hop)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/hop/health":
+			_, _ = w.Write([]byte(`{"ok":true,"data":{"version":"1.0.0","db":"ok"}}`))
+		case "/hop/manifest":
+			_, _ = w.Write([]byte(`{"ok":true,"data":` + manifest + `}`))
+		default:
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			_, _ = w.Write([]byte(`{"ok":false,"error":"http_405"}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	ap := &db.App{Slug: slug, Name: name, URL: srv.URL, Prefix: "/hop", Status: "active"}
+	if adminAPI {
+		ap.Capabilities, ap.Secret = []string{"admin_api", "zero_knowledge"}, "zk-secret-that-is-long-enough-1234567890"
+	} else {
+		ap.URL, ap.Capabilities = "http://127.0.0.1:9", []string{"account_api"}
+	}
+	if err := a.db.UpsertApp(t.Context(), ap); err != nil {
+		t.Fatal(err)
+	}
+	return ap
+}
+
+// IMP2-03: an app whose manifest declares no content, reports or settings is not offered those pages, and asking
+// for them anyway is a plain 404, not a raw "http_405".
+func TestAppsOfferOnlyTheModulesAnAppHas(t *testing.T) {
+	hop, a, c, base := ownerApp(t)
+	extraApp(t, a, hop, "zkhop", "ZkHop", true, `{"app":"zkhop","name":"ZkHop","capabilities":["admin_api","zero_knowledge"]}`)
+	page := mustGet(t, c, base+"/apps")
+	for _, bad := range []string{`/apps/zkhop/content"`, `/apps/zkhop/reports"`, `/apps/zkhop/settings"`} {
+		if strings.Contains(page, bad) {
+			t.Errorf("Apps links %s for an app without that page", bad)
+		}
+	}
+	if !strings.Contains(page, `href="/apps/zkhop"`) {
+		t.Error("Apps has no overview link for ZkHop")
+	}
+	for _, p := range []string{"/apps/zkhop/content", "/apps/zkhop/reports", "/apps/zkhop/settings", "/apps/pixelhop/x/nope"} {
+		res, err := c.Get(base + p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := body(res)
+		if res.StatusCode != http.StatusNotFound {
+			t.Errorf("GET %s: %d, want 404", p, res.StatusCode)
+		}
+		if strings.Contains(b, "Run an action") || !strings.Contains(b, "doesn&#39;t offer this page") {
+			t.Errorf("GET %s does not say in words that the app has no such page", p)
+		}
+	}
+	res, err := c.PostForm(base+"/apps/zkhop/settings", url.Values{"s_x": {"1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body(res)
+	if res.StatusCode != http.StatusNotFound {
+		t.Errorf("POST settings of an app without settings: %d, want 404", res.StatusCode)
+	}
+}
+
+// IMP2-04: an app without the admin API has one page, reached the same way from the home tile and the side menu,
+// that says in words that it can't be managed and whether it is up; the raw Go error is not on the home page.
+func TestAppWithoutAdminAPIHasAPlainPage(t *testing.T) {
+	hop, a, _, base := ownerApp(t)
+	extraApp(t, a, hop, "remotehop", "RemoteHop", false, "")
+	// An admin, not the owner: the owner alone gets the raw reason in a tooltip.
+	hop.ticket = map[string]any{"sub": "5", "username": "adi", "name": "Adi", "email": "a@x", "roles": []string{"admin"}, "mfa": true, "status": "active"}
+	c := client(t)
+	body(login(t, c, &httptest.Server{URL: base}))
+	home := mustGet(t, c, base+"/")
+	if strings.Contains(home, "dial tcp") || strings.Contains(home, "connection refused") {
+		t.Error("the home tile shows a raw network error")
+	}
+	if !strings.Contains(home, "Can&#39;t be reached since") {
+		t.Error("the home tile does not say in words that RemoteHop is offline")
+	}
+	if !strings.Contains(home, `href="/apps/remotehop"`) {
+		t.Error("tile or side menu does not link to the app's own page")
+	}
+	if strings.Contains(home, `href="/apps" `) {
+		t.Error("the side menu still sends RemoteHop to the app list")
+	}
+	res, err := c.Get(base + "/apps/remotehop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := body(res)
+	if res.StatusCode != 200 || !strings.Contains(b, "can&#39;t be managed from Imperium") || strings.Contains(b, "unknown app or no admin API") {
+		t.Errorf("RemoteHop page: %d, does not explain itself", res.StatusCode)
+	}
+}
+
+// IMP2-05: the first row of Apps is HOP ID, linked to HOP ID's own page; LinkHop is listed once.
+func TestAppsListsHopIDUnderItsOwnName(t *testing.T) {
+	_, _, c, base := ownerApp(t)
+	page := mustGet(t, c, base+"/apps")
+	if !strings.Contains(page, `<a href="/apps/hub">HOP ID (accounts)</a>`) {
+		t.Error("Apps does not list HOP ID under its own name, linked to /apps/hub")
+	}
+	if n := strings.Count(page, ">LinkHop</a>"); n != 1 {
+		t.Errorf("LinkHop is listed %d times, want once", n)
+	}
+}
+
+// IMP-10: pages that fail answer with a real status and a sentence; the raw code is for the owner's fold only.
+func TestErrorPagesHaveAStatusAndASentence(t *testing.T) {
+	hop, _, c, base := ownerApp(t)
+	res, err := c.Get(base + "/apps/nosuchapp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := body(res); res.StatusCode != 404 || strings.Contains(b, "unknown app or no admin API") {
+		t.Errorf("unknown app: %d", res.StatusCode)
+	}
+	hop.ann.FailWith(&fakehub.ErrSpec{Status: 404, Code: "not_found"})
+	res, err = c.Get(base + "/announcements/99")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := body(res)
+	if res.StatusCode != 404 || !strings.Contains(b, "doesn&#39;t exist any more") || !strings.Contains(b, "Technical details") {
+		t.Errorf("missing announcement: %d, want 404 with a sentence and the owner's technical fold", res.StatusCode)
+	}
+	// An admin who is not the owner sees the sentence without the raw code.
+	hop.ticket = map[string]any{"sub": "5", "username": "adi", "name": "Adi", "email": "a@x", "roles": []string{"admin"}, "mfa": true, "status": "active"}
+	c2 := client(t)
+	body(login(t, c2, &httptest.Server{URL: base}))
+	b = mustGet(t, c2, base+"/announcements/99")
+	if strings.Contains(b, "not_found") || strings.Contains(b, "Technical details") {
+		t.Error("a non-owner sees the raw error code")
 	}
 }

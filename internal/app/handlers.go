@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/navi-crwn/imperium/internal/db"
 )
@@ -229,7 +231,7 @@ func (a *App) user(w http.ResponseWriter, r *http.Request) {
 	var raw json.RawMessage
 	env, err := a.callHop(r.Context(), current(r), "GET", "/users/"+url.PathEscape(id), nil, &u)
 	if err != nil {
-		a.render(w, r, "error.html", "User", map[string]any{"Err": err.Error(), "Back": "/users"})
+		a.failApp(w, r, a.Tr(r, "users.title"), "HOP ID", err, "/users")
 		return
 	}
 	raw = env.Data
@@ -512,16 +514,52 @@ func errString(err error) string {
 
 // ---- apps ----
 
+// appRow is one app on the Apps page: its links come from its own manifest, so an app without content, reports
+// or settings (FileHop, PayHop) is not offered pages it does not have (IMP2-03).
+type appRow struct {
+	App     db.App
+	Health  Health
+	Links   []navItem
+	Admin   bool // reachable through the admin API
+	Account bool // HOP ID itself, the account server
+}
+
 func (a *App) apps(w http.ResponseWriter, r *http.Request) {
+	s := current(r)
 	apps, _ := a.db.Apps(r.Context())
-	apps = visibleApps(current(r), apps)
-	a.mu.Lock()
-	health := map[string]Health{}
-	for k, v := range a.health {
-		health[k] = v
+	apps = visibleApps(s, apps)
+	health := a.healthSnapshot()
+	var rows []appRow
+	if canSee(s, "hub") {
+		hub, _ := a.source(r.Context(), "hub")
+		rows = append(rows, appRow{App: *hub, Health: health["hub"], Admin: true, Account: true})
 	}
-	a.mu.Unlock()
-	a.render(w, r, "apps.html", a.Tr(r, "apps.title"), map[string]any{"Apps": apps, "Health": health, "HopURL": a.cfg.HopURL, "Global": globalRole(current(r)), "CanSync": isAdmin(current(r))})
+	for _, ap := range apps {
+		if ap.Slug == "hub" || ap.Slug == "imperium" {
+			continue
+		}
+		rows = append(rows, appRow{App: ap, Health: health[ap.Slug], Admin: ap.Can("admin_api") && ap.Secret != ""})
+	}
+	// The manifests are fetched side by side (cached for ten minutes); a slow app only loses its links.
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	var wg sync.WaitGroup
+	for i := range rows {
+		if !rows[i].Admin {
+			continue
+		}
+		wg.Add(1)
+		go func(row *appRow) {
+			defer wg.Done()
+			m, err := a.manifest(ctx, s, &row.App, false)
+			if err != nil {
+				m = nil
+			}
+			row.Links = a.appItems(r, row.App.Slug, m, "", "")
+		}(&rows[i])
+	}
+	wg.Wait()
+	a.render(w, r, "apps.html", a.Tr(r, "apps.title"), map[string]any{"Rows": rows, "CanSync": isAdmin(s)})
 }
 
 func (a *App) appsSync(w http.ResponseWriter, r *http.Request) {

@@ -1,5 +1,6 @@
 {{template "head" .}}{{template "top" .}}
-<h1>{{.Title}}</h1>
-<p class="flash err">{{.Data.Err}}</p>
-<p><a href="{{.Data.Back}}">← {{t "back"}}</a></p>
+<div class="page-head"><h1>{{.Title}}</h1></div>
+<div class="note err" role="alert"><p>{{.Data.Err}}</p></div>
+{{with .Data.Tech}}<details class="tech mt14"><summary>{{t "err.tech"}}</summary><pre class="mono">{{.}}</pre></details>{{end}}
+<p class="mt14"><a class="btn" href="{{.Data.Back}}">← {{t "back"}}</a></p>
 {{template "foot" .}}

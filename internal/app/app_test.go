@@ -445,7 +445,7 @@ func TestHomeUserActionsAudit(t *testing.T) {
 	// home: health of HOP ID and PixelHop, KPIs, attention
 	res, _ := c.Get(srv.URL + "/")
 	b := body(res)
-	for _, want := range []string{"HOP ID", "LinkHop", "PixelHop", "Healthy", ">74<", "Open reports", "abc123"} {
+	for _, want := range []string{"HOP ID", "LinkHop", "PixelHop", "Working", ">74<", "Open reports", "abc123"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("home missing %q", want)
 		}
