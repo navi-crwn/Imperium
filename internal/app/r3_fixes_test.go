@@ -266,3 +266,49 @@ func TestReadOnlySettingsNoteIsNeutral(t *testing.T) {
 		t.Error("the read-only notice is not a neutral note")
 	}
 }
+
+// IMP-14: the item page leaves out what is already shown or empty, keeps the uploader's address for admins, and a
+// local install may show the http previews of apps on the same machine.
+func TestItemPageSkipsDuplicatesEmptiesAndIPForModerators(t *testing.T) {
+	hop := newFakeHop(t)
+	a, srv := newApp(t, hop)
+	defer srv.Close()
+	it := row{ID: "img1", Type: "image", Title: "cat.jpg", Status: "live", Created: "2026-10-21T10:00:00Z",
+		Extra: map[string]any{"actions": []any{"hide"}, "created": "2026-10-21T10:00:00Z", "note": nil, "tags": []any{}, "uploader_ip": "203.0.113.9", "width": 640.0}}
+	m := &Manifest{ContentTypes: []ContentType{{Type: "image", Actions: []string{"hide"}}}}
+	for role, wantIP := range map[string]bool{"moderator": false, "admin": true} {
+		r := httptest.NewRequest("GET", "/apps/pixelhop/content/image/img1", nil)
+		r = r.WithContext(context.WithValue(r.Context(), ctxSession, &db.Session{Sub: "1", Username: "x", Roles: []string{role}}))
+		d := a.itemDetailPage(r, &db.App{Slug: "pixelhop", Name: "PixelHop"}, m, "image", "img1", it, "", true)
+		var keys []string
+		for _, kv := range d.Sections[0].KV {
+			keys = append(keys, kv.K)
+		}
+		all := strings.Join(keys, "|")
+		for _, bad := range []string{"Actions", "Note", "Tags"} {
+			if strings.Contains(all, bad) {
+				t.Errorf("%s: item page still lists %q (%s)", role, bad, all)
+			}
+		}
+		if strings.Count(all, "Created") > 1 {
+			t.Errorf("%s: Created is listed twice (%s)", role, all)
+		}
+		if got := strings.Contains(all, "Uploader ip") || strings.Contains(all, "IP"); got != wantIP {
+			t.Errorf("%s: uploader IP shown=%v, want %v (%s)", role, got, wantIP, all)
+		}
+	}
+	res, err := http.Get(srv.URL + "/login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body(res)
+	if csp := res.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "img-src 'self' https: data: http://localhost:*") {
+		t.Errorf("a local http install blocks http previews: %s", csp)
+	}
+	a.cfg.Secure = true
+	res, _ = http.Get(srv.URL + "/login")
+	body(res)
+	if csp := res.Header.Get("Content-Security-Policy"); strings.Contains(csp, "http://localhost") {
+		t.Errorf("a secure install allows http images: %s", csp)
+	}
+}

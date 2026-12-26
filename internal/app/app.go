@@ -241,7 +241,7 @@ func (a *App) securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Cache-Control", "no-store") // static files override this in cacheStatic
-		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' https: data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; form-action 'self' "+a.cfg.HopURL+"; base-uri 'self'")
+		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' https: data:"+a.devImgSrc()+"; style-src 'self'; script-src 'self'; frame-ancestors 'none'; form-action 'self' "+a.cfg.HopURL+"; base-uri 'self'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "same-origin")
@@ -251,6 +251,15 @@ func (a *App) securityHeaders(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// devImgSrc lets a local install (Imperium itself on plain http) show the previews of apps on this machine, which
+// are plain http too (IMP-14). A server on https never gets it.
+func (a *App) devImgSrc() string {
+	if a.cfg.Secure || !strings.HasPrefix(a.cfg.BaseURL, "http://") {
+		return ""
+	}
+	return " http://localhost:* http://127.0.0.1:*"
 }
 
 func (a *App) recoverer(next http.Handler) http.Handler {

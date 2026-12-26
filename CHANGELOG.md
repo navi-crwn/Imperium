@@ -5,6 +5,7 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 ## [Unreleased]
 
 ### Fixed
+- An item's page no longer repeats its creation time, no longer lists the raw list of actions, and leaves out empty values (`null`, `[]`). The uploader's IP address is shown to owners and admins only, as on Feedback. A local install on plain http can show the previews of apps on the same machine; an https server is unchanged.
 - People list: "Email not confirmed" is shown in the Status column. It used to sit inside the email cell, which is cut to fit, so only "…" was left and the address looked cut off.
 - The notice that tells a moderator or support person they cannot save an app's settings is a neutral information box, not the green banner used for "Done".
 - Error pages answer with a real status (404 when something is not there, 502 when an app failed) and one plain sentence, for example "This item doesn't exist any more" or "PixelHop can't be reached right now. Try again in a minute." Raw codes such as `not_found`, `http_405` or a network error only appear in a "Technical details" fold, and only for the owner.
