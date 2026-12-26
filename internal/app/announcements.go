@@ -114,8 +114,10 @@ func (a *App) annList(w http.ResponseWriter, r *http.Request) {
 			p.Next = cursorURL("/announcements", q, env.Page.Next)
 		}
 	}
+	p.PageNo = pageNumber(q)
 	if q.Get("cursor") != "" {
-		p.First = pageURL("/announcements", q, "cursor")
+		p.First = pageURL("/announcements", q, "cursor", "prev")
+		p.Prev = prevURL("/announcements", q)
 	}
 	p.Filters = []uiFilter{
 		{Kind: "select", Name: "state", Label: tl(l, "ann.col.state"), Value: state, Options: annStates, Labels: annLabels(l, "ann.state.", annStates)},

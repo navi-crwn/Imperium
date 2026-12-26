@@ -71,6 +71,8 @@ type listPage struct {
 	Rows         []uiRow
 	Empty        string
 	First, Next  string
+	Prev         string // the page before, from the cursor trail (cursorURL)
+	PageNo       int    // this page's number, 0 when unknown
 	Back         string
 	HasMenu      bool
 	New          string // a primary button next to the title, for example "New announcement"
