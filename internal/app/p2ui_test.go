@@ -256,7 +256,7 @@ func TestNewLanguagesRenderTheirOwnWords(t *testing.T) {
 	if strings.Contains(page, ">People<") || strings.Contains(page, "Nothing matches.") {
 		t.Error("a German page still shows English table text")
 	}
-	if !strings.Contains(page, "Hop Easy Link") {
+	if !strings.Contains(page, "HEL.ink") {
 		t.Error("the product name must stay as it is")
 	}
 }
