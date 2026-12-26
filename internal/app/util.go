@@ -24,15 +24,66 @@ func pageURL(path string, values url.Values, without ...string) string {
 	return path
 }
 
+// cursorURL is the next page: the current cursor goes on the "prev" trail (at most maxTrail entries), so the
+// next page can go back one page without the app's API knowing about previous pages. "-" stands for the first page.
 func cursorURL(path string, values url.Values, cursor string) string {
 	q := url.Values{}
 	for key, list := range values {
-		if key != "cursor" {
+		if key != "cursor" && key != "prev" {
 			q[key] = append([]string(nil), list...)
 		}
 	}
+	trail := append([]string(nil), values["prev"]...)
+	here := values.Get("cursor")
+	if here == "" {
+		here = "-"
+	}
+	trail = append(trail, here)
+	if len(trail) > maxTrail {
+		trail = trail[len(trail)-maxTrail:]
+	}
+	q["prev"] = trail
 	q.Set("cursor", cursor)
 	return path + "?" + q.Encode()
+}
+
+const maxTrail = 50
+
+// prevURL is the page before this one, from the "prev" trail; "" on the first page. A page reached without a
+// trail (an old bookmark) goes back to the first page.
+func prevURL(path string, values url.Values) string {
+	if values.Get("cursor") == "" {
+		return ""
+	}
+	trail := values["prev"]
+	if len(trail) == 0 {
+		return pageURL(path, values, "cursor", "prev")
+	}
+	last := trail[len(trail)-1]
+	q := url.Values{}
+	for key, list := range values {
+		if key != "cursor" && key != "prev" {
+			q[key] = append([]string(nil), list...)
+		}
+	}
+	if len(trail) > 1 {
+		q["prev"] = append([]string(nil), trail[:len(trail)-1]...)
+	}
+	if last != "-" {
+		q.Set("cursor", last)
+	}
+	return pageURL(path, q)
+}
+
+// pageNumber is this page's number from the trail (1 on the first page), or 0 when it is not known.
+func pageNumber(values url.Values) int {
+	if values.Get("cursor") == "" {
+		return 1
+	}
+	if n := len(values["prev"]); n > 0 && n < maxTrail {
+		return n + 1
+	}
+	return 0
 }
 
 func versionLabel(l, version string) string {
