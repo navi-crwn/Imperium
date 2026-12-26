@@ -97,7 +97,7 @@ func (a *App) ssoCallback(w http.ResponseWriter, r *http.Request) {
 	a.checkMu.Unlock()
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: tok, Path: "/", HttpOnly: true, Secure: a.cfg.Secure,
 		SameSite: http.SameSiteLaxMode, MaxAge: int(a.cfg.SessionTTL.Seconds())})
-	a.db.AddAudit(r.Context(), &db.Audit{ActorSub: t.Sub, ActorName: t.Username, IP: clientIP(r), Action: "login"})
+	a.db.AddAudit(r.Context(), &db.Audit{ActorSub: t.Sub, ActorName: t.Username, IP: clientIP(r), Action: "login", OK: true})
 	a.notify(fmt.Sprintf("✅ @%s masuk ke Imperium dari %s", t.Username, clientIP(r)))
 	// A fresh sign-in is a good moment to refresh the registry.
 	go a.syncApps(s)
@@ -107,7 +107,7 @@ func (a *App) ssoCallback(w http.ResponseWriter, r *http.Request) {
 func (a *App) logout(w http.ResponseWriter, r *http.Request) {
 	if s := current(r); s != nil {
 		a.db.DeleteSession(r.Context(), s.TokenHash)
-		a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), Action: "logout"})
+		a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), Action: "logout", OK: true})
 	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Path: "/", MaxAge: -1, HttpOnly: true, Secure: a.cfg.Secure, SameSite: http.SameSiteLaxMode})
 	if current(r) != nil {

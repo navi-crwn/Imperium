@@ -531,12 +531,13 @@ func (a *App) appsSync(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/apps", http.StatusFound)
 		return
 	}
-	if err := a.syncApps(s); err != nil {
+	err := a.syncApps(s)
+	if err != nil {
 		a.flashError(w, a.Tr(r, "err.hop")+": "+err.Error())
 	} else {
 		a.flash(w, a.Tr(r, "apps.synced"))
 	}
-	a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), Action: "apps.sync"})
+	a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), Action: "apps.sync", Detail: map[string]any{"error": errString(err)}, OK: err == nil})
 	http.Redirect(w, r, "/apps", http.StatusFound)
 }
 

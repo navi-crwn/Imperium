@@ -4,6 +4,9 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Fixed
+- The activity log no longer shows every successful sign-in, sign-out, app list refresh and "signed out by HOP ID" as a failure. Each row now has a Result column that says "Done" or "Failed" in words, so the colour is not the only sign. A refresh of the app list that HOP ID refused is written as failed, with the reason.
+
 ## [1.3.0] - 2026-11-16
 
 ### Added
