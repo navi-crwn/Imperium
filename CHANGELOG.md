@@ -34,6 +34,9 @@ Imperium now looks like the rest of the HOP family, names its menu after the job
 - **Footer.** The footer is one plain sentence, and only the owner sees the version.
 
 ### Fixed
+- An admin of one app (for example admin:pixelhop) no longer sees the owner of a link or image as a link to a person's page they are not allowed to open. The name is shown as plain text.
+- Today opens within a few seconds when an app or HOP ID stops answering. It used to wait for each slow app in turn, which could take more than 40 seconds.
+- Content and Settings say which app could not be reached when the apps are down, instead of "Nothing here".
 - **People, Role "owner".** Filtering by the owner role lists the owner again. HOP ID's own filter misses the owner set by SUPERADMIN_EMAIL, because that account has no row in the roles table. When the filter returns nothing, Imperium now looks through the unfiltered list and keeps the owners. The lasting fix belongs in HOP ID's users API.
 - **Item page.** An item's page no longer shows its creation time twice or the raw list of actions, and it leaves out empty values (null, []). Only owners and admins see the uploader's IP address, as on Feedback. A local install on plain http can show the previews of apps on the same machine. An https server works as before.
 - **People list, unconfirmed e-mail.** "Email not confirmed" now shows in the Status column. It used to sit inside the e-mail cell, which is cut to fit, so only "…" was left and the address looked cut off.

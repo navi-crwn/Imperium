@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -51,6 +52,7 @@ type fakeHop struct {
 	ann            *fakehub.Store                 // HOP ID's announcements (the contract in docs/announcements-contract.md)
 	fb             *fakehub.Feedback              // HOP ID's feedback inbox (the routes of /api/hop/feedback)
 	users          func(q url.Values) string      // overrides HOP ID's answer for GET /api/hop/users when set
+	stall          atomic.Bool                    // makes HOP ID's /stats and PixelHop's health and reports hang until the caller gives up
 
 	// mu guards the fields below. The handlers run on the fake servers'
 	// goroutines (including the sign-in's background registry sync) while the
@@ -239,6 +241,10 @@ func newFakeHop(t *testing.T) *fakeHop {
 	}))
 	mux.HandleFunc("GET /api/hop/stats", api(func(w http.ResponseWriter, r *http.Request, _ []byte) {
 		f.statsCalls++
+		if f.stall.Load() {
+			f.stalling(nil).ServeHTTP(w, r)
+			return
+		}
 		_, _ = w.Write([]byte(`{"ok":true,"data":{"kpi":{"users":74,"open_reports":2},"series":{"signups":[["2026-10-20",1],["2026-10-21",3]],"clicks":[["2026-10-20",10]]}}}`))
 	}))
 	mux.HandleFunc("GET /api/hop/health", api(func(w http.ResponseWriter, r *http.Request, _ []byte) {
@@ -314,8 +320,23 @@ func newFakeHop(t *testing.T) *fakeHop {
 		_, _ = w.Write([]byte(`{"ok":true,"data":[]}`))
 	}))
 	pxmux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ok")) })
-	f.px = httptest.NewServer(pxmux)
+	f.px = httptest.NewServer(f.stalling(pxmux))
 	return f
+}
+
+// stalling hangs the slow-path calls while f.stall is set, like an app that accepts the connection and never answers.
+func (f *fakeHop) stalling(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := r.URL.Path
+		if f.stall.Load() && (strings.HasSuffix(p, "/stats") || strings.HasSuffix(p, "/health") || strings.HasSuffix(p, "/reports") || p == "/healthz") {
+			select {
+			case <-r.Context().Done():
+			case <-time.After(30 * time.Second):
+			}
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
 }
 
 func newApp(t *testing.T, hop *fakeHop) (*App, *httptest.Server) {

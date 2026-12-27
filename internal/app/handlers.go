@@ -22,6 +22,9 @@ type stats struct {
 	Series map[string][][2]any `json:"series"` // [["2026-10-20", 3], …]
 }
 
+// homeWait bounds how long Today waits for the apps and HOP ID; a var so a test can shorten it.
+var homeWait = 8 * time.Second
+
 func (a *App) home(w http.ResponseWriter, r *http.Request) {
 	s := current(r)
 	apps, _ := a.db.Apps(r.Context())
@@ -29,22 +32,35 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 		_ = a.syncApps(s)
 		apps, _ = a.db.Apps(r.Context())
 	}
+	// The health cards, HOP ID's numbers and the open reports are asked at the same time, under one
+	// deadline, so a hung app or hub delays Today by a few seconds instead of the sum of every timeout.
+	ctx, cancel := context.WithTimeout(r.Context(), homeWait)
+	defer cancel()
+	var wg sync.WaitGroup
+	run := func(f func()) { wg.Add(1); go func() { defer wg.Done(); f() }() }
 	var health []Health
-	if globalRole(s) {
-		health = a.probeAll(r.Context(), s, apps)
-	} else { // admin:<app>: the cards of the apps it may open
-		health = a.probeApps(r.Context(), s, visibleApps(s, apps))
-	}
+	run(func() {
+		if globalRole(s) {
+			health = a.probeAll(ctx, s, apps)
+		} else { // admin:<app>: the cards of the apps it may open
+			health = a.probeApps(ctx, s, visibleApps(s, apps))
+		}
+	})
 	// HOP ID's own numbers (accounts, sign-ups, reports across the hub) are for the hub-wide roles. admin:<app>
 	// gets the cards of its apps, whose dashboards carry that app's numbers; HOP ID is not even asked.
 	hubWide := globalRole(s)
 	var st stats
 	var statsErr string
 	if hubWide {
-		if _, err := a.callHop(r.Context(), s, "GET", "/stats", nil, &st); err != nil {
-			statsErr = failLine(a.langOf(r), "HOP ID", err)
-		}
+		run(func() {
+			if _, err := a.callHop(ctx, s, "GET", "/stats", nil, &st); err != nil {
+				statsErr = failLine(a.langOf(r), "HOP ID", err)
+			}
+		})
 	}
+	var reps []queueRow
+	run(func() { _, reps, _ = a.openReports(r.WithContext(ctx), "") })
+	wg.Wait()
 	kpiOrder := []string{"users", "users_new_7d", "users_suspended"}
 	attention := map[string]int64{}
 	for _, k := range []string{"open_reports", "open_flags", "users_suspended"} {
@@ -54,7 +70,6 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 	}
 	l := a.langOf(r)
 	fb, probs := a.feedbackBadge(r), a.newErrors(r)
-	_, reps, _ := a.openReports(r, "")
 	ok := 0
 	for _, h := range health {
 		if h.OK {
