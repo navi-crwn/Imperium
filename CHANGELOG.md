@@ -26,6 +26,7 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 
 ### Fixed
 - An admin of one app (for example admin:pixelhop) no longer sees the owner of a link or image as a link to a person's page they are not allowed to open. The name is shown as plain text.
+- Today opens within a few seconds when an app or HOP ID stops answering. It used to wait for each slow app in turn, which could take more than 40 seconds.
 - People › Role "owner" lists the owner again. HOP ID's own filter misses the owner set by `SUPERADMIN_EMAIL` (that account has no roles row); when it answers nothing, Imperium now looks through the unfiltered list and keeps the owners. The real fix belongs in HOP ID's users API.
 - An item's page no longer repeats its creation time, no longer lists the raw list of actions, and leaves out empty values (`null`, `[]`). The uploader's IP address is shown to owners and admins only, as on Feedback. A local install on plain http can show the previews of apps on the same machine; an https server is unchanged.
 - People list: "Email not confirmed" is shown in the Status column. It used to sit inside the email cell, which is cut to fit, so only "…" was left and the address looked cut off.
