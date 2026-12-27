@@ -21,7 +21,7 @@ func (a *App) contentHub(w http.ResponseWriter, r *http.Request) {
 	l, s, q := a.langOf(r), current(r), r.URL.Query()
 	apps := a.moduleApps(r, "content")
 	if len(apps) == 0 {
-		a.failPage(w, r, http.StatusNotFound, a.Tr(r, "nav.content"), a.Tr(r, "content.none"), "", "/")
+		a.emptyPage(w, r, a.Tr(r, "nav.content"), a.Tr(r, "content.none"))
 		return
 	}
 	typ, app, order := q.Get("type"), q.Get("app"), q.Get("sort")

@@ -101,6 +101,19 @@ func (a *App) moduleApps(r *http.Request, module string) []modApp {
 	return keep
 }
 
+// emptyPage answers a cross-app page that found no app offering the module. When an app could not be asked
+// for its manifest, the page says so (502) instead of claiming there is nothing.
+func (a *App) emptyPage(w http.ResponseWriter, r *http.Request, title, none string) {
+	apps, _ := a.db.Apps(r.Context())
+	for _, ap := range visibleApps(current(r), apps) {
+		if ap.Status != "off" && ap.Slug != "hub" && ap.Can("admin_api") && a.cachedManifest(ap.Slug) == nil {
+			a.failPage(w, r, http.StatusBadGateway, title, a.Tr(r, "user.app_unreachable")+": "+ap.Name, "", "/apps")
+			return
+		}
+	}
+	a.failPage(w, r, http.StatusNotFound, title, none, "", "/")
+}
+
 // appSwitch is the row of app chips above a cross-app page: one per app that offers the module.
 func (a *App) appSwitch(r *http.Request, module, current string) []navItem {
 	var out []navItem
