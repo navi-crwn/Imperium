@@ -1,10 +1,8 @@
 package app
 
 import (
-	"context"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -15,6 +13,14 @@ import (
 // Errors as people read them. A page that failed answers with a real status (404 for something
 // that is not there, 502 when an app failed) and one plain sentence; the raw error ("http_405", "dial tcp …") only
 // appears in a "Technical details" fold, and only for the owner.
+
+// missingLine names the apps that gave no answer on a page that joins several of them; "" when all did.
+func missingLine(l string, apps []string) string {
+	if len(apps) == 0 {
+		return ""
+	}
+	return fmt.Sprintf(tl(l, "err.h.missing"), strings.Join(apps, ", "))
+}
 
 // failKind sorts an error from an app or HOP ID into what a person can act on.
 func failKind(err error) string {
@@ -27,27 +33,17 @@ func failKind(err error) string {
 			return "no_page"
 		case ae.Status == http.StatusUnauthorized || ae.Status == http.StatusForbidden || ae.Code == "bad_signature":
 			return "refused"
-		case ae.Status >= 500:
+		case ae.Status >= 500 || ae.Status == http.StatusTooManyRequests:
 			return "broken"
 		}
 		return "refused"
 	}
-	msg := ""
-	if err != nil {
-		msg = err.Error()
-	}
-	switch msg {
-	case "http_404":
-		return "not_found"
-	case "http_405":
-		return "no_page"
-	}
-	var ne net.Error
-	if errors.As(err, &ne) || errors.Is(err, context.DeadlineExceeded) || strings.Contains(msg, "connection refused") || strings.Contains(msg, "no such host") {
-		return "unreachable"
-	}
-	if strings.HasPrefix(msg, "http_5") {
-		return "broken"
+	var na *hopproto.NoAnswerError
+	switch {
+	case !errors.As(err, &na):
+		return "broken" // it answered, but not in a way Imperium can read
+	case na.TimedOut() || na == errQuiet:
+		return "no_answer"
 	}
 	return "unreachable"
 }
@@ -85,7 +81,11 @@ func (a *App) failPage(w http.ResponseWriter, r *http.Request, status int, title
 	if !isOwner(current(r)) {
 		tech = ""
 	}
-	a.renderStatus(w, r, status, "error.html", title, map[string]any{"Err": msg, "Tech": tech, "Back": back})
+	retry := ""
+	if status == http.StatusBadGateway && r.Method == http.MethodGet {
+		retry = freshURL(r.URL.RequestURI())
+	}
+	a.renderStatus(w, r, status, "error.html", title, map[string]any{"Err": msg, "Tech": tech, "Back": back, "Retry": retry})
 }
 
 // healthLine is the one line a tile or a card says about an app: "Working", "Under maintenance",
@@ -96,12 +96,27 @@ func healthLine(l string, h Health) string {
 		return tl(l, "status.maint")
 	case !h.Known:
 		return tl(l, "health.unknown")
+	case h.Stuck:
+		return tl(l, "health.stuck")
 	case h.OK:
 		return tl(l, "health.ok")
 	case !h.DownSince.IsZero():
 		return fmt.Sprintf(tl(l, "health.down_since"), clockOf(h.DownSince))
 	}
 	return tl(l, "health.down")
+}
+
+// healthDot is the colour class of the dot beside an app.
+func healthDot(h Health) string {
+	switch {
+	case h.Status == "maint" || h.Stuck:
+		return "maint"
+	case h.OK:
+		return "ok"
+	case h.Known:
+		return "bad"
+	}
+	return ""
 }
 
 // healthTip is the tooltip of a tile: the latency when it works, the raw reason when it does not.
@@ -130,6 +145,9 @@ func clockOf(t time.Time) string {
 
 // storeHealth keeps the newest health of an app and remembers since when it has been down.
 func (a *App) storeHealth(h Health) {
+	if prev, ok := a.health[h.Slug]; ok && prev.At.After(h.At) {
+		return // a check that began later has already answered
+	}
 	if h.Known && !h.OK && h.Status != "maint" {
 		if prev, ok := a.health[h.Slug]; ok && prev.Known && !prev.OK && !prev.DownSince.IsZero() {
 			h.DownSince = prev.DownSince

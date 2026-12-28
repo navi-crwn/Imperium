@@ -23,7 +23,7 @@ const (
 	sessionRetry   = time.Minute
 )
 
-var recheckTimeout = 4 * time.Second // a var so a test can make a hung hub quick
+var recheckTimeout = 3 * time.Second // a var so a test can make a hung hub quick
 
 // hubStillTrusts reports whether the session may go on. It also copies the roles HOP ID holds today
 // into the session, so a demotion applies at once and not at the next sign-in.

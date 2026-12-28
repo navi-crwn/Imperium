@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/navi-crwn/imperium/internal/db"
@@ -25,19 +26,26 @@ import (
 )
 
 type App struct {
-	cfg    Config
-	db     *db.DB
-	tpls   map[string]*template.Template // one parsed set per catalog language
-	static fs.FS
-	hop    *hopproto.Client
-	jti    hopproto.Nonces
-	mu     sync.Mutex
-	health map[string]Health // last health per app slug
-	start  time.Time
+	cfg     Config
+	db      *db.DB
+	tpls    map[string]*template.Template // one parsed set per catalog language
+	static  fs.FS
+	hop     *hopproto.Client
+	wait    waits
+	quiet   quietApps
+	closing atomic.Bool // set by Stop
+	jti     hopproto.Nonces
+	mu      sync.Mutex
+	health  map[string]Health // last health per app slug
+	start   time.Time
 
 	manifests manifestCache
 	inbox     *notifyInbox
 	fb        fbBadges
+
+	// What the watcher saw last time, for its alerts; only the watcher uses these.
+	watched map[string]bool // true: the app was working
+	stuck   map[string]int  // checks in a row in which the app's background jobs stood still
 
 	checkMu sync.Mutex
 	checked map[string]time.Time // session token hash -> when HOP ID is asked about it next
@@ -45,7 +53,7 @@ type App struct {
 
 // New wires the app. templates and static come from the embedded web/ folder.
 func New(cfg Config, d *db.DB, web embed.FS) (*App, error) {
-	a := &App{cfg: cfg, db: d, health: map[string]Health{}, start: time.Now(), manifests: manifestCache{m: map[string]*Manifest{}}, inbox: newNotifyInbox(), checked: map[string]time.Time{}}
+	a := &App{cfg: cfg, db: d, wait: defaultWaits, watched: map[string]bool{}, stuck: map[string]int{}, health: map[string]Health{}, start: time.Now(), manifests: manifestCache{m: map[string]*Manifest{}}, inbox: newNotifyInbox(), checked: map[string]time.Time{}}
 	a.hop = &hopproto.Client{As: cfg.HopClient, HTTP: a.httpClient()}
 	a.tpls = map[string]*template.Template{}
 	for _, l := range langOrder {
@@ -119,6 +127,8 @@ func (a *App) funcs(l string) template.FuncMap {
 		"actionLabel":   func(x string) string { return actionLabel(l, x) },
 		"confirmAction": confirmAction,
 		"appMark":       appMark,
+		"auditUnsure":   auditUnsure,
+		"healthDot":     healthDot,
 		"healthLine":    func(h Health) string { return healthLine(l, h) },
 		"healthTip":     func(h Health) string { return healthTip(l, h) },
 		"webURL":        webURL,
@@ -175,7 +185,7 @@ func (a *App) httpClient() *http.Client {
 			return base(ctx, network, address)
 		}
 	}
-	return &http.Client{Timeout: 15 * time.Second, Transport: t}
+	return &http.Client{Timeout: 30 * time.Second, Transport: t} // a backstop: every call sets its own, shorter limit (calls.go)
 }
 
 // Handler builds the router with its middleware.
@@ -254,6 +264,7 @@ type ctxKey int
 const (
 	ctxSession ctxKey = iota
 	ctxIP
+	ctxWait
 )
 
 func (a *App) withIP(next http.Handler) http.Handler {
@@ -325,6 +336,7 @@ func randomToken(n int) string {
 
 func (a *App) withSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r = a.withWait(r)
 		if c, err := r.Cookie(sessionCookie); err == nil && c.Value != "" {
 			if s, err := a.db.Session(r.Context(), hashToken(c.Value)); err == nil {
 				if !strings.HasPrefix(r.URL.Path, "/static/") && !a.hubStillTrusts(r.Context(), s) {
@@ -445,6 +457,7 @@ type page struct {
 	Session *db.Session
 	Flash   string
 	Error   string
+	Check   string // where to see what is true now, next to an Error that does not know
 	Path    string
 	Query   string
 	Version string
@@ -497,6 +510,12 @@ func (a *App) renderStatus(w http.ResponseWriter, r *http.Request, status int, n
 		}
 		http.SetCookie(w, &http.Cookie{Name: "imp_error", Path: "/", MaxAge: -1, HttpOnly: true, Secure: a.cfg.Secure, SameSite: http.SameSiteLaxMode})
 	}
+	if c, err := r.Cookie("imp_check"); err == nil && c.Value != "" {
+		if v, err := hex.DecodeString(c.Value); err == nil && p.Error != "" {
+			p.Check = safeNext(string(v))
+		}
+		http.SetCookie(w, &http.Cookie{Name: "imp_check", Path: "/", MaxAge: -1, HttpOnly: true, Secure: a.cfg.Secure, SameSite: http.SameSiteLaxMode})
+	}
 	// Render to memory first: a template error halfway must not send half a page with a 200.
 	var buf bytes.Buffer
 	if err := a.tpls[a.langOf(r)].ExecuteTemplate(&buf, name, p); err != nil {
@@ -538,7 +557,7 @@ func (a *App) Sweep(ctx context.Context) {
 			a.pruneNotifications(ctx)
 			// Keep the registry fresh so a newly registered app shows up without a sign-in.
 			if a.cfg.SSOEnabled() {
-				_ = a.syncApps(nil)
+				_ = a.syncApps(ctx, nil)
 			}
 		}
 	}

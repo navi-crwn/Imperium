@@ -88,25 +88,49 @@ func (a *App) Watch(ctx context.Context) {
 	}
 }
 
+// stuckChecks is how many checks in a row must find an app's background jobs standing still before anybody is told: right
+// after a reboot they have not run yet.
+const stuckChecks = 2
+
+// alertStuck reports once that an app's background jobs have stopped, and once that they run again. An app that is down
+// says nothing about its jobs, so the count stays as it is.
+func (a *App) alertStuck(ctx context.Context, h Health) {
+	if !h.OK {
+		return
+	}
+	was := a.stuck[h.Slug]
+	if !h.Stuck {
+		delete(a.stuck, h.Slug)
+		if was >= stuckChecks {
+			a.notify(fmt.Sprintf("🟢 %s: pekerjaan latar jalan lagi\n%s", h.Name, h.URL))
+			a.db.AddAudit(ctx, &dbAudit{ActorSub: "system", ActorName: "watch", App: h.Slug, Action: "health.queue_up", OK: true})
+		}
+		return
+	}
+	a.stuck[h.Slug] = was + 1
+	if was+1 == stuckChecks {
+		a.notify(fmt.Sprintf("🟠 %s: pekerjaan latar berhenti. Aplikasinya masih menjawab, tetapi email, kabar ke aplikasi lain dan penghapusan akun menunggu. Periksa layanan antreannya di server.\n%s", h.Name, h.URL))
+		a.db.AddAudit(ctx, &dbAudit{ActorSub: "system", ActorName: "watch", App: h.Slug, Action: "health.queue_down", Detail: map[string]any{"detail": "queue: stale"}, OK: false})
+	}
+}
+
 func (a *App) probeAndAlert(ctx context.Context) {
 	apps, _ := a.db.Apps(ctx)
-	a.mu.Lock()
-	before := map[string]Health{}
-	for k, v := range a.health {
-		before[k] = v
-	}
-	a.mu.Unlock()
 	now := a.probeAll(ctx, nil, apps)
 	for _, h := range now {
-		prev, known := before[h.Slug]
-		if h.Status == "maint" {
+		if h.Status == "maint" || !h.Known {
 			continue
 		}
+		// Compared with what this watcher saw last time: a page may have noticed the change first, and the alert
+		// has to go out all the same.
+		a.alertStuck(ctx, h)
+		wasOK, known := a.watched[h.Slug]
+		a.watched[h.Slug] = h.OK
 		switch {
-		case known && prev.Known && prev.OK && !h.OK:
+		case known && wasOK && !h.OK:
 			a.notify(fmt.Sprintf("🔴 %s bermasalah: %s\n%s", h.Name, h.Detail, h.URL))
 			a.db.AddAudit(ctx, &dbAudit{ActorSub: "system", ActorName: "watch", App: h.Slug, Action: "health.down", Detail: map[string]any{"detail": h.Detail}, OK: false})
-		case known && prev.Known && !prev.OK && h.OK:
+		case known && !wasOK && h.OK:
 			a.notify(fmt.Sprintf("🟢 %s pulih (%d ms)\n%s", h.Name, h.Latency.Milliseconds(), h.URL))
 			a.db.AddAudit(ctx, &dbAudit{ActorSub: "system", ActorName: "watch", App: h.Slug, Action: "health.up", OK: true})
 		}

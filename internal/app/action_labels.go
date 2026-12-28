@@ -35,7 +35,7 @@ var actionLabels = map[string][9]string{
 	"suspend":          {"Suspend", "暂停账号", "Sperren", "Tangguhkan", "停止する", "Suspender", "Suspender", "Suspendre", "Приостановить"},
 	"activate":         {"Activate", "恢复账号", "Entsperren", "Aktifkan akun", "有効化する", "Reativar conta", "Reactivar cuenta", "Réactiver", "Активировать"},
 	"revoke_sessions":  {"Sign out everywhere", "退出所有设备", "Überall abmelden", "Keluarkan dari semua sesi", "すべてのセッションからログアウト", "Sair de todas as sessões", "Cerrar todas las sesiones", "Déconnecter partout", "Выйти на всех устройствах"},
-	"revoke_tokens":    {"Revoke API tokens", "撤销 API 令牌", "API-Token widerrufen", "Cabut token API", "API トークンを取り消す", "Revogar tokens de API", "Revocar tokens de API", "Révoquer les jetons API", "Отозвать API-токены"},
+	"revoke_tokens":    {"Revoke API keys", "撤销 API 密钥", "API-Schlüssel widerrufen", "Cabut kunci API", "API キーを取り消す", "Revogar chaves de API", "Revocar claves de API", "Révoquer les clés API", "Отозвать API-ключи"},
 	"ban":              {"Ban", "封禁", "Bannen", "Blokir", "ブロック", "Banir", "Bloquear", "Bannir", "Забанить"},
 	"remove":           {"Remove", "移除", "Entfernen", "Hapus dari daftar", "取り除く", "Remover", "Quitar", "Retirer", "Убрать"},
 	"release":          {"Release", "释放", "Freigeben", "Lepaskan", "解放", "Liberar", "Liberar", "Libérer", "Освободить"},

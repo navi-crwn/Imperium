@@ -47,9 +47,12 @@ func main() {
 	go a.Sweep(ctx)
 	go a.Watch(ctx)
 	srv := &http.Server{Addr: cfg.Addr, Handler: a.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	closed := make(chan struct{})
 	go func() {
+		defer close(closed)
 		<-ctx.Done()
-		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		a.Stop() // a bulk action ends after its current row
+		c, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		_ = srv.Shutdown(c)
 	}()
@@ -57,4 +60,5 @@ func main() {
 	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatal(err)
 	}
+	<-closed // an action that is being carried out still gets its line in the activity log
 }

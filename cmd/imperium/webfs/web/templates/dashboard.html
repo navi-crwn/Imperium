@@ -1,7 +1,7 @@
 {{template "head" .}}{{template "top" .}}
 {{$d := .Data}}
 {{template "appshell" $d}}
-{{if $d.StatsErr}}<p class="flash err">{{t "err.hop"}}: {{$d.StatsErr}}</p>{{end}}
+{{if $d.StatsErr}}<p class="flash err">{{$d.StatsErr}}</p>{{end}}
 {{if $d.KPIs}}<div class="grid stats {{statCols (len $d.KPIs) 5}}">
 {{range $d.KPIs}}<div class="card"><div class="k">{{.Label}}</div><div class="v {{if .Warn}}warn{{end}}">{{.Value}}</div></div>{{end}}
 </div>{{end}}
@@ -16,7 +16,7 @@
     <td class="nw"><span class="chip {{.Status}}">{{label .Status}}</span>{{range .Flags}}<span class="chip">{{label .}}</span>{{end}}</td>
     <td class="small muted nw">{{if .Clicks}}{{n .Clicks}}{{else if .Views}}{{n .Views}}{{else if .Size}}{{bytes .Size}}{{end}}</td>
     <td class="small muted nw">{{day .Created}}</td>
-  </tr>{{else}}<tr><td colspan="5" class="muted">{{t "content.none"}}</td></tr>{{end}}
+  </tr>{{else}}<tr><td colspan="5" class="muted">{{if $d.LatestErr}}–{{else}}{{t "content.none"}}{{end}}</td></tr>{{end}}
   </table></div>
 </section>{{end}}
 {{if $d.HasReports}}<section class="sect">
@@ -27,7 +27,7 @@
     <td class="small muted nw">{{day (index . "created_at")}}{{day (index . "created")}}</td>
     <td class="nw"><span class="chip">{{label (index . "kind")}}</span>{{with index . "score"}} <span class="chip warn" title="{{printf (t "rep.score") .}}">{{.}}/100</span>{{end}}</td>
     <td class="small cut"><a href="/reports?app={{$d.App.Slug}}">{{with index . "subject"}}{{with index . "type"}}{{label .}} {{end}}{{index . "id"}}{{end}}{{with index . "content"}}{{with index . "url"}}{{.}}{{end}}{{end}}</a> <span class="muted">{{index . "reason"}} {{index . "summary"}} {{index . "note"}}</span></td>
-  </tr>{{else}}<tr><td colspan="3" class="muted">{{t "dash.no_reports"}}</td></tr>{{end}}
+  </tr>{{else}}<tr><td colspan="3" class="muted">{{if $d.ReportsErr}}–{{else}}{{t "dash.no_reports"}}{{end}}</td></tr>{{end}}
   </table></div>
 </section>{{end}}
 {{template "foot" .}}

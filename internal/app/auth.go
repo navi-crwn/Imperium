@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -100,7 +101,7 @@ func (a *App) ssoCallback(w http.ResponseWriter, r *http.Request) {
 	a.db.AddAudit(r.Context(), &db.Audit{ActorSub: t.Sub, ActorName: t.Username, IP: clientIP(r), Action: "login", OK: true})
 	a.notify(fmt.Sprintf("✅ @%s masuk ke Imperium dari %s", t.Username, clientIP(r)))
 	// A fresh sign-in is a good moment to refresh the registry.
-	go a.syncApps(s)
+	go a.syncApps(context.Background(), s)
 	http.Redirect(w, r, safeNext(next), http.StatusFound)
 }
 

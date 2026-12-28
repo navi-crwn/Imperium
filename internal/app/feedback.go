@@ -209,18 +209,15 @@ func (a *App) feedbackBadge(r *http.Request) int {
 		e = &fbBadge{busy: true}
 		a.fb.m[key] = e
 		a.fb.mu.Unlock()
-		ctx, cancel := context.WithTimeout(r.Context(), fbBadgeWait)
+		got := a.fbRefresh(s, key, e)
+		ctx, cancel := within(r.Context(), fbBadgeWait) // a page that has used up its time shows no number yet
 		defer cancel()
-		n, err := a.fbCount(ctx, s)
-		a.fb.mu.Lock()
-		defer a.fb.mu.Unlock()
-		if a.fb.m[key] == e {
-			e.n, e.at, e.busy = n, time.Now(), false
-			if err != nil {
-				e.at = time.Now().Add(fbRetryAfter - fbBadgeTTL) // try again soon
-			}
+		select {
+		case n := <-got:
+			return n
+		case <-ctx.Done():
+			return 0
 		}
-		return n
 	case e.busy || time.Since(e.at) < fbBadgeTTL:
 		n := e.n
 		a.fb.mu.Unlock()
@@ -229,21 +226,28 @@ func (a *App) feedbackBadge(r *http.Request) int {
 	e.busy = true
 	n := e.n
 	a.fb.mu.Unlock()
+	a.fbRefresh(s, key, e)
+	return n
+}
+
+// fbRefresh counts again in the background and sends the number when it is there.
+func (a *App) fbRefresh(s *db.Session, key string, e *fbBadge) <-chan int {
+	got := make(chan int, 1)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), fbBadgeRefresh)
 		defer cancel()
-		c, err := a.fbCount(ctx, s)
+		n, err := a.fbCount(ctx, s)
 		a.fb.mu.Lock()
 		defer a.fb.mu.Unlock()
-		if a.fb.m[key] != e {
-			return
+		if a.fb.m[key] == e {
+			e.n, e.at, e.busy = n, time.Now(), false
+			if err != nil {
+				e.n, e.at = 0, time.Now().Add(fbRetryAfter-fbBadgeTTL) // try again soon
+			}
 		}
-		e.n, e.at, e.busy = c, time.Now(), false
-		if err != nil {
-			e.n, e.at = 0, time.Now().Add(fbRetryAfter-fbBadgeTTL)
-		}
+		got <- n
 	}()
-	return n
+	return got
 }
 
 // ---- helpers ----
@@ -313,9 +317,6 @@ func hubStatus(err error) (int, bool) {
 	if errors.As(err, &ae) {
 		return ae.Status, true
 	}
-	if err != nil && err.Error() == "http_404" {
-		return http.StatusNotFound, true
-	}
 	return 0, false
 }
 
@@ -329,12 +330,12 @@ func fbErrText(l string, err error) (int, string) {
 		}
 		return http.StatusBadGateway, tl(l, "fb.err.old_hub")
 	}
-	return http.StatusBadGateway, tl(l, "err.hop") + ": " + err.Error()
+	return http.StatusBadGateway, failLine(l, "HOP ID", err)
 }
 
 func (a *App) fbFail(w http.ResponseWriter, r *http.Request, err error) {
 	st, msg := fbErrText(a.langOf(r), err)
-	a.renderStatus(w, r, st, "error.html", a.Tr(r, "fb.title"), map[string]any{"Err": msg, "Back": "/feedback"})
+	a.failPage(w, r, st, a.Tr(r, "fb.title"), msg, err.Error(), "/feedback")
 }
 
 func (a *App) fbNotFound(w http.ResponseWriter, r *http.Request) {
@@ -532,7 +533,10 @@ func (a *App) fbShot(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	rep, err := a.fbGet(r.Context(), s, id)
+	// A picture loads beside the page and can be big, so it gets more time than a page.
+	ctx, cancel := context.WithTimeout(context.WithValue(r.Context(), ctxWait, &pageWait{deadline: time.Now().Add(a.wait.image), fresh: true}), a.wait.image)
+	defer cancel()
+	rep, err := a.fbGet(ctx, s, id)
 	if err != nil {
 		if st, _ := hubStatus(err); st == http.StatusNotFound {
 			http.Error(w, "not found", http.StatusNotFound)
@@ -545,7 +549,7 @@ func (a *App) fbShot(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	_, b, err := a.hop.Fetch(r.Context(), a.hopID(), actorOf(s), "/feedback/"+url.PathEscape(id)+"/screenshot", fbShotMax)
+	_, b, err := a.hop.Fetch(ctx, a.hopID(), actorOf(s), "/feedback/"+url.PathEscape(id)+"/screenshot", fbShotMax)
 	if err != nil {
 		if st, _ := hubStatus(err); st == http.StatusNotFound {
 			http.Error(w, "not found", http.StatusNotFound)
@@ -602,8 +606,7 @@ func (a *App) fbAction(w http.ResponseWriter, r *http.Request) {
 			a.fbNotFound(w, r)
 			return
 		}
-		_, msg := fbErrText(a.langOf(r), err)
-		a.flashError(w, msg)
+		a.flashNotSent(w, r, "HOP ID", err)
 		http.Redirect(w, r, back, http.StatusFound)
 		return
 	}
@@ -636,8 +639,12 @@ func (a *App) fbAction(w http.ResponseWriter, r *http.Request) {
 	}
 	a.fbAudit(r, action, id, rep.App, detail, err)
 	if err != nil {
-		_, msg := fbErrText(a.langOf(r), err)
-		a.flashError(w, a.Tr(r, "action.failed")+": "+msg)
+		if noAnswer(err) {
+			a.flashFail(w, r, "HOP ID", err, back)
+		} else {
+			_, msg := fbErrText(a.langOf(r), err)
+			a.flashError(w, a.Tr(r, "action.failed")+": "+msg)
+		}
 		if st, _ := hubStatus(err); st == http.StatusNotFound {
 			back = fbListURL(f)
 		}

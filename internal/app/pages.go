@@ -124,7 +124,10 @@ func (a *App) usersPage(r *http.Request, rows []userRow, errMsg, next string, ap
 			if u.Status == "suspended" {
 				toggle = act("activate")
 			}
-			row.Actions = []uiAction{toggle, act("revoke_sessions"), act("revoke_tokens")}
+			row.Actions = []uiAction{act("revoke_sessions"), act("revoke_tokens")}
+			if !ownerOnly(s, u.Roles, toggle.Action) {
+				row.Actions = append([]uiAction{toggle}, row.Actions...)
+			}
 		}
 		p.Rows = append(p.Rows, row)
 	}
@@ -324,7 +327,7 @@ func appSummarySection(l, name string, u map[string]any, errText string, kind st
 		}
 		sec.KV = kv
 	case errText != "":
-		sec.HTML = template.HTML(`<p class="flash err small">` + esc(tl(l, "user.app_unreachable")+": "+errText) + `</p>`)
+		sec.HTML = template.HTML(`<p class="flash err small">` + esc(errText) + `</p>`)
 	default:
 		sec.Empty = tl(l, "user.app_not_linked")
 	}
@@ -365,13 +368,23 @@ func (a *App) userDetailPage(r *http.Request, in userDetailIn) detailPage {
 		if str(p["status"]) == "suspended" {
 			toggle = act("activate")
 		}
-		d.Actions = []uiAction{toggle, act("revoke_sessions"), act("revoke_tokens"),
-			{Label: tl(l, "action.delete") + " " + "@" + str(p["username"]), Action: "delete", URL: base + "/actions", ID: dlgID(0, "u", uid, "delete"), Danger: true, Typed: "@" + str(p["username"]), Target: "@" + str(p["username"])}}
-		d.Actions[3].Label = tl(l, "action.delete")
+		d.Actions = []uiAction{act("revoke_sessions"), act("revoke_tokens")}
+		if !ownerOnly(current(r), u.Roles, "delete") {
+			d.Actions = append(append([]uiAction{toggle}, d.Actions...),
+				uiAction{Label: tl(l, "action.delete"), Action: "delete", URL: base + "/actions", ID: dlgID(0, "u", uid, "delete"), Danger: true, Typed: who, Target: who})
+		}
 	}
 	switch in.Tab {
 	case "content":
 		var kv []uiKV
+		if u.Tokens != nil && u.Counts != nil { // counted from the list, so this tab and the others say the same
+			own, service, split := u.apiKeys()
+			u.Counts["api_tokens"] = activeKeys(own)
+			delete(u.Counts, "service_tokens")
+			if split {
+				u.Counts["service_tokens"] = activeKeys(service)
+			}
+		}
 		for _, k := range sortedKeys(u.Counts) {
 			kv = append(kv, uiKV{keyLabel(l, k), txt(humanIntL(l, u.Counts[k]))})
 		}
@@ -398,16 +411,18 @@ func (a *App) userDetailPage(r *http.Request, in userDetailIn) detailPage {
 			t.Rows = append(t.Rows, []template.HTML{datesz(l, fmt.Sprint(row["at"])), txt(str(row["ip"])), txt(dev)})
 		}
 		d.Sections = append(d.Sections, uiSection{Title: tl(l, "user.logins"), Table: t, Empty: map[bool]string{true: tl(l, "none")}[len(t.Rows) == 0]})
-		// The API tokens of the account: name and last use only; HOP ID never sends the token itself.
-		tt := &uiTable{Cols: []string{tl(l, "col.name"), tl(l, "lbl.last_activity"), tl(l, "lbl.created_at")}}
-		for _, tok := range u.Tokens {
-			last := "–"
-			if v := str(tok["last_used_at"]); v != "" {
-				last = string(datesz(l, v))
-			}
-			tt.Rows = append(tt.Rows, []template.HTML{txt(str(tok["name"])), template.HTML(last), datesz(l, str(tok["created_at"]))})
+		// The API keys of the account: name, dates and what they may do; HOP ID never sends the key itself.
+		own, service, _ := u.apiKeys()
+		title := tl(l, "lbl.api_tokens")
+		if len(own) > 0 || u.APILimits.MaxKeys > 0 {
+			title += " · " + u.keyCount(l, own)
 		}
-		d.Sections = append(d.Sections, uiSection{Title: tl(l, "lbl.api_tokens"), Table: tt, Empty: map[bool]string{true: tl(l, "none")}[len(tt.Rows) == 0]})
+		d.Sections = append(d.Sections, keySection(l, title, own))
+		if len(service) > 0 {
+			sec := keySection(l, tl(l, "lbl.service_tokens")+" · "+humanIntL(l, activeKeys(service)), service)
+			sec.HTML = template.HTML(`<p class="muted small">` + esc(tl(l, "keys.service_hint")) + `</p>`)
+			d.Sections = append(d.Sections, sec)
+		}
 	case "activity":
 		t := &uiTable{Cols: []string{tl(l, "col.when"), tl(l, "col.action"), tl(l, "col.detail")}}
 		for _, row := range u.Activity {
@@ -444,6 +459,14 @@ func (a *App) userDetailPage(r *http.Request, in userDetailIn) detailPage {
 		if p["created_at"] != nil {
 			kv = append(kv, uiKV{tl(l, "col.joined"), datesz(l, fmt.Sprint(p["created_at"]))})
 		}
+		if u.Tokens != nil {
+			own, service, _ := u.apiKeys()
+			line := u.keyCount(l, own)
+			if n := activeKeys(service); n > 0 {
+				line += " · " + fmt.Sprintf(tl(l, "keys.plus_service"), humanIntL(l, n))
+			}
+			kv = append(kv, uiKV{tl(l, "lbl.api_tokens"), hLink(base+"?tab=sessions", line)})
+		}
 		d.Sections = append(d.Sections, uiSection{KV: kv})
 		if in.Protected {
 			d.Sections = append(d.Sections, uiSection{HTML: template.HTML(`<p role="status">` + esc(tl(l, "user.superadmin_locked")) + `</p>`)})
@@ -451,6 +474,60 @@ func (a *App) userDetailPage(r *http.Request, in userDetailIn) detailPage {
 		d.Sections = append(d.Sections, uiSection{Title: tl(l, "user.roles"), HTML: a.rolesForm(l, in.ID, in.Options, u.Roles, in.Owner && !in.Protected)})
 	}
 	return d
+}
+
+// keySection lists API keys. What a key may do and its end date show when HOP ID sends them.
+func keySection(l, title string, list []map[string]any) uiSection {
+	scopes, expires := false, false
+	for _, k := range list {
+		_, s := k["scopes"]
+		_, e := k["expires_at"]
+		scopes, expires = scopes || s, expires || e
+	}
+	t := &uiTable{Cols: []string{tl(l, "col.name")}}
+	if scopes {
+		t.Cols = append(t.Cols, tl(l, "keys.scopes"))
+	}
+	t.Cols = append(t.Cols, tl(l, "keys.last_used"), tl(l, "lbl.created_at"))
+	if expires {
+		t.Cols = append(t.Cols, tl(l, "lbl.expires_at"))
+	}
+	when := func(v any) template.HTML {
+		if str(v) == "" {
+			return txt("–")
+		}
+		return datesz(l, str(v))
+	}
+	for _, k := range list {
+		row := []template.HTML{txt(str(k["name"]))}
+		if s := str(k["service"]); s != "" {
+			row[0] = txt(fmt.Sprintf(tl(l, "keys.made_by"), appName(s)))
+		}
+		if scopes {
+			var can []string
+			if sc, ok := k["scopes"].([]any); ok {
+				for _, x := range sc {
+					can = append(can, str(x))
+				}
+			}
+			// HOP ID lets a key without permissions, or with "*", do everything except images, which a key must name.
+			if len(can) == 0 {
+				can = []string{"*"}
+			}
+			for i := range can {
+				if can[i] == "*" {
+					can[i] = tl(l, "keys.all")
+				}
+			}
+			row = append(row, txt(strings.Join(can, ", ")))
+		}
+		row = append(row, when(k["last_used_at"]), when(k["created_at"]))
+		if expires {
+			row = append(row, when(k["expires_at"]))
+		}
+		t.Rows = append(t.Rows, row)
+	}
+	return uiSection{Title: title, Table: t, Empty: map[bool]string{true: tl(l, "none")}[len(t.Rows) == 0]}
 }
 
 func nonEmpty(v ...string) []string {

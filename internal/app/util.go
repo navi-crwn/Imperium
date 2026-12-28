@@ -14,7 +14,7 @@ import (
 func pageURL(path string, values url.Values, without ...string) string {
 	q := url.Values{}
 	for key, list := range values {
-		if !contains(without, key) {
+		if key != "refresh" && !contains(without, key) {
 			q[key] = append([]string(nil), list...)
 		}
 	}
@@ -29,7 +29,7 @@ func pageURL(path string, values url.Values, without ...string) string {
 func cursorURL(path string, values url.Values, cursor string) string {
 	q := url.Values{}
 	for key, list := range values {
-		if key != "cursor" && key != "prev" {
+		if key != "cursor" && key != "prev" && key != "refresh" {
 			q[key] = append([]string(nil), list...)
 		}
 	}
@@ -62,7 +62,7 @@ func prevURL(path string, values url.Values) string {
 	last := trail[len(trail)-1]
 	q := url.Values{}
 	for key, list := range values {
-		if key != "cursor" && key != "prev" {
+		if key != "cursor" && key != "prev" && key != "refresh" {
 			q[key] = append([]string(nil), list...)
 		}
 	}

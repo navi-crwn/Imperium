@@ -445,14 +445,14 @@ func TestFeedbackHubDownOldAndGone(t *testing.T) {
 	ids := e.seedFeedback()
 	e.hop.fb.FailWith(&fakehub.ErrSpec{Status: 500, Code: "server_error", Message: "boom"})
 	code, page := e.get(t, "/feedback")
-	if code != 200 || !strings.Contains(page, "HOP ID could not be reached") {
+	if code != 200 || !strings.Contains(page, "HOP ID ran into a problem") {
 		t.Errorf("hub down: list %d", code)
 	}
 	if code, _ := e.get(t, "/"); code != 200 {
 		t.Errorf("another page failed while the hub is down: %d", code)
 	}
 	code, page = e.get(t, fmt.Sprintf("/feedback/%d", ids.px))
-	if code != 502 || !strings.Contains(page, "HOP ID could not be reached") {
+	if code != 502 || !strings.Contains(page, "HOP ID ran into a problem") {
 		t.Errorf("hub down: detail %d", code)
 	}
 	e.hop.fb.FailWith(nil)

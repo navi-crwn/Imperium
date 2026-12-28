@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # hop-backup v0: satu arsip untuk seluruh keluarga HOP di VPS ini.
 #
-# Isi: dump MariaDB LinkHop, salinan SQLite PixelHop + gambar, salinan SQLite
-# NoteHop (butuh sudo), salinan SQLite + env + versi FileHop dan PayHop (butuh sudo), semua .env (dienkripsi), vhost nginx, unit systemd,
+# Isi: dump MariaDB (dipakai bersama hub, LinkHop dan BioHop), berkas unggahan ketiganya, salinan SQLite PixelHop + gambar,
+# salinan SQLite NoteHop, FileHop, PayHop dan Imperium (butuh sudo), semua .env (dienkripsi), vhost nginx, unit systemd,
 # crontab, daftar paket, dan MANIFEST.json (versi, commit, checksum).
 # Opsional: snapshot restic ke R2 (memakai ~/.config/hop/backup.env).
 #
@@ -40,25 +40,55 @@ FILEHOP_DB=/var/lib/filehop/filehop.db
 FILEHOP_ENV=/etc/filehop/filehop.env
 PAYHOP_DB=/var/lib/payhop/payhop.db
 PAYHOP_ENV=/etc/payhop/payhop.env
+IMPERIUM_DB=/var/lib/imperium/imperium.db
+IMPERIUM_ENV=/etc/imperium/imperium.env
 PASS_FILE="$HOME/.config/hop/backup-passphrase"
 KEEP_DAYS="${HOP_BACKUP_KEEP_DAYS:-14}"
 
 STAMP=$(date +%Y%m%d-%H%M%S)
 DEST="$OUT_ROOT/hop-$STAMP"
 umask 077
-mkdir -p "$DEST"/{linkhop,pixelhop,notehop,filehop,payhop,system,secrets}
 LOG="$DEST/backup.log"
 say() { printf '%s %s\n' "$(date +%H:%M:%S)" "$*" | tee -a "$LOG"; }
-warn() { say "PERINGATAN: $*"; WARNINGS=$((WARNINGS+1)); }
-WARNINGS=0
+warn() { say "PERINGATAN: $*"; WARNINGS=$((WARNINGS+1)); PROBLEMS+="- $*"$'\n'; }
+WARNINGS=0; PROBLEMS=""; CNF=""
 env_val() { grep -E "^$2=" "$1" 2>/dev/null | tail -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//'; }
+
+# Satu pesan Telegram bila backup tidak lengkap atau berhenti, memakai bot dan chat yang sudah diatur untuk Imperium.
+# Token diberikan ke curl lewat stdin supaya tidak terlihat di daftar proses. Tanpa pengaturan itu: diam.
+tell() {
+  local conf tok chat thr api
+  conf=$(sudo -n /usr/bin/cat "$IMPERIUM_ENV" 2>/dev/null) || { say "Telegram: $IMPERIUM_ENV tidak terbaca, tidak ada pesan"; return 0; }
+  conf_val() { printf '%s\n' "$conf" | grep -E "^IMPERIUM_TELEGRAM_$1=" | tail -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' || true; }
+  tok=$(conf_val TOKEN); chat=$(conf_val CHAT); thr=$(conf_val THREAD); api=$(conf_val API)
+  [ -n "$tok" ] && [ -n "$chat" ] || return 0
+  printf 'url = "%s/bot%s/sendMessage"\n' "${api:-https://api.telegram.org}" "$tok" \
+    | curl -sS -f -o /dev/null -m 20 -K - --data-urlencode "chat_id=$chat" --data-urlencode "text=$1" ${thr:+--data-urlencode "message_thread_id=$thr"} 2>/dev/null \
+    || say "Telegram: pesan tidak terkirim"
+}
+finish() {
+  local rc=$?
+  trap - EXIT; set +e
+  [ -z "$CNF" ] || rm -f "$CNF"
+  if [ "$rc" != 0 ] && [ "$rc" != 3 ]; then
+    # Berhenti di tengah: jangan tinggalkan rahasia yang belum sempat dienkripsi.
+    [ ! -s "$PASS_FILE" ] || rm -rf "${DEST:?}/secrets" "${DEST:?}/secrets.tar.gz"
+    say "BERHENTI dengan kode $rc, arsip ini tidak lengkap"
+    tell "🔴 Backup HOP berhenti sebelum selesai (kode $rc) di $(uname -n). Lihat $LOG dan cron.log"$'\n'"$PROBLEMS"
+  elif [ "$rc" = 3 ]; then
+    tell "🟠 Backup HOP selesai dengan $WARNINGS masalah di $(uname -n):"$'\n'"$PROBLEMS"
+  fi
+  exit "$rc"
+}
+trap finish EXIT
+mkdir -p "$DEST"/{linkhop,hub,biohop,pixelhop,notehop,filehop,payhop,imperium,system,secrets}
 
 say "hop-backup v0 -> $DEST"
 
 # ---------- LinkHop (hel.ink): MariaDB + storage publik ----------
 if [ -f "$HELINK/.env" ]; then
   say "LinkHop: dump MariaDB"
-  CNF=$(mktemp); trap 'rm -f "$CNF"' EXIT
+  CNF=$(mktemp)
   printf '[client]\nuser=%s\npassword=%s\nhost=%s\nport=%s\n' \
     "$(env_val "$HELINK/.env" DB_USERNAME)" "$(env_val "$HELINK/.env" DB_PASSWORD)" \
     "$(env_val "$HELINK/.env" DB_HOST)" "$(env_val "$HELINK/.env" DB_PORT)" > "$CNF"
@@ -71,6 +101,30 @@ if [ -f "$HELINK/.env" ]; then
 else
   warn "LinkHop .env tidak ditemukan, dilewati"
 fi
+
+# ---------- hub dan BioHop: berkas unggahan + .env (databasenya bersama, sudah di dump di atas) ----------
+# storage/app/private milik www-data (0700; isinya gambar masukan pengguna), jadi dibaca lewat sudo: perintah persis ini ada di sudoers.
+# LinkHop tidak ikut bagian private: di sana hanya ada arsip backup lamanya sendiri.
+backup_laravel() {  # slug
+  local slug=$1 dir="/var/www/helink/$1"
+  [ "$dir" != "$HELINK" ] || { backup_private "$slug" "$dir" linkhop; return 0; }
+  [ "$HELINK" = /var/www/helink/linkhop ] || return 0 # susunan lama: satu aplikasi untuk semuanya
+  [ -d "$dir" ] || { warn "$slug: folder $dir tidak ada, dilewati"; return 0; }
+  say "$slug: .env dan storage/app"
+  cp "$dir/.env" "$DEST/secrets/$slug.env" 2>/dev/null || { rm -f "$DEST/secrets/$slug.env"; warn "$slug: .env tidak terbaca"; }
+  tar -czf "$DEST/$slug/storage-public.tar.gz" -C "$dir/storage/app" public 2>/dev/null \
+    || warn "$slug: storage/app/public tidak terbaca lengkap"
+  backup_private "$slug" "$dir" "$slug"
+  git -C "$dir" rev-parse HEAD > "$DEST/$slug/git-commit.txt" 2>/dev/null || rm -f "$DEST/$slug/git-commit.txt"
+}
+backup_private() {  # slug folder-app folder-arsip
+  local slug=$1 dir=$2 out="$DEST/$3/storage-private.tar.gz"
+  [ -d "$dir/storage/app/private" ] || return 0
+  sudo -n -u www-data /usr/bin/tar -czf - -C "$dir/storage/app" private > "$out" 2>/dev/null \
+    || { [ -s "$out" ] || rm -f "$out"; warn "$slug: storage/app/private tidak tercadangkan (jalankan scripts/tahap0-sudo.sh langkah 1)"; }
+}
+backup_laravel hub
+backup_laravel biohop
 
 # ---------- PixelHop: SQLite + gambar ----------
 if [ -f "$PIXELHOP/data/pixelhop.db" ]; then
@@ -100,7 +154,7 @@ else
   warn "NoteHop dilewati: sudoers belum terpasang (jalankan scripts/tahap0-sudo.sh langkah 1)"
 fi
 
-# ---------- FileHop dan PayHop: SQLite milik user layanan, env, versi ----------
+# ---------- FileHop, PayHop dan Imperium: SQLite milik user layanan, env, versi ----------
 # Berkas FileHop tidak pernah sampai ke server; databasenya berisi akun HOP ID yang pernah masuk dan sesi.
 # Database PayHop berisi akun, sesi, serta metode bayar dan riwayat tagihan yang dienkripsi dengan
 # PAYHOP_PROFILE_KEY (ada di env, ikut arsip rahasia terenkripsi): tanpa kunci itu isinya tidak terbaca.
@@ -122,10 +176,11 @@ backup_service() {  # slug db env
 }
 backup_service filehop "$FILEHOP_DB" "$FILEHOP_ENV"
 backup_service payhop "$PAYHOP_DB" "$PAYHOP_ENV"
+backup_service imperium "$IMPERIUM_DB" "$IMPERIUM_ENV"
 
 # ---------- Sistem ----------
 say "Sistem: nginx, systemd, cron, paket"
-cp -r /etc/nginx/sites-enabled "$DEST/system/nginx-sites-enabled" 2>/dev/null || warn "nginx sites tidak terbaca"
+cp -rL /etc/nginx/sites-enabled "$DEST/system/nginx-sites-enabled" 2>/dev/null || warn "nginx sites tidak terbaca" # -L: isinya, bukan tautan ke sites-available
 for u in notehop filehop payhop pixelhop pixelhop-ai pixelhop-rembg linkhop-queue hub-queue biohop-queue imperium hop-agent notehop-backup.timer notehop-backup.service; do
   systemctl cat "$u" > "$DEST/system/$u.unit" 2>/dev/null || rm -f "$DEST/system/$u.unit"
 done
@@ -163,6 +218,9 @@ def read(p):
 m = {"format": "hop-backup/v0", "created": datetime.datetime.now(datetime.UTC).isoformat(),
      "host": os.uname().nodename,
      "apps": {"linkhop": {"commit": read("linkhop/git-commit.txt")},
+              "hub": {"commit": read("hub/git-commit.txt")},
+              "biohop": {"commit": read("biohop/git-commit.txt")},
+              "imperium": {"version": read("imperium/version.txt")},
               "pixelhop": {"version": read("pixelhop/version.txt")},
               "notehop": {"version": read("notehop/version.txt")},
               "filehop": {"version": read("filehop/version.txt")},
@@ -177,9 +235,13 @@ if [ "$WITH_REMOTE" = 1 ] && [ -f "$REMOTE_ENV" ]; then
   say "Off-site: restic"
   set -a; . "$REMOTE_ENV"; set +a
   R=${RESTIC_BIN:-/home/carawin/apps/pixelhop/bin/restic}
-  "$R" snapshots >/dev/null 2>&1 || "$R" init
-  "$R" backup --quiet --tag hop "$DEST"
-  "$R" forget --quiet --tag hop --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune
+  # Kegagalan off-site hanya jadi peringatan (kode keluar 3), supaya retensi lokal di bawah tetap jalan dan disk tidak penuh.
+  # --group-by host,tags: bawaannya host,paths, padahal tiap malam foldernya baru (hop-<stamp>), sehingga
+  # setiap snapshot jadi kelompok sendiri dan tidak pernah ada yang dihapus.
+  { "$R" snapshots >/dev/null 2>&1 || "$R" init; } \
+    && "$R" backup --quiet --tag hop "$DEST" \
+    && "$R" forget --quiet --tag hop --group-by host,tags --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune \
+    || warn "Off-site: restic gagal, salinan atau retensi off-site malam ini belum lengkap"
   if OFFSITE_SUMMARY=$("$R" snapshots --tag hop --json 2>/dev/null | python3 -I "$(dirname "$0")/hop-backup-latest.py"); then
     say "Off-site: $OFFSITE_SUMMARY"
   else
@@ -190,7 +252,7 @@ elif [ "$WITH_REMOTE" = 1 ]; then
 fi
 
 # ---------- Retensi lokal ----------
-find "$OUT_ROOT" -maxdepth 1 -name 'hop-2*' -type d -mtime +"$KEEP_DAYS" -exec rm -rf {} + 2>/dev/null || true
+find "$OUT_ROOT" -maxdepth 1 -name 'hop-2*' -type d -mtime +"$KEEP_DAYS" -exec rm -rf {} + || warn "Retensi lokal: ada folder lama di $OUT_ROOT yang tidak bisa dihapus"
 
 say "Selesai. Ukuran: $(du -sh "$DEST" | cut -f1). Peringatan: $WARNINGS"
 [ "$WARNINGS" = 0 ] || exit 3

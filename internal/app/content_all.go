@@ -1,13 +1,11 @@
 package app
 
 import (
-	"fmt"
 	"html/template"
 	"net/http"
 	"net/url"
 	"sort"
 	"strconv"
-	"strings"
 )
 
 // The Content page is one list across apps: links, bio pages, images and notes together, newest first. A type
@@ -19,11 +17,6 @@ const contentStep = 25 // rows per step of "Show more" on the merged list
 // GET /content?q=&type=&app=&sort=&n=
 func (a *App) contentHub(w http.ResponseWriter, r *http.Request) {
 	l, s, q := a.langOf(r), current(r), r.URL.Query()
-	apps := a.moduleApps(r, "content")
-	if len(apps) == 0 {
-		a.emptyPage(w, r, a.Tr(r, "nav.content"), a.Tr(r, "content.none"))
-		return
-	}
 	typ, app, order := q.Get("type"), q.Get("app"), q.Get("sort")
 	if order != "old" {
 		order = "new"
@@ -31,6 +24,12 @@ func (a *App) contentHub(w http.ResponseWriter, r *http.Request) {
 	n := contentStep
 	if v, err := strconv.Atoi(q.Get("n")); err == nil && v >= contentStep && v <= maxBulk {
 		n = v / contentStep * contentStep
+	}
+	fan := a.fanContent(r, typ, app, q.Get("q"), n)
+	apps := fan.Apps
+	if len(apps) == 0 {
+		a.emptyPage(w, r, a.Tr(r, "nav.content"), a.Tr(r, "content.none"), fan.Failed)
+		return
 	}
 	// The choices: every content type any app declares (in typeOrder) and every app with content.
 	var types, appSlugs []string
@@ -48,13 +47,26 @@ func (a *App) contentHub(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	sort.SliceStable(types, func(i, j int) bool { return typeRank(types[i]) < typeRank(types[j]) })
+	// A kind or an app nobody offers (an old link) shows everything. When an app gave no answer the kind may be its,
+	// so the choice stays.
+	askType, askApp := typ, app
 	if typ != "" && typeNames[typ] == "" {
-		typ = ""
+		if len(fan.Failed) == 0 {
+			typ = ""
+		} else {
+			types, typeNames[typ] = append(types, typ), typeLabel(l, typ, nil)
+		}
 	}
 	if app != "" && appNames[app] == "" {
-		app = ""
+		if len(fan.Failed) == 0 {
+			app = ""
+		} else {
+			appSlugs, appNames[app] = append(appSlugs, app), appName(app)
+		}
 	}
-	fan := a.fanContent(r, apps, typ, app, q.Get("q"), n)
+	if typ != askType || app != askApp {
+		fan = a.fanContent(r, typ, app, q.Get("q"), n)
+	}
 	rows := fan.Rows
 	sort.SliceStable(rows, func(i, j int) bool {
 		if order == "old" {
@@ -68,9 +80,7 @@ func (a *App) contentHub(w http.ResponseWriter, r *http.Request) {
 	}
 
 	p := listPage{Title: tl(l, "nav.content"), Path: "/content", Empty: tl(l, "content.none")}
-	if len(fan.Failed) > 0 {
-		p.Err = fmt.Sprintf(tl(l, "rep.app_failed"), strings.Join(fan.Failed, ", "))
-	}
+	p.Err = missingLine(l, fan.Failed)
 	p.Filters = []uiFilter{
 		{Kind: "search", Name: "q", Label: tl(l, "f.q"), Value: q.Get("q"), Class: "grow"},
 		{Kind: "select", Name: "type", Label: tl(l, "cnt.type"), Value: typ, Options: types, Labels: typeNames, Blank: tl(l, "cnt.all_types")},
@@ -110,7 +120,9 @@ func (a *App) contentHub(w http.ResponseWriter, r *http.Request) {
 	if more && n < maxBulk {
 		mv := url.Values{}
 		for k, v := range q {
-			mv[k] = v
+			if k != "refresh" {
+				mv[k] = v
+			}
 		}
 		mv.Set("n", strconv.Itoa(n+contentStep))
 		p.More = "/content?" + mv.Encode()

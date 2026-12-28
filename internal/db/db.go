@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -176,9 +177,14 @@ func insertAudit(ctx context.Context, e execer, a *Audit) error {
 	return err
 }
 
-// AddAudit records an action; a failed insert is not reported (existing behaviour).
+// AddAudit records an action. It has already happened, so the line is written even when the browser has gone away. A
+// write that fails goes to the server's log with who did what, so that the record is not lost with it.
 func (d *DB) AddAudit(ctx context.Context, a *Audit) {
-	_ = insertAudit(ctx, d, a)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := insertAudit(ctx, d, a); err != nil {
+		log.Printf("audit: not written (%v): actor=%q app=%q action=%q target=%q ok=%t", err, a.ActorSub, a.App, a.Action, a.Target, a.OK)
+	}
 }
 
 func (d *DB) Audits(ctx context.Context, before int64, limit int) ([]Audit, error) {

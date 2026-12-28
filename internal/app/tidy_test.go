@@ -18,10 +18,10 @@ func TestTidyLabelsHaveOneValuePerKeyInEveryLanguage(t *testing.T) {
 
 // A key an app reports is never shown with its underscores.
 func TestKeyLabelSpellsKeysOut(t *testing.T) {
-	if got := keyLabel("en", "api_tokens"); got != "API tokens" {
+	if got := keyLabel("en", "api_tokens"); got != "API keys" {
 		t.Errorf("api_tokens = %q", got)
 	}
-	if got := keyLabel("de", "api_tokens"); got != "API-Token" {
+	if got := keyLabel("de", "api_tokens"); got != "API-Schlüssel" {
 		t.Errorf("api_tokens in German = %q", got)
 	}
 	if got := keyLabel("en", "some_new_counter"); got != "Some new counter" {

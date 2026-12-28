@@ -105,7 +105,7 @@ func (a *App) annList(w http.ResponseWriter, r *http.Request) {
 		p.New, p.NewLabel = "/announcements/new", tl(l, "ann.new")
 	}
 	if err != nil {
-		p.Err = tl(l, "err.hop") + ": " + err.Error()
+		p.Err = failLine(l, "HOP ID", err)
 	} else if env.Page != nil {
 		if env.Page.Total > 0 {
 			p.Count = humanIntL(a.langOf(r), int64(env.Page.Total))
@@ -211,7 +211,7 @@ type annForm struct {
 	AppWas                       string
 	Published, Expires, Reason   string
 	PublishNow                   bool
-	Err                          string
+	Err, Check                   string // Check is where to see whether it was saved after all
 	Errs                         map[string]string
 	LevelOpts, AppOpts           []annOpt
 	TitleMax, BodyMax, ReasonMax int
@@ -405,7 +405,10 @@ func (a *App) annSave(w http.ResponseWriter, r *http.Request) {
 	detail := map[string]any{"reason": f.Reason, "title": f.Title, "level": f.Level, "app": f.App, "published_at": body["published_at"], "expires_at": body["expires_at"], "publish_now": f.PublishNow}
 	a.annAudit(r, verb, id, detail, err)
 	if err != nil {
-		f.Err = tl(l, "action.failed") + ": " + err.Error()
+		f.Err = a.failedText(l, "HOP ID", err)
+		if mayHaveRun(err) { // saving again could make a second one, so look first
+			f.Err, f.Check = fmt.Sprintf(tl(l, "act.unsure"), "HOP ID"), freshURL(f.Back)
+		}
 		a.renderStatus(w, r, hubFormStatus(err), "announce_form.html", f.Heading, a.annFormPage(r, f))
 		return
 	}
@@ -452,7 +455,7 @@ func (a *App) annAction(w http.ResponseWriter, r *http.Request) {
 	_, err := a.callHop(r.Context(), s, "POST", "/announcements/"+url.PathEscape(id)+"/actions", map[string]any{"action": action, "reason": reason}, nil)
 	a.annAudit(r, action, id, map[string]any{"reason": reason}, err)
 	if err != nil {
-		a.flashError(w, a.Tr(r, "action.failed")+": "+err.Error())
+		a.flashFail(w, r, "HOP ID", err, back)
 	} else {
 		a.flash(w, a.Tr(r, "action.done"))
 	}

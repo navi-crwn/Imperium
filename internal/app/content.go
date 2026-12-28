@@ -135,7 +135,7 @@ func (a *App) manifest(ctx context.Context, s *db.Session, ap *db.App, force boo
 	}
 	a.manifests.Unlock()
 	var m Manifest
-	env, err := a.hop.Call(ctx, a.target(*ap), actorOf(s), "GET", "/manifest", nil)
+	env, err := a.send(ctx, s, a.target(*ap), "GET", "/manifest", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -149,9 +149,17 @@ func (a *App) manifest(ctx context.Context, s *db.Session, ap *db.App, force boo
 	return &m, nil
 }
 
+// lastManifest is the newest manifest an app ever gave, however old: when the app gives no answer it still says
+// which pages the app has. Nil when there never was one.
+func (a *App) lastManifest(slug string) *Manifest {
+	a.manifests.Lock()
+	defer a.manifests.Unlock()
+	return a.manifests.m[slug]
+}
+
 // call does a signed call to an app and decodes data into out.
 func (a *App) call(ctx context.Context, s *db.Session, ap *db.App, method, path string, body, out any) error {
-	env, err := a.hop.Call(ctx, a.target(*ap), actorOf(s), method, path, body)
+	env, err := a.send(ctx, s, a.target(*ap), method, path, body)
 	if err != nil {
 		return err
 	}
@@ -255,6 +263,15 @@ func (a *App) withSource(w http.ResponseWriter, r *http.Request) (*db.App, *Mani
 		return nil, nil, false
 	}
 	m, err := a.manifest(r.Context(), current(r), ap, r.URL.Query().Get("refresh") == "1")
+	if err != nil && r.Method == http.MethodPost {
+		l := a.langOf(r)
+		st, msg, tech := failText(l, ap.Name, err)
+		if noAnswer(err) { // before the action itself, so the reader can be told that nothing changed
+			msg = fmt.Sprintf(tl(l, "act.not_sent"), ap.Name)
+		}
+		a.failPage(w, r, st, ap.Name, msg, tech, "/apps/"+ap.Slug)
+		return nil, nil, false
+	}
 	if err != nil {
 		a.failApp(w, r, ap.Name, ap.Name, err, "/apps")
 		return nil, nil, false
@@ -322,7 +339,7 @@ func (a *App) content(w http.ResponseWriter, r *http.Request) {
 	var env *hopproto.Envelope
 	var err error
 	if errMsg == "" {
-		env, err = a.hop.Call(r.Context(), a.target(*ap), actorOf(current(r)), "GET", "/content?"+params.Encode(), nil)
+		env, err = a.send(r.Context(), current(r), a.target(*ap), "GET", "/content?"+params.Encode(), nil)
 	}
 	if err != nil {
 		errMsg = failLine(a.langOf(r), ap.Name, err)
@@ -343,7 +360,7 @@ func (a *App) item(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	typ, id := r.PathValue("type"), r.PathValue("id")
-	env, err := a.hop.Call(r.Context(), a.target(*ap), actorOf(current(r)), "GET", "/content/"+url.PathEscape(typ)+"/"+url.PathEscape(id), nil)
+	env, err := a.send(r.Context(), current(r), a.target(*ap), "GET", "/content/"+url.PathEscape(typ)+"/"+url.PathEscape(id), nil)
 	if err != nil {
 		a.failApp(w, r, ap.Name, ap.Name, err, "/apps/"+ap.Slug+"/content?type="+url.QueryEscape(typ))
 		return
@@ -397,7 +414,7 @@ func (a *App) itemAction(w http.ResponseWriter, r *http.Request) {
 	a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: typ + "." + action, Target: id,
 		Detail: map[string]any{"reason": reason, "params": params, "error": errString(err)}, OK: err == nil})
 	if err != nil {
-		a.flashError(w, a.Tr(r, "action.failed")+": "+err.Error())
+		a.flashFail(w, r, ap.Name, err, "/apps/"+ap.Slug+"/content/"+url.PathEscape(typ)+"/"+url.PathEscape(id))
 	} else {
 		a.flash(w, a.Tr(r, "action.done"))
 		if rev := reverseAction(action); !a.undoDone(w, r) && rev != "" && contains(ct.Actions, rev) {
@@ -468,7 +485,7 @@ func (a *App) reportAction(w http.ResponseWriter, r *http.Request) {
 	a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: "report." + action, Target: kind + ":" + id,
 		Detail: map[string]any{"reason": reason, "error": errString(err)}, OK: err == nil})
 	if err != nil {
-		a.flashError(w, a.Tr(r, "action.failed")+": "+err.Error())
+		a.flashFail(w, r, ap.Name, err, back)
 	} else {
 		a.flash(w, a.Tr(r, "action.done"))
 		if !a.undoDone(w, r) && reportReopen(m, kind, action) {
@@ -559,7 +576,7 @@ func (a *App) reportsBulkAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reason := strings.TrimSpace(r.FormValue("reason"))
-	done, skipped, failed := 0, 0, 0
+	run := a.newBulk()
 	for _, pick := range picks {
 		id, kind, _ := strings.Cut(pick, "|")
 		id = strings.TrimSpace(id)
@@ -567,9 +584,12 @@ func (a *App) reportsBulkAction(w http.ResponseWriter, r *http.Request) {
 		// An id the selected action does not cover is skipped, not sent upstream:
 		// LinkHop keeps separate flag/report queues with different actions.
 		if id == "" || !contains(m.ReportActions(kind), action) {
-			skipped++
+			run.skipped++
 			a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: "report." + action, Target: kind + ":" + id,
 				Detail: map[string]any{"reason": reason, "bulk": true, "skipped": true}, OK: false})
+			continue
+		}
+		if !run.next(pick) {
 			continue
 		}
 		path := "/reports/" + url.PathEscape(id) + "/actions"
@@ -579,17 +599,9 @@ func (a *App) reportsBulkAction(w http.ResponseWriter, r *http.Request) {
 		err := a.call(r.Context(), s, ap, "POST", path, map[string]any{"action": action, "reason": reason}, nil)
 		a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: "report." + action, Target: kind + ":" + id,
 			Detail: map[string]any{"reason": reason, "bulk": true, "error": errString(err)}, OK: err == nil})
-		if err != nil {
-			failed++
-		} else {
-			done++
-		}
+		run.sent(err)
 	}
-	if failed > 0 {
-		a.flashError(w, fmt.Sprintf(a.Tr(r, "bulk.summary_failed"), done, failed, skipped))
-	} else {
-		a.flash(w, fmt.Sprintf(a.Tr(r, "bulk.summary"), done, skipped))
-	}
+	a.bulkSummary(w, r, run, ap.Slug, "report."+action, back)
 	http.Redirect(w, r, back, http.StatusFound)
 }
 
@@ -677,22 +689,17 @@ func (a *App) contentBulkAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reason := strings.TrimSpace(r.FormValue("reason"))
-	done, failed := 0, 0
+	run := a.newBulk()
 	for _, id := range ids {
+		if !run.next(id) {
+			continue
+		}
 		err := a.call(r.Context(), s, ap, "POST", "/content/"+url.PathEscape(typ)+"/"+url.PathEscape(id)+"/actions", map[string]any{"action": action, "reason": reason, "params": map[string]any{}}, nil)
 		a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: typ + "." + action, Target: id,
 			Detail: map[string]any{"reason": reason, "bulk": true, "error": errString(err)}, OK: err == nil})
-		if err != nil {
-			failed++
-		} else {
-			done++
-		}
+		run.sent(err)
 	}
-	if failed > 0 {
-		a.flashError(w, fmt.Sprintf(a.Tr(r, "bulk.summary_failed"), done, failed, 0))
-	} else {
-		a.flash(w, fmt.Sprintf(a.Tr(r, "bulk.summary"), done, 0))
-	}
+	a.bulkSummary(w, r, run, ap.Slug, typ+"."+action, back)
 	http.Redirect(w, r, back, http.StatusFound)
 }
 
@@ -756,7 +763,7 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request) {
 	err := a.call(r.Context(), s, ap, "PUT", "/settings", body, nil)
 	a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: "settings.update", Detail: map[string]any{"keys": keysOf(body), "error": errString(err)}, OK: err == nil})
 	if err != nil {
-		a.flashError(w, a.Tr(r, "action.failed")+": "+err.Error())
+		a.flashFail(w, r, ap.Name, err, back)
 	} else {
 		a.flash(w, a.Tr(r, "action.done"))
 	}
@@ -853,7 +860,7 @@ func (a *App) extensionAction(w http.ResponseWriter, r *http.Request) {
 	a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: ext + "." + action, Target: sub + str(params["ip"]) + str(params["domain"]) + str(params["slug"]) + str(params["id"]),
 		Detail: map[string]any{"reason": reason, "params": params, "error": errString(err)}, OK: err == nil})
 	if err != nil {
-		a.flashError(w, a.Tr(r, "action.failed")+": "+err.Error())
+		a.flashFail(w, r, ap.Name, err, back)
 	} else {
 		a.flash(w, a.Tr(r, "action.done"))
 	}

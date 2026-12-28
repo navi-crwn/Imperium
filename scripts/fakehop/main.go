@@ -16,7 +16,10 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/navi-crwn/imperium/internal/fakehub"
@@ -40,6 +43,13 @@ var (
 )
 
 func flagBool(n string, d bool, u string) *bool { return flag.Bool(n, d, u) }
+
+// hanging holds the addresses of the apps that give no answer; /hang/<app>/on and /hang/<app>/off on HOP ID's address
+// switch it. staleQueue makes HOP ID report that its background jobs have stopped (/queue/stale, /queue/ok).
+var (
+	hanging    sync.Map
+	staleQueue atomic.Bool
+)
 
 func jsonOut(w http.ResponseWriter, v any) { _ = json.NewEncoder(w).Encode(v) }
 
@@ -89,6 +99,13 @@ func signed(sec string, h http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		log.Printf("%s %s actor=%s", r.Method, r.URL.RequestURI(), r.Header.Get("X-HOP-Actor"))
+		if on, _ := hanging.Load(r.Host); on == true {
+			if r.Method != http.MethodGet { // carried out, but the answer never comes
+				h(httptest.NewRecorder(), r)
+			}
+			<-r.Context().Done()
+			return
+		}
 		h(w, r)
 	}
 }
@@ -127,6 +144,19 @@ func laravelApp(hub bool) http.Handler {
 		}
 		http.NotFound(w, r)
 	})
+	m.HandleFunc("GET /hang/{app}/{state}", func(w http.ResponseWriter, r *http.Request) {
+		at := map[string]*string{"hub": addr, "linkhop": lhAddr, "pixelhop": pxAddr, "notehop": nhAddr, "filehop": fhAddr, "payhop": phAddr}[r.PathValue("app")]
+		if at == nil {
+			http.NotFound(w, r)
+			return
+		}
+		hanging.Store(*at, r.PathValue("state") == "on")
+		fmt.Fprintln(w, "ok")
+	})
+	m.HandleFunc("GET /queue/{state}", func(w http.ResponseWriter, r *http.Request) {
+		staleQueue.Store(r.PathValue("state") == "stale")
+		fmt.Fprintln(w, "ok")
+	})
 	m.HandleFunc("GET /sso/{app}", func(w http.ResponseWriter, r *http.Request) {
 		now := time.Now().Unix()
 		who := demoPeople[demoSub(r)]
@@ -152,7 +182,7 @@ func laravelApp(hub bool) http.Handler {
 	})
 	s("GET /api/hop/health", func(w http.ResponseWriter, r *http.Request) {
 		if hub {
-			ok(w, map[string]any{"app": "hub", "version": "hub-demo", "db": "ok"})
+			ok(w, map[string]any{"app": "hub", "version": "hub-demo", "db": "ok", "queue": map[bool]string{true: "stale", false: "ok"}[staleQueue.Load()]})
 			return
 		}
 		ok(w, map[string]any{"app": "linkhop", "version": "8a22b3d", "db": "ok"})
@@ -209,7 +239,10 @@ func laravelApp(hub bool) http.Handler {
 		}
 		ok(w, map[string]any{"profile": map[string]any{"sub": r.PathValue("id"), "username": "rani", "name": "Rani Dewi", "email": "rani@example.test", "status": "active", "verified": true},
 			"counts": map[string]any{"links": 38, "bio_pages": 1, "clicks_30d": 912}, "sessions": map[string]any{"count": 2}, "logins": []map[string]any{{"at": day(0) + "T08:01:00Z", "ip": "203.0.113.7", "country": "ID", "city": "Jakarta", "device": "Desktop", "browser": "Firefox", "provider": "password"}, {"at": day(2) + "T19:30:00Z", "ip": "198.51.100.20", "country": "ID", "city": "Bandung", "device": "Phone", "browser": "Chrome", "provider": "google"}},
-			"tokens": []map[string]any{{"id": "7", "name": "deploy script", "last_used_at": day(1) + "T08:00:00Z", "created_at": day(40) + "T09:00:00Z"}, {"id": "8", "name": "never used", "last_used_at": nil, "created_at": day(12) + "T09:00:00Z"}}, "activity": []any{}, "roles": roles, "notes": []any{}, "recent_links": []any{}})
+			"api_limits": map[string]any{"max_keys": 10}, "tokens": []map[string]any{
+				{"id": "7", "name": "deploy script", "service": nil, "scopes": []string{"link:read", "link:create"}, "expires_at": nil, "last_used_at": day(1) + "T08:00:00Z", "created_at": day(40) + "T09:00:00Z"},
+				{"id": "8", "name": "ShareX", "service": nil, "scopes": []string{"pixel:upload"}, "expires_at": day(-90) + "T09:00:00Z", "last_used_at": nil, "created_at": day(12) + "T09:00:00Z"},
+				{"id": "9", "name": "BioHop", "service": "biohop", "scopes": []string{"link:read", "link:create"}, "expires_at": nil, "last_used_at": day(0) + "T01:00:00Z", "created_at": day(30) + "T09:00:00Z"}}, "activity": []any{}, "roles": roles, "notes": []any{}, "recent_links": []any{}})
 	})
 	s("GET /api/hop/audit", func(w http.ResponseWriter, r *http.Request) {
 		if *bulk {
@@ -466,6 +499,7 @@ var demoPeople = map[string]struct {
 	"3": {"support", "sari", "Sari", []string{"support"}},
 	"4": {"pixelhop-admin", "rama", "Rama", []string{"admin:pixelhop"}},
 	"5": {"admin", "adi", "Adi", []string{"admin"}},
+	"6": {"payhop-admin", "bayu", "Bayu", []string{"admin:payhop"}},
 }
 
 func demoSub(r *http.Request) string {

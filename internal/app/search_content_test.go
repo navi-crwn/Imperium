@@ -328,7 +328,7 @@ func TestUndoAfterSuspendAndReports(t *testing.T) {
 	if m == nil || m[1] != "/users/26/actions" || m[2] != "activate" {
 		t.Fatalf("no Activate undo after suspend: %q", m)
 	}
-	if !strings.Contains(page, "API tokens taken away with the suspension stay revoked.") {
+	if !strings.Contains(page, "The API keys deleted with the suspension don&#39;t come back.") {
 		t.Error("the notice should say the tokens stay revoked")
 	}
 	// LinkHop's visitor reports can be reopened, so closing one offers Undo; PixelHop has no reopen.

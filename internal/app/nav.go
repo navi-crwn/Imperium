@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -393,8 +392,7 @@ func (a *App) dashboard(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
-	defer cancel()
+	ctx := r.Context()
 	var (
 		wg         sync.WaitGroup
 		health     Health
@@ -411,10 +409,7 @@ func (a *App) dashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	run := func(f func()) { wg.Add(1); go func() { defer wg.Done(); f() }() }
 	run(func() {
-		health = a.probe(ctx, s, *ap)
-		a.mu.Lock()
-		a.storeHealth(health)
-		a.mu.Unlock()
+		health = a.probeApps(ctx, s, []db.App{*ap})[0]
 	})
 	run(func() {
 		if err := a.call(ctx, s, ap, "GET", "/stats", nil, &st); err != nil {

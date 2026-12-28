@@ -16,9 +16,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptrace"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -240,20 +242,23 @@ func (c *Client) Call(ctx context.Context, app App, actor, method, pathAndQuery 
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	hc := c.HTTP
-	if hc == nil {
-		hc = &http.Client{Timeout: 15 * time.Second}
-	}
-	res, err := hc.Do(req)
+	res, sent, err := c.do(req)
 	if err != nil {
-		return nil, err
+		return nil, &NoAnswerError{Sent: sent.Load(), Err: err}
 	}
 	defer res.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(res.Body, 8<<20))
+	raw, err := io.ReadAll(io.LimitReader(res.Body, 8<<20))
+	if err != nil { // the answer started and then stopped
+		return nil, &NoAnswerError{Sent: true, Err: err}
+	}
 	var env Envelope
 	if err := json.Unmarshal(raw, &env); err != nil {
 		if res.StatusCode >= 300 {
-			return nil, fmt.Errorf("http_%d", res.StatusCode)
+			err := &APIError{Status: res.StatusCode, Code: fmt.Sprintf("http_%d", res.StatusCode)}
+			if gatewayStatus(res.StatusCode) { // a proxy in front of the app speaks here, not the app
+				return nil, &NoAnswerError{Sent: true, Err: err}
+			}
+			return nil, err
 		}
 		return nil, fmt.Errorf("bad_json: %w", err)
 	}
@@ -274,6 +279,40 @@ func (c *Client) Call(ctx context.Context, app App, actor, method, pathAndQuery 
 	return &env, nil
 }
 
+// do sends the request and reports whether it left for the app before anything went wrong. The trace may still run
+// after Do has returned, so the flag is atomic.
+func (c *Client) do(req *http.Request) (*http.Response, *atomic.Bool, error) {
+	hc := c.HTTP
+	if hc == nil {
+		hc = &http.Client{Timeout: 15 * time.Second}
+	}
+	sent := new(atomic.Bool)
+	trace := &httptrace.ClientTrace{WroteHeaders: func() { sent.Store(true) }}
+	res, err := hc.Do(req.WithContext(httptrace.WithClientTrace(req.Context(), trace)))
+	return res, sent, err
+}
+
+// gatewayStatus are the statuses a proxy (nginx, the CDN) answers with when the app behind it gave no answer.
+func gatewayStatus(code int) bool {
+	return code == http.StatusBadGateway || code == http.StatusGatewayTimeout || (code >= 520 && code <= 524)
+}
+
+// NoAnswerError means the app never answered: it could not be reached, it took too long, or the connection broke.
+// Sent says the request had already left, so an action may have been carried out all the same.
+type NoAnswerError struct {
+	Sent bool
+	Err  error
+}
+
+func (e *NoAnswerError) Error() string { return e.Err.Error() }
+func (e *NoAnswerError) Unwrap() error { return e.Err }
+
+// TimedOut says whether the wait ran out, as opposed to a refused connection or an unknown host.
+func (e *NoAnswerError) TimedOut() bool {
+	var t interface{ Timeout() bool }
+	return errors.Is(e.Err, context.DeadlineExceeded) || (errors.As(e.Err, &t) && t.Timeout())
+}
+
 // Fetch does one signed GET and returns the raw body, for an answer that is not JSON (an image). At most max
 // bytes are read; a longer body is an error, not a cut-off picture. A non-2xx answer becomes an *APIError.
 func (c *Client) Fetch(ctx context.Context, app App, actor, pathAndQuery string, max int64) (contentType string, body []byte, err error) {
@@ -285,13 +324,9 @@ func (c *Client) Fetch(ctx context.Context, app App, actor, pathAndQuery string,
 	for k, v := range Headers(c.As, app.Secret, actor, "GET", app.Prefix+pathAndQuery, nil) {
 		req.Header[k] = v
 	}
-	hc := c.HTTP
-	if hc == nil {
-		hc = &http.Client{Timeout: 15 * time.Second}
-	}
-	res, err := hc.Do(req)
+	res, sent, err := c.do(req)
 	if err != nil {
-		return "", nil, err
+		return "", nil, &NoAnswerError{Sent: sent.Load(), Err: err}
 	}
 	defer res.Body.Close()
 	if res.StatusCode >= 300 {

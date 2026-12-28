@@ -5,11 +5,11 @@
 {{if eq .Data.Tab "imperium"}}
 <div class="scroll-x"><table class="fit list cards"><tr><th>{{t "col.when"}}</th><th>{{t "col.who"}}</th><th>{{t "col.what"}}</th><th>{{t "col.result"}}</th></tr>
 {{range .Data.Local}}<tr><td class="small nw" data-label="{{t "col.when"}}">{{datez .At}}</td><td class="nw" data-label="{{t "col.who"}}">@{{.ActorName}}</td><td data-label="{{t "col.what"}}">{{audit .}}{{if $.Owner}}<details class="tech"><summary>{{t "raw.json"}}</summary><pre class="mono small">{{.Action}} · {{.Target}} · IP {{.IP}} · #{{.ActorSub}}
-{{json .Detail}}</pre></details>{{end}}</td><td class="nw" data-label="{{t "col.result"}}">{{if .OK}}<span class="chip active">{{t "audit.done"}}</span>{{else}}<span class="chip suspended">{{t "audit.failed"}}</span>{{end}}</td></tr>{{else}}<tr><td colspan="4" class="muted">{{t "none"}}</td></tr>{{end}}
+{{json .Detail}}</pre></details>{{end}}</td><td class="nw" data-label="{{t "col.result"}}">{{if .OK}}<span class="chip active">{{t "audit.done"}}</span>{{else if auditUnsure .}}<span class="chip warn">{{t "audit.unsure"}}</span>{{else}}<span class="chip suspended">{{t "audit.failed"}}</span>{{end}}</td></tr>{{else}}<tr><td colspan="4" class="muted">{{t "none"}}</td></tr>{{end}}
 </table></div>
 {{else}}
 <div class="scroll-x"><table class="fit"><tr><th>{{t "col.when"}}</th><th>{{t "col.actor"}}</th><th>{{t "col.app"}}</th><th>{{t "col.action"}}</th><th>{{t "col.target"}}</th><th>{{t "col.reason"}}</th></tr>
-{{range .Data.Remote}}<tr><td class="small nw">{{datesz (index . "created_at")}}</td><td class="nw">{{index . "actor"}}</td><td class="nw">{{appName (index . "app_slug")}}</td><td class="nw">{{actionLabel (lastPart (index . "action"))}}</td><td class="mono nw">{{index . "target_type"}} {{index . "target_id"}}</td><td class="small cut" title="{{index . "reason"}}">{{index . "reason"}}</td></tr>{{else}}<tr><td colspan="6" class="muted">{{t "none"}}</td></tr>{{end}}
+{{range .Data.Remote}}<tr><td class="small nw">{{datesz (index . "created_at")}}</td><td class="nw">{{index . "actor"}}</td><td class="nw">{{appName (index . "app_slug")}}</td><td class="nw">{{actionLabel (lastPart (index . "action"))}}</td><td class="mono nw">{{index . "target_type"}} {{index . "target_id"}}</td><td class="small cut" title="{{index . "reason"}}">{{index . "reason"}}</td></tr>{{else}}<tr><td colspan="6" class="muted">{{if .Data.Err}}–{{else}}{{t "none"}}{{end}}</td></tr>{{end}}
 </table></div>
 {{end}}
 {{if .Data.More}}<nav class="row mt12" aria-label="{{t "page.navigation"}}"><a class="btn" href="/audit?tab={{.Data.Tab}}&amp;n={{.Data.NextN}}">{{t "page.show_more"}}</a></nav>{{end}}

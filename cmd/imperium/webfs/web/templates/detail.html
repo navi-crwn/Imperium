@@ -8,7 +8,7 @@
 {{if $p.Err}}<p class="flash err">{{$p.Err}}</p>{{end}}
 {{range $p.Sections}}<section class="sect">{{if .Title}}<h2>{{.Title}}</h2>{{end}}
   {{if .KV}}<table class="kv-table">{{range .KV}}<tr><th>{{.K}}</th><td>{{.V}}</td></tr>{{end}}</table>{{end}}
-  {{if .Table}}<div class="scroll-x"><table class="fit">{{if .Table.Cols}}<tr>{{range .Table.Cols}}<th>{{.}}</th>{{end}}</tr>{{end}}{{range .Table.Rows}}<tr>{{range .}}<td class="small cut">{{.}}</td>{{end}}</tr>{{end}}</table></div>{{end}}
+  {{if .Table}}<div class="scroll-x">{{$cols := .Table.Cols}}<table class="fit{{if $cols}} cards{{end}}">{{if $cols}}<tr>{{range $cols}}<th>{{.}}</th>{{end}}</tr>{{end}}{{range .Table.Rows}}<tr>{{range $i, $v := .}}<td class="small cut"{{if $cols}} data-label="{{index $cols $i}}"{{end}}>{{$v}}</td>{{end}}</tr>{{end}}</table></div>{{end}}
   {{if .HTML}}{{.HTML}}{{end}}
   {{if .Empty}}<p class="muted">{{.Empty}}</p>{{end}}</section>{{end}}
 {{template "dialogs" $p.Actions}}
