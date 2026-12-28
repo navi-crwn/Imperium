@@ -355,7 +355,7 @@ document.addEventListener('click', (e) => {
     const form = document.querySelector('form[data-settings]');
     const bar = form && form.querySelector('[data-unsaved]');
     if (!form || !bar) return;
-    let dirty = false;
+    let dirty = !bar.hidden; // a save that did not go through comes back with what was typed
     const mark = () => { dirty = true; bar.hidden = false; };
     form.addEventListener('input', mark);
     form.addEventListener('change', mark);
@@ -417,3 +417,34 @@ document.querySelectorAll('[data-set-tabs], [data-tabs]').forEach((list) => {
     document.addEventListener('input', markDirty);
     document.addEventListener('change', markDirty);
 });
+// A list that is wider than its box becomes cards (between a phone and a wide screen); what still has to scroll, such as
+// a plain table, can be reached and scrolled with the keyboard.
+(() => {
+    const boxes = [...document.querySelectorAll('.scroll-x')];
+    if (!boxes.length) return;
+    const wide = (b) => b.clientWidth > 0 && b.scrollWidth > b.clientWidth + 1;
+    const fit = (b) => {
+        if (b.querySelector('details[open].menu')) return;
+        const list = b.querySelector('table.cards');
+        if (list) list.classList.remove('as-cards');
+        let over = wide(b);
+        if (over && list && innerWidth > 720) { list.classList.add('as-cards'); over = wide(b); }
+        if (over) {
+            const head = b.closest('section, .card, main');
+            const name = head && head.querySelector('h1, h2');
+            b.tabIndex = 0;
+            b.setAttribute('role', 'region');
+            if (name) b.setAttribute('aria-label', name.textContent.trim());
+        } else if (b.getAttribute('role') === 'region') {
+            ['tabindex', 'role', 'aria-label'].forEach((a) => b.removeAttribute(a));
+        }
+    };
+    const seen = new WeakMap();
+    const watch = new ResizeObserver((list) => list.forEach(({ target: b }) => {
+        if (seen.get(b) === b.clientWidth) return;
+        seen.set(b, b.clientWidth);
+        fit(b);
+    }));
+    boxes.forEach((b) => watch.observe(b));
+    if (document.fonts) document.fonts.ready.then(() => boxes.forEach(fit));
+})();

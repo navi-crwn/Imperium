@@ -2,8 +2,10 @@ package app
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -19,12 +21,15 @@ type setRow struct {
 	Readonly, Restart      bool
 	Said                   string // the app's own description
 	Env                    string // the server variable the app named in its description (PIXELHOP_GUEST_TTL_DAYS)
+	Shown                  any    // what the field holds: Value, or what was typed in a save that did not go through
+	Beside                 string // set when Shown was typed and is not saved: what the setting is now, or was when the page was opened
 }
 
 type setGroup struct {
 	Key, Title string
 	ID         string // the group in the address (?group=limits); "other" for the settings without a group
 	Active     bool   // the sub-tab shown first
+	Typed      bool   // holds something that was typed and is not saved
 	Rows       []setRow
 }
 
@@ -150,7 +155,7 @@ func settingGroups(l, app string, rows []SettingDef) []setGroup {
 		if setText(l, "setkey", app, s.Key) != "" {
 			help = setText(l, "sethelp", app, s.Key)
 		}
-		grp.Rows = append(grp.Rows, setRow{Key: s.Key, Label: setLabel(l, app, s.Key), Help: help, Said: said, Env: env, Type: s.Type, Value: s.Value,
+		grp.Rows = append(grp.Rows, setRow{Key: s.Key, Label: setLabel(l, app, s.Key), Help: help, Said: said, Env: env, Type: s.Type, Value: s.Value, Shown: s.Value,
 			ValueText: setValueText(l, s.Type, s.Value), Readonly: s.Readonly, Restart: s.RestartRequired})
 	}
 	rank := func(g string) int {
@@ -168,6 +173,47 @@ func settingGroups(l, app string, rows []SettingDef) []setGroup {
 	out := make([]setGroup, 0, len(order))
 	for _, g := range order {
 		out = append(out, *byKey[g])
+	}
+	return out
+}
+
+// keepTyped puts what somebody typed back into the fields. A value the setting has by now needs no saving any more.
+func keepTyped(groups []setGroup, typed map[string]any, beside string) {
+	for i := range groups {
+		for j := range groups[i].Rows {
+			row := &groups[i].Rows[j]
+			v, ok := typed[row.Key]
+			if !ok || row.Readonly || formText(row.Type, v) == formText(row.Type, row.Value) {
+				continue
+			}
+			row.Shown, row.Beside, groups[i].Typed = v, fmt.Sprintf(beside, row.ValueText), true
+		}
+	}
+}
+
+// settingsOfForm rebuilds the list from the form (t_ the type, o_ the value it was opened with), in the app's order.
+func settingsOfForm(form map[string][]string, schema []SettingDef) []SettingDef {
+	var out []SettingDef
+	seen := map[string]bool{}
+	add := func(d SettingDef) {
+		typ := form["t_"+d.Key]
+		if len(typ) == 0 || seen[d.Key] {
+			return
+		}
+		seen[d.Key] = true
+		d.Type, d.Readonly = typ[0], false
+		if was := form["o_"+d.Key]; len(was) > 0 {
+			d.Value = was[0]
+		}
+		out = append(out, d)
+	}
+	for _, d := range schema {
+		add(d)
+	}
+	for _, k := range slices.Sorted(maps.Keys(form)) {
+		if key, ok := strings.CutPrefix(k, "t_"); ok {
+			add(SettingDef{Key: key})
+		}
 	}
 	return out
 }

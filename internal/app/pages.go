@@ -393,7 +393,7 @@ func (a *App) userDetailPage(r *http.Request, in userDetailIn) detailPage {
 		a.addAccountMenus(r, &u, map[string]*uiSection{"pixelhop": &pixel, "notehop": &note, "filehop": &file, "payhop": &pay},
 			map[string]map[string]any{"pixelhop": in.Pixel, "notehop": in.NoteU, "filehop": in.File, "payhop": in.Pay})
 		d.Sections = append(d.Sections, pixel, note, file, pay)
-		t := &uiTable{}
+		t := &uiTable{Cols: []string{tl(l, "table.item"), keyLabel(l, "target_url"), tl(l, "table.status"), keyLabel(l, "clicks")}}
 		for _, row := range u.RecentLinks {
 			t.Rows = append(t.Rows, []template.HTML{txt(str(row["slug"])), txt(str(row["target_url"])), template.HTML(stChip(l, str(row["status"]))), txt(fmt.Sprint(row["clicks"]))})
 		}

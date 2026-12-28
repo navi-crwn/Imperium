@@ -51,13 +51,13 @@ var (
 	staleQueue atomic.Bool
 )
 
-func jsonOut(w http.ResponseWriter, v any) { _ = json.NewEncoder(w).Encode(v) }
+func jsonOut(w http.ResponseWriter, v any) { _ = json.NewEncoder(w).Encode(lengthen(v)) }
 
 var ()
 
 func ok(w http.ResponseWriter, data any) {
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "data": data})
+	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "data": lengthen(data)})
 }
 
 // pageQ is page for a list the q parameter narrows (title, id or owner contain it), as the apps' content lists do.
@@ -85,7 +85,7 @@ func matchQ(rows []map[string]any, q string) []map[string]any {
 
 func page(w http.ResponseWriter, data any, total int) {
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "data": data, "page": map[string]any{"next": nil, "total": total}})
+	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "data": lengthen(data), "page": map[string]any{"next": nil, "total": total}})
 }
 
 // signed verifies the HOP signature with the given secret, then logs and serves.

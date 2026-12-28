@@ -759,13 +759,31 @@ func (a *App) settings(w http.ResponseWriter, r *http.Request) {
 	if err := a.call(r.Context(), current(r), ap, "GET", "/settings", nil, &rows); err != nil {
 		errMsg = failLine(a.langOf(r), ap.Name, err)
 	}
+	a.settingsPage(w, r, http.StatusOK, ap, m, rows, errMsg, r.URL.Query().Get("group"), nil, "")
+}
+
+// settingsPage shows an app's settings; typed holds what a save that did not go through wanted to set, and beside is the
+// text next to such a field about the value it has.
+func (a *App) settingsPage(w http.ResponseWriter, r *http.Request, status int, ap *db.App, m *Manifest, rows []SettingDef, errMsg, group string, typed map[string]any, beside string) {
 	var sw []navItem
 	if isOwner(current(r)) {
 		sw = a.appSwitch(r, "settings", ap.Slug)
 	}
 	groups := settingGroups(a.langOf(r), ap.Slug, rows)
-	active := activeGroup(groups, r.URL.Query().Get("group"))
-	a.render(w, r, "settings.html", ap.Name+" · "+a.Tr(r, "mod.settings"), map[string]any{"App": ap, "M": m, "Rows": rows, "Groups": groups, "Active": active, "Switch": sw, "Err": errMsg, "IsAdmin": isAdmin(current(r))})
+	keepTyped(groups, typed, beside)
+	active := activeGroup(groups, group)
+	a.renderStatus(w, r, status, "settings.html", ap.Name+" · "+a.Tr(r, "mod.settings"), map[string]any{"App": ap, "M": m, "Rows": rows, "Groups": groups, "Active": active, "Switch": sw, "Err": errMsg, "IsAdmin": isAdmin(current(r)), "Typed": len(typed) > 0})
+}
+
+// settingsAgain answers a save that did not go through with the form as it was sent: what the reader typed stays, next
+// to what the settings say now. An app that cannot be read just now gives no list; the form itself holds enough for one.
+func (a *App) settingsAgain(w http.ResponseWriter, r *http.Request, status int, ap *db.App, m *Manifest, group, msg string, typed map[string]any) {
+	var rows []SettingDef
+	beside := a.Tr(r, "settings.now")
+	if err := a.call(r.Context(), current(r), ap, "GET", "/settings", nil, &rows); err != nil || len(rows) == 0 {
+		rows, beside = settingsOfForm(r.Form, m.Settings), a.Tr(r, "settings.was")
+	}
+	a.settingsPage(w, r, status, ap, m, rows, msg, group, typed, beside)
 }
 
 // POST /apps/{app}/settings
@@ -831,6 +849,7 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request) {
 	changes := map[string]any{}
 	if err := a.call(r.Context(), s, ap, "GET", "/settings", nil, &rows); err == nil {
 		var other []string
+		where := r.FormValue("group")
 		for _, d := range rows {
 			v, sent := body[d.Key]
 			if !sent {
@@ -843,22 +862,25 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request) {
 				changes[d.Key] = []any{trim(now, 200), trim(want, 200)}
 			}
 			if was, ok := r.Form["o_"+d.Key]; ok && now != formText(d.Type, was[0]) && now != want {
+				if len(other) == 0 {
+					where = groupID(setGroupOf(d.Key)) // the sub-tab with the first of them
+				}
 				other = append(other, setLabel(l, ap.Slug, d.Key)+": "+trim(setValueText(l, d.Type, d.Value), 200))
 			}
 		}
 		if len(other) > 0 {
-			a.flashError(w, fmt.Sprintf(tl(l, "settings.changed"), strings.Join(other, "; ")))
-			http.Redirect(w, r, back, http.StatusFound)
+			a.settingsAgain(w, r, http.StatusConflict, ap, m, where, fmt.Sprintf(tl(l, "settings.changed"), strings.Join(other, "; ")), body)
 			return
 		}
 	}
 	err := a.call(r.Context(), s, ap, "PUT", "/settings", body, nil)
 	a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: "settings.update", Detail: map[string]any{"keys": keysOf(body), "changes": changes, "error": errString(err)}, OK: err == nil})
 	if err != nil {
-		a.flashFail(w, r, ap.Name, err, back)
-	} else {
-		a.flash(w, a.Tr(r, "action.done"))
+		msg, _ := a.failMessage(r, ap.Name, err)
+		a.settingsAgain(w, r, http.StatusBadGateway, ap, m, r.FormValue("group"), msg, body)
+		return
 	}
+	a.flash(w, a.Tr(r, "action.done"))
 	http.Redirect(w, r, back, http.StatusFound)
 }
 

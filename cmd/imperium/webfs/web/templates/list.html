@@ -24,6 +24,6 @@
 </table></div>
 {{if $p.More}}<p class="more-row"><a class="btn" href="{{$p.More}}">{{t "cnt.more"}}</a></p>{{end}}
 {{if $p.Note}}<p class="more-row muted">{{$p.Note}}</p>{{end}}
-{{if or $p.First $p.Next}}<nav class="pager pager-end" aria-label="{{t "page.navigation"}}">{{template "pagelinks" $p}}</nav>{{end}}
+{{if or $p.First $p.Next}}<nav class="pager pager-end" aria-label="{{t "page.navigation_end"}}">{{template "pagelinks" $p}}</nav>{{end}}
 {{range $p.Rows}}{{template "dialogs" .Actions}}{{end}}
 {{template "foot" .}}

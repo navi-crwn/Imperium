@@ -182,17 +182,21 @@ func noAnswer(err error) bool {
 // flashFail tells how an action failed. check is the page that shows what is true now; it is offered as a link when
 // the action may have been carried out.
 func (a *App) flashFail(w http.ResponseWriter, r *http.Request, app string, err error, check string) {
-	if mayHaveRun(err) {
-		a.flashCheck(w, fmt.Sprintf(a.Tr(r, "act.unsure"), app), check)
-		return
-	}
-	msg := a.failedText(a.langOf(r), app, err)
-	var ae *hopproto.APIError
-	if !noAnswer(err) && (!errors.As(err, &ae) || ae.Status >= 500) { // it may have got part of the way
+	msg, unsure := a.failMessage(r, app, err)
+	if unsure {
 		a.flashCheck(w, msg, check)
 		return
 	}
 	a.flashError(w, msg)
+}
+
+// failMessage is the sentence for a failed action, and whether it may have run, all of it or a part.
+func (a *App) failMessage(r *http.Request, app string, err error) (msg string, unsure bool) {
+	if mayHaveRun(err) {
+		return fmt.Sprintf(a.Tr(r, "act.unsure"), app), true
+	}
+	var ae *hopproto.APIError
+	return a.failedText(a.langOf(r), app, err), !noAnswer(err) && (!errors.As(err, &ae) || ae.Status >= 500)
 }
 
 // failedText is the sentence for an action that did not go through.

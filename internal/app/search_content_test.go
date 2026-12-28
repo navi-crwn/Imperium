@@ -452,13 +452,13 @@ func TestSettingsSubTabsShowOneGroupAtATime(t *testing.T) {
 	if !strings.Contains(sec, `<details class="tech`) || !strings.Contains(sec, "<code>alerts.server_error_email</code>") || strings.Contains(sec, "<code>turnstile</code>") {
 		t.Error("the alerts group does not end with its own technical fold")
 	}
-	// Saving returns to the sub-tab it came from.
+	// A save this app does not take comes back with the same sub-tab open (one that goes through: settings_changed_test.go).
 	res, err := e.noFollow().PostForm(e.srv.URL+"/apps/linkhop/settings", url.Values{"group": {"alerts"}, "t_alerts.server_error_email": {"string"}, "s_alerts.server_error_email": {"a@example.test"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loc := res.Header.Get("Location"); loc != "/apps/linkhop/settings?group=alerts" {
-		t.Errorf("save went to %q", loc)
+	if p := body(res); res.StatusCode != 502 || !strings.Contains(p, `name="group" value="alerts"`) || !strings.Contains(p, `value="a@example.test"`) {
+		t.Errorf("after a refused save: %d, the sub-tab or the typed address is gone", res.StatusCode)
 	}
 	res, _ = e.noFollow().PostForm(e.srv.URL+"/apps/linkhop/settings", url.Values{"group": {"x/../y"}})
 	if loc := res.Header.Get("Location"); loc != "/apps/linkhop/settings" {

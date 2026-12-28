@@ -20,11 +20,14 @@ func TestSettingsSaveOnlyWhatChanged(t *testing.T) {
 	e := newAnnEnv(t, "owner")
 	waitRegistrySynced(t, e.a, e.hop)
 	var sent []map[string]any
-	mb := "2500000"
+	mb, refuse := "2500000", 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/hop/manifest":
 			_, _ = w.Write([]byte(`{"ok":true,"data":{"app":"pixelhop","settings_schema":[{"key":"read_only","type":"bool"}]}}`))
+		case refuse == 503 || refuse == 422 && r.Method == "PUT":
+			w.WriteHeader(refuse)
+			_, _ = w.Write([]byte(`{"ok":false,"error":"bad_params","message":"ratio goes from 0 to 1"}`))
 		case r.URL.Path == "/hop/settings" && r.Method == "PUT":
 			b, _ := io.ReadAll(r.Body)
 			var m map[string]any
@@ -82,15 +85,39 @@ func TestSettingsSaveOnlyWhatChanged(t *testing.T) {
 	mb, sent = "300", nil
 	v = form()
 	v.Set("s_max_upload_mb", "50")
-	_, loc, _ = e.post(t, "/apps/pixelhop/settings", v)
-	if _, p := e.get(t, loc); len(sent) != 0 || !strings.Contains(p, "somebody else changed this") || !strings.Contains(p, ": 300.") {
-		t.Errorf("another admin's value was overwritten: %+v", sent)
+	v.Set("s_ratio", "0.75")
+	v.Set("s_announcement", "Typed for ten minutes")
+	v.Set("s_read_only", "1")
+	code, _, page := e.post(t, "/apps/pixelhop/settings", v)
+	if code != 409 || len(sent) != 0 || !strings.Contains(page, "somebody else changed this") || !strings.Contains(page, ": 300.") {
+		t.Errorf("%d, another admin's value was overwritten: %+v", code, sent)
 	}
-	_, page = e.get(t, "/apps/pixelhop/settings") // opened again, it can be saved
-	v = form()
-	v.Set("s_max_upload_mb", "50")
-	if e.post(t, "/apps/pixelhop/settings", v); len(sent) != 1 || sent[0]["max_upload_mb"] != "50" {
-		t.Errorf("after opening the page again: %+v", sent)
+	// Everything that was typed is still in the form, next to the value the setting has now, and the page knows it is not saved.
+	for _, want := range []string{`name="s_max_upload_mb" value="50"`, `name="o_max_upload_mb" value="300"`, "The setting is now: 300", `name="s_ratio" value="0.75"`, "The setting is now: 0.25",
+		"Typed for ten minutes</textarea>", `name="s_read_only" value="1" checked`, `data-unsaved role="status"`, `id="sg-limits"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("after the refusal the page lacks %s", want)
+		}
+	}
+	if !regexp.MustCompile(`<a class="set-tab on dirty"[^>]* id="st-limits"`).MatchString(page) {
+		t.Error("the sub-tab with the changed setting is not the open one")
+	}
+	v = form() // sent once more as it is shown
+	v.Set("s_announcement", "Typed for ten minutes")
+	v.Set("s_read_only", "1")
+	v.Set("group", "limits")
+	if _, loc, _ := e.post(t, "/apps/pixelhop/settings", v); loc != "/apps/pixelhop/settings?group=limits" || len(sent) != 1 || len(sent[0]) != 4 || sent[0]["max_upload_mb"] != "50" || sent[0]["announcement"] != "Typed for ten minutes" {
+		t.Errorf("saved again: %+v", sent)
+	}
+
+	// The app refuses, or is gone altogether: the typed text stays too.
+	refuse = 422
+	if code, _, page = e.post(t, "/apps/pixelhop/settings", v); code != 502 || !strings.Contains(page, "0 to 1") || !strings.Contains(page, "Typed for ten minutes</textarea>") {
+		t.Errorf("after a refusal by the app: %d", code)
+	}
+	refuse = 503
+	if code, _, page = e.post(t, "/apps/pixelhop/settings", v); code != 502 || !strings.Contains(page, "Typed for ten minutes</textarea>") || !strings.Contains(page, "When you opened the page it was") {
+		t.Errorf("with the app out of order: %d", code)
 	}
 }
 

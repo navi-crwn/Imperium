@@ -22,7 +22,7 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - **Activity log, search and pages.** Find a line by who, what, the item or the reason. The HOP ID tab finds the lines about one id. Previous and Next lead through the whole log.
 
 ### Changed
-- **IP addresses.** Only owners and admins see the address of an uploader, a reporter or somebody who signed in. Moderators, support and the admin of one app no longer find it in the technical details, the Sessions tab, the activity log or the list of blocked addresses.
+- **IP addresses.** Only owners and admins see the address of an uploader, a reporter or somebody who signed in. Moderators, support and the admin of one app no longer find it in the technical details, the Sessions tab, the activity log or the list of blocked addresses. An address that somebody typed into a reason reads [IP] for them.
 - **All pages, waiting time.** A page waits about 5 seconds for all apps together, then shows what it has and names the app that could not be read. This used to be up to 15 seconds for each app. An app that did not answer is not asked again for 30 seconds, so the next click does not wait too; Try again asks at once.
 - **Actions, no answer.** When an app does not answer an action in time, the message says that it may have been carried out and links to the page where you can check. The activity log shows "No answer" for it. If nothing was sent, the message says that nothing was changed.
 - **Bulk actions.** A bulk action stops at the first item without an answer and after one minute. The message says how many were done and how many were not sent, and the activity log lists the ones that were not sent.
@@ -49,7 +49,7 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - **Reports, NoteHop.** Each report names the note and links to it, and the takedown dialog says what is deleted with it. The column was empty before.
 - **update.sh, database not found.** When the folder of the database could not be reached, or IMPERIUM_DB was missing from .env, the script said there was no database yet and went on without a copy. It now says so only when that is certain and stops otherwise. Without IMPERIUM_DB it copies imperium.db, which is what the program uses.
 - **uninstall.sh --purge.** Without IMPERIUM_DB in .env it left the database behind. It now deletes imperium.db, and names the path when the database is not found there.
-- **Reports, Announcements and Feedback, long texts.** A long reason, title or message now wraps, so the date and the action menu stay on the screen. An app's own Reports page shows the whole reason.
+- **Reports, Announcements and Feedback, long texts.** A long reason, title or message now wraps, so the date and the action menu stay on the screen. An app's own Reports page shows the whole reason, and so does the activity log, where one long reason used to push the result off the screen for every line.
 - **Phones.** Reports and pages of people or files with a long name are no longer wider than the screen, and lists such as blocked addresses, apps, problems and an app's newest items are shown as cards.
 - **Keyboard and contrast.** Closing the window of an action puts you back on the Actions menu it came from. Chips and warning numbers have enough contrast in the light theme. A chart is one stop for screen readers, with its values in the table below it.
 - **Keyboard focus and high contrast.** The button, field or menu item you are on has a solid line around it in every theme; it was a faint shadow. With the system's high contrast colours the current tab, switches, the menu button and the state of an app can be seen again.
@@ -60,7 +60,8 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - **Page of an item, lists under More.** Fields, states and options have a name in your language, such as "Can be opened at most", "Frozen" or "Scheduled". Dates, sizes and lists read like the rest of the page, and an album links to its page. Many of them were English code names with the date or list as raw data.
 - **Previews that cannot be loaded.** A neutral placeholder says so, for example when PixelHop does not hand out the pictures of a suspended account. You used to see the browser's broken picture.
 - **An app's dashboard, open reports.** The list names what was reported and links to it. For PixelHop and NoteHop the links were empty.
-- **Lists on a small laptop.** The name of an item or person stays readable. With long columns next to it, it shrank to two letters. Long user names, column headings and status chips take a second line.
+- **Settings, a save that does not go through.** The form keeps everything you typed when somebody else changed the same setting in the meantime, when the app refuses a value, or when it does not answer. Next to each field it says what the setting is now. The typed text used to be gone.
+- **Lists on a small laptop.** The name of an item or person stays readable. With long columns next to it, it shrank to two letters. Long names, titles, column headings and status chips take a second line. A list that still does not fit is shown as cards with all values, so the action button is never cut off.
 - **Browser tab and app names.** The tab names the item and the page in your language. Announcements and Problems write LinkHop where they used to say linkhop.
 - **Screen readers.** Every column, link and page has a name of its own, and a page has one main heading.
 - **Numbers of a million or more.** They are written in full in settings, reports and links. They used to read 1e+06, also when a setting was saved.
@@ -69,7 +70,7 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - **Feedback, pages.** Previous goes back one page from any page, and the page number stays right. From the third page on it used to jump to the first.
 - **Sign-in after the session has ended.** Saving a form after the session had ended led to an error page once you had signed in. You now return to the page with the form and are told that nothing was sent.
 - **Telegram, an app that is already down.** An app that was down before Imperium started, for example after the server was restarted, was never reported. It is now reported after the second failed check, and once only.
-- **IMPERIUM_ALIASES.** The alias also covers the author of an announcement, the HOP ID tab of the activity log, admin notes and a person's activity. An account with an alias can be deleted: the dialog asked for the alias and then refused it.
+- **IMPERIUM_ALIASES.** The alias also covers the author of an announcement, the HOP ID tab of the activity log, admin notes, a person's activity, and names inside reasons in Imperium's own log. An account with an alias can be deleted: the dialog asked for the alias and then refused it.
 - **More, blocked addresses.** For PixelHop the page no longer offers an end date or "Stop watching": PixelHop blocks an address for good and has no watch list. Every action there now needs a reason, and an action the app does not have is not sent.
 - **Content, NoteHop.** The first words of a public note were used as the address of a picture, which gave a broken picture and put those words in the server's log. A note no longer links to a page that is gone because it has expired or was read as often as allowed.
 - **Reports, people and bio blocks.** A finding about a person links to that person. A finding about one block of a bio page has no link. Both used to lead to a page that was not found.
@@ -77,7 +78,7 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - **Content, after a takedown.** After a takedown, or after blocking an uploader's address, you return to the list. Imperium used to open the page of the deleted item, which was not found.
 - **People, somebody with a role.** An admin no longer gets Suspend, Activate and Delete for a person who holds a role. HOP ID keeps those for the owner, so the buttons could only fail. Signing the person out and revoking API keys still work.
 - **Menu for an admin of one app.** Content and Reports are left out of the menu when the app has neither, as with FileHop and PayHop. The links led to a page that was not found.
-- **A person, on a phone.** Sign-ins and API keys show as cards with the full text. The names and dates used to be cut off.
+- **A person, on a phone.** Sign-ins and API keys show as cards with the full text. The names and dates used to be cut off. The latest links are cards too, and a long address no longer makes My account wider than the screen.
 - **Foot of the page.** The version reads v1.4.0. It used to read vv1.4.0.
 - **Pages an older app does not have.** Content, Reports, Settings and the pages under More say that the app does not offer them. They used to say that an item had been deleted.
 - **Indonesian, German and Spanish texts.** Every text says kamu, du and tú. A few still used Anda, Sie and usted.
