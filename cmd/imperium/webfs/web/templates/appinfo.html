@@ -1,7 +1,7 @@
 {{template "head" .}}{{template "top" .}}
 {{$h := .Data.Health}}
 <div class="app-head"><img class="app-mark" src="{{appMark .Data.App.Slug}}" alt="" width="32" height="32"><div><h1>{{.Data.App.Name}}</h1>
-  <p class="small muted dash-meta"><span class="dot {{if eq $h.Status "maint"}}maint{{else if $h.OK}}ok{{else if $h.Known}}bad{{end}}"></span>{{healthLine $h}}</p></div></div>
+  <p class="small muted dash-meta"><span class="dot {{healthDot $h}}"></span>{{healthLine $h}}</p></div></div>
 <div class="note"><p>{{t "appinfo.no_admin"}}</p>{{if and $h.Known (not $h.OK)}}<p>{{printf (t "appinfo.down") .Data.App.Name}}</p>{{end}}</div>
 <p class="row mt14"><a class="btn primary" href="/apps/{{.Data.App.Slug}}?refresh=1">{{t "appinfo.retry"}}</a>{{if webURL .Data.App.URL}} <a class="btn" href="{{.Data.App.URL}}" target="_blank" rel="noopener noreferrer">{{t "appinfo.open_site"}} ↗</a>{{end}} <a class="btn ghost" href="/apps">← {{t "nav.apps"}}</a></p>
 {{if .Owner}}{{with $h.Detail}}<details class="tech mt14"><summary>{{t "err.tech"}}</summary><pre class="mono">{{.}}</pre></details>{{end}}{{end}}

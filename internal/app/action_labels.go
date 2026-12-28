@@ -22,7 +22,7 @@ var actionLabels = map[string][9]string{
 	"confirm":          {"Confirm", "确认", "Bestätigen", "Konfirmasi", "確認する", "Confirmar", "Confirmar", "Confirmer", "Подтвердить"},
 	"restore":          {"Restore", "恢复", "Wiederherstellen", "Pulihkan", "復元する", "Restaurar", "Restaurar", "Restaurer", "Восстановить"},
 	"mark_nsfw":        {"Mark adult", "标记为成人内容", "Als Inhalt für Erwachsene markieren", "Tandai dewasa", "成人向けにする", "Marcar como adulto", "Marcar como adulto", "Marquer comme adulte", "Пометить как 18+"},
-	"unmark_nsfw":      {"Remove adult label", "移除成人标记", "Erwachsenen-Kennzeichnung entfernen", "Hapus label dewasa", "成人向けラベルを外す", "Remover rótulo adulto", "Quitar etiqueta de adulto", "Retirer l'étiquette adulte", "Снять пометку 18+"},
+	"unmark_nsfw":      {"Remove content warning", "移除内容警告", "Inhaltswarnung entfernen", "Hapus peringatan konten", "コンテンツ警告を外す", "Remover aviso de conteúdo", "Quitar aviso de contenido", "Retirer l'avertissement", "Снять предупреждение"},
 	"mark_sensitive":   {"Mark sensitive", "标记为敏感内容", "Als sensibel markieren", "Tandai sensitif", "センシティブにする", "Marcar como sensível", "Marcar como sensible", "Marquer comme sensible", "Пометить как чувствительный"},
 	"unmark_sensitive": {"Remove sensitive label", "移除敏感标记", "Sensibel-Kennzeichnung entfernen", "Hapus label sensitif", "センシティブラベルを外す", "Remover rótulo sensível", "Quitar etiqueta de sensible", "Retirer l'étiquette sensible", "Снять пометку чувствительного"},
 	"clear_custom_css": {"Clear custom CSS", "清除自定义 CSS", "Eigenes CSS löschen", "Hapus CSS kustom", "カスタム CSS を削除", "Limpar CSS personalizado", "Borrar CSS personalizado", "Effacer le CSS personnalisé", "Очистить свой CSS"},
@@ -35,7 +35,7 @@ var actionLabels = map[string][9]string{
 	"suspend":          {"Suspend", "暂停账号", "Sperren", "Tangguhkan", "停止する", "Suspender", "Suspender", "Suspendre", "Приостановить"},
 	"activate":         {"Activate", "恢复账号", "Entsperren", "Aktifkan akun", "有効化する", "Reativar conta", "Reactivar cuenta", "Réactiver", "Активировать"},
 	"revoke_sessions":  {"Sign out everywhere", "退出所有设备", "Überall abmelden", "Keluarkan dari semua sesi", "すべてのセッションからログアウト", "Sair de todas as sessões", "Cerrar todas las sesiones", "Déconnecter partout", "Выйти на всех устройствах"},
-	"revoke_tokens":    {"Revoke API tokens", "撤销 API 令牌", "API-Token widerrufen", "Cabut token API", "API トークンを取り消す", "Revogar tokens de API", "Revocar tokens de API", "Révoquer les jetons API", "Отозвать API-токены"},
+	"revoke_tokens":    {"Revoke API keys", "撤销 API 密钥", "API-Schlüssel widerrufen", "Cabut kunci API", "API キーを取り消す", "Revogar chaves de API", "Revocar claves de API", "Révoquer les clés API", "Отозвать API-ключи"},
 	"ban":              {"Ban", "封禁", "Bannen", "Blokir", "ブロック", "Banir", "Bloquear", "Bannir", "Забанить"},
 	"remove":           {"Remove", "移除", "Entfernen", "Hapus dari daftar", "取り除く", "Remover", "Quitar", "Retirer", "Убрать"},
 	"release":          {"Release", "释放", "Freigeben", "Lepaskan", "解放", "Liberar", "Liberar", "Libérer", "Освободить"},
@@ -55,7 +55,7 @@ func actionLabel(l, action string) string {
 
 func confirmAction(action string) bool {
 	switch action {
-	case "delete", "purge", "takedown", "ban_ip", "suspend", "disable", "hide", "unpublish", "unpublish_page", "transfer", "clear_custom_css", "resolve", "confirm", "freeze", "set_expiry", "release_slug":
+	case "delete", "purge", "takedown", "ban_ip", "suspend", "disable", "hide", "unpublish", "unpublish_page", "transfer", "clear_custom_css", "resolve", "confirm", "freeze", "set_expiry", "release_slug", "mark_nsfw", "mark_sensitive", "disable_watch":
 		return true
 	}
 	return false

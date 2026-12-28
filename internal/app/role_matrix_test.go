@@ -1,6 +1,8 @@
 package app
 
 import (
+	"encoding/json"
+	"net/http"
 	"net/url"
 	"os"
 	"strconv"
@@ -40,6 +42,15 @@ func TestRoleMatrix(t *testing.T) {
 		hop := newFakeHop(t)
 		a, srv := newApp(t, hop)
 		defer srv.Close()
+		hop.pxmux.HandleFunc("GET /hop/users/26", func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(`{"ok":true,"data":{"sub":"26","username":"rani","status":"active"}}`))
+		})
+		hop.pxmux.HandleFunc("POST /hop/users/26/actions", func(w http.ResponseWriter, r *http.Request) {
+			var m map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&m)
+			hop.actions = append(hop.actions, m)
+			_, _ = w.Write([]byte(`{"ok":true,"data":{}}`))
+		})
 		hop.ticket = scopedTicket("27", "mx"+strconv.Itoa(i), role)
 		c := client(t)
 		body(login(t, c, srv))
@@ -63,7 +74,7 @@ func TestRoleMatrix(t *testing.T) {
 			// server goroutines while this test goroutine snapshots them.
 			hop.actions = nil
 			hop.resetUpstreamCounters()
-			form := url.Values{"action": {row.action}, "reason": {"matrix"}, "text": {"matrix"}}
+			form := url.Values{"action": {row.action}, "reason": {"matrix"}, "text": {"matrix"}, "s_announcement": {"matrix"}}
 			res, err := c.PostForm(srv.URL+row.path, form)
 			if err != nil {
 				t.Fatal(err)

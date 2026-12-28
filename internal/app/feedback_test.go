@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/url"
@@ -445,14 +446,14 @@ func TestFeedbackHubDownOldAndGone(t *testing.T) {
 	ids := e.seedFeedback()
 	e.hop.fb.FailWith(&fakehub.ErrSpec{Status: 500, Code: "server_error", Message: "boom"})
 	code, page := e.get(t, "/feedback")
-	if code != 200 || !strings.Contains(page, "HOP ID could not be reached") {
+	if code != 200 || !strings.Contains(page, "HOP ID ran into a problem") {
 		t.Errorf("hub down: list %d", code)
 	}
 	if code, _ := e.get(t, "/"); code != 200 {
 		t.Errorf("another page failed while the hub is down: %d", code)
 	}
 	code, page = e.get(t, fmt.Sprintf("/feedback/%d", ids.px))
-	if code != 502 || !strings.Contains(page, "HOP ID could not be reached") {
+	if code != 502 || !strings.Contains(page, "HOP ID ran into a problem") {
 		t.Errorf("hub down: detail %d", code)
 	}
 	e.hop.fb.FailWith(nil)
@@ -633,4 +634,40 @@ func TestFeedbackSenderNameFollowsAliases(t *testing.T) {
 	if strings.Contains(page, ">helena<") || !strings.Contains(page, "superadmin") {
 		t.Error("the report page shows the real sender name")
 	}
+}
+
+// Previous goes back one page, also from the third page and after a look at one report.
+func TestFeedbackPagesKeepTheirTrail(t *testing.T) {
+	e := newAnnEnv(t, "owner")
+	for i := range 80 {
+		e.hop.fb.Seed(fakehub.Report{App: "pixelhop", Kind: "problem", Status: "new", Message: fmt.Sprintf("Report number %02d", i+1)})
+	}
+	_, page := e.get(t, "/feedback")
+	for n := 2; n <= 4; n++ {
+		if _, page = e.get(t, linkIn(nextLink, page)); !strings.Contains(page, fmt.Sprintf("Page %d<", n)) {
+			t.Fatalf("page %d does not say its number", n)
+		}
+	}
+	report := regexp.MustCompile(`href="(/feedback/\d+\?[^"]*)"`).FindStringSubmatch(page)
+	if report == nil {
+		t.Fatal("no report on the last page")
+	}
+	_, one := e.get(t, html.UnescapeString(report[1]))
+	back := regexp.MustCompile(`href="(/feedback\?[^"]*prev=[^"]*)"`).FindStringSubmatch(one)
+	if back == nil {
+		t.Fatal("the report does not lead back to the same page")
+	}
+	_, page = e.get(t, html.UnescapeString(back[1]))
+	for n := 3; n >= 1; n-- {
+		if _, page = e.get(t, linkIn(prevLink, page)); !strings.Contains(page, fmt.Sprintf("Page %d<", n)) {
+			t.Fatalf("Previous does not lead to page %d", n)
+		}
+	}
+}
+
+// fbClear forgets every count, as a restart does.
+func (a *App) fbClear() {
+	a.fb.mu.Lock()
+	a.fb.m = nil
+	a.fb.mu.Unlock()
 }

@@ -328,7 +328,7 @@ func TestUndoAfterSuspendAndReports(t *testing.T) {
 	if m == nil || m[1] != "/users/26/actions" || m[2] != "activate" {
 		t.Fatalf("no Activate undo after suspend: %q", m)
 	}
-	if !strings.Contains(page, "API tokens taken away with the suspension stay revoked.") {
+	if !strings.Contains(page, "The API keys deleted with the suspension don&#39;t come back.") {
 		t.Error("the notice should say the tokens stay revoked")
 	}
 	// LinkHop's visitor reports can be reopened, so closing one offers Undo; PixelHop has no reopen.
@@ -372,17 +372,17 @@ func TestUndoOfferExpires(t *testing.T) {
 }
 
 func TestSettingLabelsAndHelp(t *testing.T) {
-	if got := setLabel("en", "seo.page_setting_0"); got != "Page setting 0" {
+	if got := setLabel("en", "x", "seo.page_setting_0"); got != "Page setting 0" {
 		t.Errorf("unknown key label = %q", got)
 	}
-	if got := setLabel("id", "guest_uploads"); got != "Unggah tanpa akun" {
+	if got := setLabel("id", "x", "guest_uploads"); got != "Unggah tanpa akun" {
 		t.Errorf("known key label = %q", got)
 	}
 	help, env := setHelp("Largest picture, in MB (PIXELHOP_MAX_UPLOAD_MB)")
 	if help != "Largest picture, in MB" || env != "PIXELHOP_MAX_UPLOAD_MB" {
 		t.Errorf("setHelp = %q %q", help, env)
 	}
-	g := settingGroups("en", []SettingDef{{Key: "zzz"}, {Key: "seo_title"}, {Key: "abuse.threshold_disable"}, {Key: "custom.thing"}})
+	g := settingGroups("en", "x", []SettingDef{{Key: "zzz"}, {Key: "seo_title"}, {Key: "abuse.threshold_disable"}, {Key: "custom.thing"}})
 	var titles []string
 	for _, x := range g {
 		titles = append(titles, x.Title)
@@ -452,13 +452,13 @@ func TestSettingsSubTabsShowOneGroupAtATime(t *testing.T) {
 	if !strings.Contains(sec, `<details class="tech`) || !strings.Contains(sec, "<code>alerts.server_error_email</code>") || strings.Contains(sec, "<code>turnstile</code>") {
 		t.Error("the alerts group does not end with its own technical fold")
 	}
-	// Saving returns to the sub-tab it came from.
+	// A save this app does not take comes back with the same sub-tab open (one that goes through: settings_changed_test.go).
 	res, err := e.noFollow().PostForm(e.srv.URL+"/apps/linkhop/settings", url.Values{"group": {"alerts"}, "t_alerts.server_error_email": {"string"}, "s_alerts.server_error_email": {"a@example.test"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loc := res.Header.Get("Location"); loc != "/apps/linkhop/settings?group=alerts" {
-		t.Errorf("save went to %q", loc)
+	if p := body(res); res.StatusCode != 502 || !strings.Contains(p, `name="group" value="alerts"`) || !strings.Contains(p, `value="a@example.test"`) {
+		t.Errorf("after a refused save: %d, the sub-tab or the typed address is gone", res.StatusCode)
 	}
 	res, _ = e.noFollow().PostForm(e.srv.URL+"/apps/linkhop/settings", url.Values{"group": {"x/../y"}})
 	if loc := res.Header.Get("Location"); loc != "/apps/linkhop/settings" {

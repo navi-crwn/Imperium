@@ -35,6 +35,7 @@ const lhOwnSecret = "linkhop-own-secret-that-is-long-enough-1"
 
 // fakeHop plays HOP ID: issues tickets, answers the admin API, records calls.
 type fakeHop struct {
+	audit          func(url.Values) string // the answer of GET /audit; empty when nil
 	srv            *httptest.Server
 	px             *httptest.Server // PixelHop, an app with its own admin API
 	pxmux          *http.ServeMux
@@ -43,16 +44,18 @@ type fakeHop struct {
 	protectedUser  bool
 	contentQueries []string
 	nonces         hopproto.Nonces
-	pxReports      string                         // overrides PixelHop's /hop/reports answer when set
-	member         func(sub string) (int, string) // HOP ID's answer for GET /api/hop/users/{sub}; nil means 404 not_found
-	searchLabel    string                         // overrides the label of the user hit in /api/hop/search
-	memberCalls    []string                       // the subs Imperium asked about
-	statsCalls     int                            // how often HOP ID's /stats was asked
-	failAction     string                         // an action name HOP ID refuses with a 500 (empty: none)
-	ann            *fakehub.Store                 // HOP ID's announcements (the contract in docs/announcements-contract.md)
-	fb             *fakehub.Feedback              // HOP ID's feedback inbox (the routes of /api/hop/feedback)
-	users          func(q url.Values) string      // overrides HOP ID's answer for GET /api/hop/users when set
-	stall          atomic.Bool                    // makes HOP ID's /stats and PixelHop's health and reports hang until the caller gives up
+	pxReports      string                                                   // overrides PixelHop's /hop/reports answer when set
+	member         func(sub string) (int, string)                           // HOP ID's answer for GET /api/hop/users/{sub}; nil means 404 not_found
+	searchLabel    string                                                   // overrides the label of the user hit in /api/hop/search
+	memberCalls    []string                                                 // the subs Imperium asked about
+	statsCalls     int                                                      // how often HOP ID's /stats was asked
+	failAction     string                                                   // an action name HOP ID refuses with a 500 (empty: none)
+	ann            *fakehub.Store                                           // HOP ID's announcements (the contract in docs/announcements-contract.md)
+	fb             *fakehub.Feedback                                        // HOP ID's feedback inbox (the routes of /api/hop/feedback)
+	users          func(q url.Values) string                                // overrides HOP ID's answer for GET /api/hop/users when set
+	hang           atomic.Pointer[func(*http.Request) bool]                 // requests that get no answer; an action is carried out first
+	queueHealth    atomic.Pointer[func(http.ResponseWriter, *http.Request)] // overrides HOP ID's health answer when set
+	stall          atomic.Bool                                              // makes HOP ID's /stats and PixelHop's health and reports hang until the caller gives up
 
 	// mu guards the fields below. The handlers run on the fake servers'
 	// goroutines (including the sign-in's background registry sync) while the
@@ -167,6 +170,13 @@ func newFakeHop(t *testing.T) *fakeHop {
 				_, _ = w.Write([]byte(`{"ok":false,"error":"` + err.Error() + `"}`))
 				return
 			}
+			if f.hangs(r) {
+				if r.Method != http.MethodGet {
+					h(httptest.NewRecorder(), r, body)
+				}
+				<-r.Context().Done()
+				return
+			}
 			h(w, r, body)
 		}
 	}
@@ -248,6 +258,10 @@ func newFakeHop(t *testing.T) *fakeHop {
 		_, _ = w.Write([]byte(`{"ok":true,"data":{"kpi":{"users":74,"open_reports":2},"series":{"signups":[["2026-10-20",1],["2026-10-21",3]],"clicks":[["2026-10-20",10]]}}}`))
 	}))
 	mux.HandleFunc("GET /api/hop/health", api(func(w http.ResponseWriter, r *http.Request, _ []byte) {
+		if h := f.queueHealth.Load(); h != nil {
+			(*h)(w, r)
+			return
+		}
 		_, _ = w.Write([]byte(`{"ok":true,"data":{"app":"linkhop","version":"abc123","db":"ok"}}`))
 	}))
 	mux.HandleFunc("GET /api/hop/search", api(func(w http.ResponseWriter, r *http.Request, _ []byte) {
@@ -317,6 +331,10 @@ func newFakeHop(t *testing.T) *fakeHop {
 		_, _ = w.Write([]byte(`{"ok":true,"data":{}}`))
 	}))
 	mux.HandleFunc("GET /api/hop/audit", api(func(w http.ResponseWriter, r *http.Request, _ []byte) {
+		if f.audit != nil {
+			_, _ = w.Write([]byte(f.audit(r.URL.Query())))
+			return
+		}
 		_, _ = w.Write([]byte(`{"ok":true,"data":[]}`))
 	}))
 	pxmux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ok")) })
@@ -335,8 +353,29 @@ func (f *fakeHop) stalling(h http.Handler) http.Handler {
 			}
 			return
 		}
+		if f.hangs(r) {
+			if r.Method != http.MethodGet {
+				h.ServeHTTP(httptest.NewRecorder(), r)
+			}
+			<-r.Context().Done()
+			return
+		}
 		h.ServeHTTP(w, r)
 	})
+}
+
+// hangs says whether f.hang picks this request; hangOn sets it (nil: everybody answers again).
+func (f *fakeHop) hangs(r *http.Request) bool {
+	pick := f.hang.Load()
+	return pick != nil && (*pick)(r)
+}
+
+func (f *fakeHop) hangOn(pick func(*http.Request) bool) {
+	if pick == nil {
+		f.hang.Store(nil)
+		return
+	}
+	f.hang.Store(&pick)
 }
 
 func newApp(t *testing.T, hop *fakeHop) (*App, *httptest.Server) {
@@ -353,19 +392,34 @@ func newApp(t *testing.T, hop *fakeHop) (*App, *httptest.Server) {
 	}
 	srv := httptest.NewServer(a.Handler())
 	a.cfg.BaseURL = srv.URL
+	testApps.Store(srv.URL, a)
+	t.Cleanup(func() { testApps.Delete(srv.URL) })
 	return a, srv
 }
+
+// testApps is the app behind a test server's address.
+var testApps sync.Map
 
 func client(t *testing.T) *http.Client {
 	jar, _ := cookiejar.New(nil)
 	return &http.Client{Jar: jar}
 }
 
+// login signs in and waits for the copy of HOP ID's app list, which a sign-in makes in the background: a page asked for
+// right after it found no apps on a busy machine.
 func login(t *testing.T, c *http.Client, srv *httptest.Server) *http.Response {
 	t.Helper()
 	res, err := c.Get(srv.URL + "/auth/sso?next=/users")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if a, ok := testApps.Load(srv.URL); ok {
+		done := make(chan struct{})
+		go func() { a.(*App).syncs.Wait(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second): // a test in which HOP ID never answers
+		}
 	}
 	return res
 }
@@ -498,7 +552,7 @@ func TestHomeUserActionsAudit(t *testing.T) {
 	}
 	// a refused action shows the error and is logged as failed
 	res, _ = c.PostForm(srv.URL+"/users/26/actions", url.Values{"action": {"delete"}, "confirm": {"@rani"}, "ack": {"yes"}, "reason": {"test"}})
-	if b := body(res); !strings.Contains(b, "owner_protected") {
+	if b := body(res); !strings.Contains(b, "HOP ID keeps what belongs to the owner") {
 		t.Fatal("refusal should be shown")
 	}
 	audits, _ := a.db.Audits(t.Context(), 0, 10)
@@ -670,7 +724,7 @@ func TestContentModulesFollowTheManifest(t *testing.T) {
 	if b := body(res); !strings.Contains(b, "203.0.113.9") || !strings.Contains(b, "<th>Reason</th>") {
 		t.Fatal("extension table")
 	}
-	res, _ = c.PostForm(srv.URL+"/apps/linkhop/x/ip/actions", url.Values{"action": {"unban"}, "p_ip": {"203.0.113.9"}})
+	res, _ = c.PostForm(srv.URL+"/apps/linkhop/x/ip/actions", url.Values{"action": {"unban"}, "p_ip": {"203.0.113.9"}, "reason": {"typo"}})
 	body(res)
 	if len(extActions) != 1 || extActions[0]["params"].(map[string]any)["ip"] != "203.0.113.9" {
 		t.Fatalf("ext action: %+v", extActions)
@@ -706,8 +760,9 @@ func TestHealthFlipsSendTelegram(t *testing.T) {
 	a.cfg.TelegramToken, a.cfg.TelegramChat, a.cfg.TelegramAPI = "tok", "42", tg.URL
 	// first probe: nothing known yet, no alert
 	a.probeAndAlert(t.Context())
-	// HOP ID goes away: alert
+	// HOP ID goes away: alert after the second check
 	hop.srv.Close()
+	a.probeAndAlert(t.Context())
 	a.probeAndAlert(t.Context())
 	deadline := time.Now().Add(3 * time.Second)
 	for len(got()) == 0 && time.Now().Before(deadline) {
@@ -1014,7 +1069,7 @@ func TestUser360AppSummaries(t *testing.T) {
 	if !strings.Contains(b, "Not linked") {
 		t.Fatalf("pixelhop without the account should read as not linked: %s", b)
 	}
-	if !strings.Contains(b, "Could not reach this app") || !strings.Contains(b, "db_locked") {
+	if !strings.Contains(b, "NoteHop ran into a problem") || strings.Contains(b, "db_locked") {
 		t.Fatalf("a failing notehop must not look like an unlinked account: %s", b)
 	}
 }

@@ -10,6 +10,8 @@ ExecStart=/usr/local/bin/imperium
 WorkingDirectory=/var/lib/imperium
 Restart=on-failure
 RestartSec=3
+# the database holds the secrets of every app
+UMask=0077
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true

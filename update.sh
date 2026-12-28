@@ -76,30 +76,44 @@ confirm() {
 }
 # proceed "Question": like confirm (default no), but --yes means yes. For steps the person asked for by name.
 proceed() { [ "$YES" = 1 ] && return 0; confirm "$1" n; }
-rand_hex() { if have openssl; then openssl rand -hex "$1"; else LC_ALL=C tr -dc 'a-f0-9' </dev/urandom | head -c $(( $1 * 2 )); fi; }
+rand_hex() { if have openssl; then openssl rand -hex "$1"; else od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n'; fi; }
 
-# set_env FILE KEY VALUE: replace "KEY=" or "#KEY=" in place, or append.
+# set_env FILE KEY VALUE: replace "KEY=" in place, else "#KEY=", else append. A shell, systemd and Docker all read the file,
+# so anything but plain characters goes in quotes. The new text is made next to FILE and moved over it: FILE is never half written.
+_ENV_TMP=''
+cleanup_env_tmp() { [ -z "$_ENV_TMP" ] || rm -f "$_ENV_TMP"; _ENV_TMP=''; }
 set_env() {
-  local f="$1" k="$2" v="$3" tmp
-  case "$v" in *[[:space:]\#\"\$\\]*|'') v="\"$(printf '%s' "$v" | sed 's/[\\"$]/\\&/g')\"" ;; esac
-  tmp="$(mktemp)"
-  if grep -qE "^#?[[:space:]]*${k}=" "$f" 2>/dev/null; then
-    awk -v k="$k" -v v="$v" 'BEGIN{d=0} { if (!d && $0 ~ "^#?[ \t]*" k "=") { print k "=" v; d=1 } else print }' "$f" >"$tmp"
-  else
-    cat "$f" >"$tmp" 2>/dev/null || true; printf '%s=%s\n' "$k" "$v" >>"$tmp"
-  fi
-  cat "$tmp" >"$f"; rm -f "$tmp"
+  local f="$1" k="$2" v="$3" p
+  case "$v" in ''|*[!A-Za-z0-9_./:@%+,=-]*) v="\"$(printf '%s' "$v" | sed 's/[\\"$`]/\\&/g')\"" ;; esac
+  if [ -L "$f" ]; then f="$(readlink -f "$f")" || return 1; fi   # the file a link points to, not the link
+  _ENV_TMP="$(umask 077; mktemp "$f.XXXXXX")" || return 1
+  if [ -f "$f" ]; then cp -p "$f" "$_ENV_TMP" 2>/dev/null || chmod 600 "$_ENV_TMP"; fi   # same owner, group and mode
+  # a line in use comes before one behind a #, which may be a sentence about the setting
+  p="^$k="; grep -q "$p" "$f" 2>/dev/null || p="^#[ \t]*$k="
+  # through the environment: awk -v would eat the backslashes
+  { cat "$f" 2>/dev/null || true; } | ENV_K="$k" ENV_V="$v" ENV_P="$p" awk '
+    !d && $0 ~ ENVIRON["ENV_P"] { print ENVIRON["ENV_K"] "=" ENVIRON["ENV_V"]; d = 1; next } { print }
+    END { if (!d) print ENVIRON["ENV_K"] "=" ENVIRON["ENV_V"] }' >"$_ENV_TMP" || { cleanup_env_tmp; return 1; }
+  mv -f "$_ENV_TMP" "$f" || { cleanup_env_tmp; return 1; }
+  _ENV_TMP=''
 }
-get_env() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -1 | sed 's/^"//; s/"$//'; }
+# get_env FILE KEY: the reverse of set_env. No file or no key gives nothing, and never an error: under "set -e" and
+# "pipefail" that would end the script without a word.
+get_env() {
+  [ -f "$1" ] || return 0
+  sed -n "s/^$2=//p" "$1" 2>/dev/null | sed -e '1!d; /^"/!b' -e 's/^"//; s/"$//; s/\\\(["$`\\]\)/\1/g'
+}
 
+# Knock first: lsof does not show a port that a program of another user (Docker) has. In a pipe every reader reads to the
+# end: "grep -q" or "head" that stops early makes the writer fail, and with "pipefail" the whole line.
 port_free() {
+  (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null && return 1
   if have lsof; then ! lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
-  elif have ss; then ! ss -ltn "sport = :$1" 2>/dev/null | grep -q LISTEN
-  else ! (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; fi
+  elif have ss; then ! ss -ltn "sport = :$1" 2>/dev/null | grep LISTEN >/dev/null; fi
 }
 free_port() { local p="$1"; while ! port_free "$p"; do p=$((p + 1)); done; echo "$p"; }
 disk_free_mb() { df -Pm "${1:-.}" 2>/dev/null | awk 'NR==2{print $4}'; }
-version_ge() { [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -1)" = "$2" ]; }  # version_ge HAVE NEED
+version_ge() { [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | sed -n 1p)" = "$2" ]; }  # version_ge HAVE NEED
 open_url() { if have open; then open "$1" >/dev/null 2>&1 || true; elif have xdg-open; then xdg-open "$1" >/dev/null 2>&1 || true; else say "   $1"; fi; }
 
 # After a good install: one question, never silent, never repeated, nothing sent anywhere.
@@ -143,11 +157,11 @@ main() {
 # ---------------------------------------------------------------------------
 # Update Imperium (Go): a copy of its database, the new code, a rebuild.
 # ---------------------------------------------------------------------------
-FORCE=0
+FORCE=0; NOBACKUP=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    -y|--yes) YES=1 ;; --dry-run) DRY=1 ;; --force) FORCE=1 ;;
-    -h|--help) say "Usage: ./update.sh [--yes] [--force] [--dry-run]"; exit 0 ;;
+    -y|--yes) YES=1 ;; --dry-run) DRY=1 ;; --force) FORCE=1 ;; --no-backup) NOBACKUP=1 ;;
+    -h|--help) say "Usage: ./update.sh [--yes] [--force] [--no-backup] [--dry-run]"; exit 0 ;;
     *) bad "Unknown option: $1"; exit 2 ;;
   esac; shift
 done
@@ -163,13 +177,49 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ] && [ "$FORCE" = 0 ]; 
   die "You changed files here (listed above). Commit or stash them, or run ./update.sh --force."
 fi
 confirm "Update now? (a copy of the database is saved first)" y || { say "Nothing was changed."; exit 0; }
-DBF="$(get_env .env IMPERIUM_DB)"
-if [ -n "$DBF" ] && [ -f "$DBF" ] && [ "$DRY" = 0 ]; then
-  OLD_UMASK="$(umask)"; umask 077
-  mkdir -p backups; OUT="backups/imperium-$(date +%Y%m%d-%H%M%S).db"
-  if have sqlite3; then sqlite3 "$DBF" ".backup '$OUT'" && ok "Database copied to $OUT"; else cp "$DBF" "$OUT" && ok "Database copied to $OUT"; fi
-  umask "$OLD_UMASK"
-fi
+# The new version may change the database when it starts, so without a copy the update stops here.
+no_backup() {
+  # $1 = what went wrong. Only a person at the keyboard, or --no-backup, may say "go on".
+  warn "$1"
+  if [ "$NOBACKUP" = 1 ]; then warn "Going on without a database copy (--no-backup)."; return 0; fi
+  if [ "$YES" = 1 ] || [ "$INTERACTIVE" = 0 ]; then die "No database copy could be made, so nothing was changed. Make one yourself and run this again, or run ./update.sh --no-backup to continue without it."; fi
+  confirm "Continue without a database copy?" n || { say "Nothing was changed."; exit 0; }
+}
+backup_sqlite() {
+  local dbf="$1" out; out="backups/imperium-$(date +%Y%m%d-%H%M%S).db"
+  mkdir -p backups || { no_backup "The backups folder cannot be made."; return 0; }
+  chmod 700 backups 2>/dev/null || true
+  if have sqlite3; then
+    (umask 077; sqlite3 "$dbf" ".backup '$out'") || { rm -f "$out"; no_backup "Copying the database failed."; return 0; }
+    [ "$(sqlite3 "$out" 'PRAGMA integrity_check;' 2>/dev/null)" = ok ] || { rm -f "$out"; no_backup "The database copy did not pass its integrity check."; return 0; }
+  else
+    warn "sqlite3 is not installed, so the files are copied as they are. Stop Imperium first if it is running."
+    # what was written last may still be in the -wal file, so it belongs to the copy
+    (umask 077; cp "$dbf" "$out" && { [ ! -f "$dbf-wal" ] || cp "$dbf-wal" "$out-wal"; }) || { rm -f "$out" "$out-wal"; no_backup "Copying the database failed."; return 0; }
+  fi
+  ok "Database copied to $out"
+}
+# Where the database of the Imperium in folder $1 is. A path under /data may be one inside a container; the file is
+# then in the folder that compose.local.yml mounts there. When that is not known, /data/... is kept as it stands: it may
+# be a real folder here, but when no database is in it, nobody can say that there is none.
+find_db() {
+  local mnt; DB_UNSURE=0
+  FOUND_DB="$(get_env "$1/.env" IMPERIUM_DB)"; FOUND_DB="${FOUND_DB:-imperium.db}"   # the program's own default
+  case "$FOUND_DB" in /data/*)
+    mnt="$(sed -n 's#.*"\(.*\):/data".*#\1#p' "$1/compose.local.yml" 2>/dev/null | sed -n 1p)" || mnt=""
+    if [ -n "$mnt" ]; then FOUND_DB="$mnt/${FOUND_DB#/data/}"; else DB_UNSURE=1; fi ;;
+  esac
+  case "$FOUND_DB" in /*) ;; *) FOUND_DB="$1/${FOUND_DB#./}" ;; esac
+}
+# Only a folder that can be looked into, and that is surely the right one, can show that there is no database yet.
+no_db_yet() { [ "$DB_UNSURE" = 0 ] && [ -d "$(dirname "$1")" ] && [ -x "$(dirname "$1")" ]; }
+find_db "$SELF_DIR"; DBF="$FOUND_DB"
+if [ "$DRY" = 1 ]; then say "   (dry run) database copy skipped"
+elif [ "$NOBACKUP" = 1 ]; then no_backup "Database copy skipped."
+elif [ -f "$DBF" ]; then backup_sqlite "$DBF"
+elif no_db_yet "$DBF"; then warn "There is no database at $DBF, so there is nothing to copy. If it is on a disk or share that is not connected, connect that before you start Imperium: it would make an empty one."
+elif [ "$DB_UNSURE" = 1 ]; then no_backup "The .env says the database is $DBF, but it is not there. If that is a path inside a container, compose.local.yml does not say which folder it is on this computer."
+else no_backup "The database at $DBF cannot be reached from here (another user's folder, or a wrong IMPERIUM_DB in .env)."; fi
 git symbolic-ref -q HEAD >/dev/null || die "This checkout is not on a branch. Run:  git checkout main  and try again."
 step "Fetching the new version" git pull --ff-only
 VERSION="$(git describe --tags --always --dirty 2>/dev/null || echo dev)"

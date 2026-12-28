@@ -16,7 +16,10 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/navi-crwn/imperium/internal/fakehub"
@@ -41,13 +44,20 @@ var (
 
 func flagBool(n string, d bool, u string) *bool { return flag.Bool(n, d, u) }
 
-func jsonOut(w http.ResponseWriter, v any) { _ = json.NewEncoder(w).Encode(v) }
+// hanging holds the addresses of the apps that give no answer; /hang/<app>/on and /hang/<app>/off on HOP ID's address
+// switch it. staleQueue makes HOP ID report that its background jobs have stopped (/queue/stale, /queue/ok).
+var (
+	hanging    sync.Map
+	staleQueue atomic.Bool
+)
+
+func jsonOut(w http.ResponseWriter, v any) { _ = json.NewEncoder(w).Encode(lengthen(v)) }
 
 var ()
 
 func ok(w http.ResponseWriter, data any) {
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "data": data})
+	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "data": lengthen(data)})
 }
 
 // pageQ is page for a list the q parameter narrows (title, id or owner contain it), as the apps' content lists do.
@@ -75,7 +85,7 @@ func matchQ(rows []map[string]any, q string) []map[string]any {
 
 func page(w http.ResponseWriter, data any, total int) {
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "data": data, "page": map[string]any{"next": nil, "total": total}})
+	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "data": lengthen(data), "page": map[string]any{"next": nil, "total": total}})
 }
 
 // signed verifies the HOP signature with the given secret, then logs and serves.
@@ -89,6 +99,13 @@ func signed(sec string, h http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		log.Printf("%s %s actor=%s", r.Method, r.URL.RequestURI(), r.Header.Get("X-HOP-Actor"))
+		if on, _ := hanging.Load(r.Host); on == true {
+			if r.Method != http.MethodGet { // carried out, but the answer never comes
+				h(httptest.NewRecorder(), r)
+			}
+			<-r.Context().Done()
+			return
+		}
 		h(w, r)
 	}
 }
@@ -127,6 +144,19 @@ func laravelApp(hub bool) http.Handler {
 		}
 		http.NotFound(w, r)
 	})
+	m.HandleFunc("GET /hang/{app}/{state}", func(w http.ResponseWriter, r *http.Request) {
+		at := map[string]*string{"hub": addr, "linkhop": lhAddr, "pixelhop": pxAddr, "notehop": nhAddr, "filehop": fhAddr, "payhop": phAddr}[r.PathValue("app")]
+		if at == nil {
+			http.NotFound(w, r)
+			return
+		}
+		hanging.Store(*at, r.PathValue("state") == "on")
+		fmt.Fprintln(w, "ok")
+	})
+	m.HandleFunc("GET /queue/{state}", func(w http.ResponseWriter, r *http.Request) {
+		staleQueue.Store(r.PathValue("state") == "stale")
+		fmt.Fprintln(w, "ok")
+	})
 	m.HandleFunc("GET /sso/{app}", func(w http.ResponseWriter, r *http.Request) {
 		now := time.Now().Unix()
 		who := demoPeople[demoSub(r)]
@@ -152,7 +182,7 @@ func laravelApp(hub bool) http.Handler {
 	})
 	s("GET /api/hop/health", func(w http.ResponseWriter, r *http.Request) {
 		if hub {
-			ok(w, map[string]any{"app": "hub", "version": "hub-demo", "db": "ok"})
+			ok(w, map[string]any{"app": "hub", "version": "hub-demo", "db": "ok", "queue": map[bool]string{true: "stale", false: "ok"}[staleQueue.Load()]})
 			return
 		}
 		ok(w, map[string]any{"app": "linkhop", "version": "8a22b3d", "db": "ok"})
@@ -164,7 +194,7 @@ func laravelApp(hub bool) http.Handler {
 		}
 		ok(w, map[string]any{"app": "linkhop", "name": "LinkHop", "icon": "link", "capabilities": []string{"admin_api", "account_server", "reports", "settings", "search", "metrics"},
 			"content_types": []map[string]any{{"type": "link", "label": "Links", "actions": []string{"disable", "enable", "delete", "transfer", "rescan"}}, {"type": "bio", "label": "Bio pages", "actions": []string{"unpublish", "publish", "delete", "transfer"}}},
-			"extensions":    []string{"ip", "domains", "queue"}, "settings_schema": []map[string]any{{"key": "seo.site_title", "type": "string"}}})
+			"extensions":    []string{"ip", "domains", "queue"}, "settings_schema": []map[string]any{{"key": "alerts.server_error_email", "type": "string"}}})
 	})
 	s("GET /api/hop/stats", func(w http.ResponseWriter, r *http.Request) {
 		if hub {
@@ -207,9 +237,19 @@ func laravelApp(hub bool) http.Handler {
 		if p, ok := demoPeople[r.PathValue("id")]; ok {
 			roles = p.roles // the demo sign-in below; Imperium asks the hub about it every few minutes
 		}
-		ok(w, map[string]any{"profile": map[string]any{"sub": r.PathValue("id"), "username": "rani", "name": "Rani Dewi", "email": "rani@example.test", "status": "active", "verified": true},
+		username, name, status := "rani", "Rani Dewi", "active"
+		switch r.PathValue("id") {
+		case "31":
+			username, name, status = "budi", "Budi Santoso", "suspended"
+		case "40":
+			username, name, roles = "sari", "Sari", []string{"moderator"}
+		}
+		ok(w, map[string]any{"profile": map[string]any{"sub": r.PathValue("id"), "username": username, "name": name, "email": username + "@example.test", "status": status, "verified": true},
 			"counts": map[string]any{"links": 38, "bio_pages": 1, "clicks_30d": 912}, "sessions": map[string]any{"count": 2}, "logins": []map[string]any{{"at": day(0) + "T08:01:00Z", "ip": "203.0.113.7", "country": "ID", "city": "Jakarta", "device": "Desktop", "browser": "Firefox", "provider": "password"}, {"at": day(2) + "T19:30:00Z", "ip": "198.51.100.20", "country": "ID", "city": "Bandung", "device": "Phone", "browser": "Chrome", "provider": "google"}},
-			"tokens": []map[string]any{{"id": "7", "name": "deploy script", "last_used_at": day(1) + "T08:00:00Z", "created_at": day(40) + "T09:00:00Z"}, {"id": "8", "name": "never used", "last_used_at": nil, "created_at": day(12) + "T09:00:00Z"}}, "activity": []any{}, "roles": roles, "notes": []any{}, "recent_links": []any{}})
+			"api_limits": map[string]any{"max_keys": 10}, "tokens": []map[string]any{
+				{"id": "7", "name": "deploy script", "service": nil, "scopes": []string{"link:read", "link:create"}, "expires_at": nil, "last_used_at": day(1) + "T08:00:00Z", "created_at": day(40) + "T09:00:00Z"},
+				{"id": "8", "name": "ShareX", "service": nil, "scopes": []string{"pixel:upload"}, "expires_at": day(-90) + "T09:00:00Z", "last_used_at": nil, "created_at": day(12) + "T09:00:00Z"},
+				{"id": "9", "name": "BioHop", "service": "biohop", "scopes": []string{"link:read", "link:create"}, "expires_at": nil, "last_used_at": day(0) + "T01:00:00Z", "created_at": day(30) + "T09:00:00Z"}}, "activity": []any{}, "roles": roles, "notes": []any{}, "recent_links": []any{}})
 	})
 	s("GET /api/hop/audit", func(w http.ResponseWriter, r *http.Request) {
 		if *bulk {
@@ -240,7 +280,9 @@ func laravelApp(hub bool) http.Handler {
 		}, 1532)
 	})
 	s("GET /api/hop/content/{type}/{id}", func(w http.ResponseWriter, r *http.Request) {
-		ok(w, map[string]any{"id": r.PathValue("id"), "type": r.PathValue("type"), "title": "/login-bank-verify", "slug": "login-bank-verify", "target_url": "https://bad.example/verify", "owner": map[string]any{"sub": "31", "username": "budi"}, "status": "disabled", "flags": []string{"phishing"}, "clicks": 88})
+		ok(w, map[string]any{"id": r.PathValue("id"), "type": r.PathValue("type"), "title": "/login-bank-verify", "slug": "login-bank-verify", "target_url": "https://bad.example/verify", "owner": map[string]any{"sub": "31", "username": "budi"}, "status": "disabled", "flags": []string{"password", "safety:flagged"}, "clicks": 88,
+			"redirect_type": "302", "tags": []string{"bank", "promo"}, "password": true, "expires_at": "2027-01-31T08:00:00Z", "safety": map[string]any{"status": "flagged", "threat": "SOCIAL_ENGINEERING", "scanned_at": day(1) + "T22:06:00Z"},
+			"findings": []map[string]any{{"kind": "flag", "id": "3", "subject": map[string]any{"type": "link", "id": "1530"}, "score": 80, "action": "disabled", "summary": "phishing words, password field", "status": "open", "created_at": day(1) + "T22:06:00Z"}}})
 	})
 	s("GET /api/hop/reports", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("status") == "closed" {
@@ -258,7 +300,7 @@ func laravelApp(hub bool) http.Handler {
 			ok(w, bulkSettings())
 			return
 		}
-		ok(w, []map[string]any{{"key": "seo.site_title", "type": "string", "value": "LinkHop", "description": "Site & SEO: site title"}, {"key": "turnstile", "type": "bool", "value": true, "readonly": true, "description": "Cloudflare Turnstile"}})
+		ok(w, []map[string]any{{"key": "alerts.server_error_email", "type": "string", "value": "ops@example.test", "description": "Email for server errors (500), at most one per kind of error per hour. Empty on an own install: no mail"}, {"key": "turnstile", "type": "bool", "value": true, "readonly": true, "description": "Cloudflare Turnstile"}})
 	})
 	s("GET /api/hop/x/ip", func(w http.ResponseWriter, r *http.Request) {
 		ok(w, map[string]any{"bans": []map[string]any{{"id": 1, "ip": "203.0.113.9", "reason": "spam burst", "expires_at": nil, "created_at": day(3) + "T00:00:00Z"}},
@@ -299,34 +341,33 @@ func pixelhop() http.Handler {
 	m := http.NewServeMux()
 	s := func(p string, h http.HandlerFunc) { m.HandleFunc(p, signed(*pxSecret, h)) }
 	s("GET /hop/health", func(w http.ResponseWriter, r *http.Request) {
-		ok(w, map[string]any{"app": "pixelhop", "version": "3.7.0", "db": "ok"})
+		ok(w, map[string]any{"app": "pixelhop", "version": "3.15.0", "db": "ok"})
 	})
 	s("GET /hop/manifest", func(w http.ResponseWriter, r *http.Request) {
-		ok(w, map[string]any{"app": "pixelhop", "name": "PixelHop", "icon": "image", "capabilities": []string{"admin_api", "events", "account_api", "metrics"},
+		ok(w, map[string]any{"app": "pixelhop", "name": "PixelHop", "version": "3.15.0", "icon": "image", "capabilities": []string{"admin_api", "events", "account_api", "metrics"},
 			"content_types":   []map[string]any{{"type": "image", "label": "Images", "actions": []string{"hide", "unhide", "delete", "ban_ip", "transfer"}}, {"type": "album", "label": "Albums", "actions": []string{"delete", "transfer"}}},
 			"extensions":      []string{"ip"},
 			"settings_schema": []map[string]any{{"key": "guest_uploads", "type": "bool", "description": "Let visitors upload without an account"}, {"key": "announcement", "type": "string", "description": "Banner shown on every page"}},
-			"actions":         map[string]any{"user": []string{"suspend", "lock", "activate"}, "report": []string{"dismiss", "resolve", "delete"}, "content": []string{"hide", "unhide", "delete", "ban_ip", "transfer"}}})
+			"actions":         map[string]any{"user": []string{"suspend", "lock", "activate", "revoke_sessions", "revoke_keys", "set_quota", "warn", "purge", "export"}, "report": []string{"dismiss", "resolve", "delete"}, "content": []string{"hide", "unhide", "delete", "ban_ip", "transfer"}}})
 	})
 	s("GET /hop/stats", func(w http.ResponseWriter, r *http.Request) {
 		ok(w, map[string]any{"kpi": map[string]any{"users": 212, "images": 8431, "videos": 120, "pdfs": 44, "content": 8595, "albums": 310, "bytes": 23_622_320_128, "views": 1_204_550, "uploads_today": 37, "open_reports": 2, "bans": 4, "guest_uploads": 1, "disk_free_bytes": 61_000_000_000, "disk_total_bytes": 160_000_000_000},
 			"series": map[string]any{"uploads": series(40, 52, 31, 60, 72, 48, 55, 61, 44, 39, 58, 70, 66, 37), "bytes": series(90e6, 120e6, 70e6, 150e6, 160e6, 110e6, 130e6, 140e6, 100e6, 95e6, 125e6, 170e6, 150e6, 80e6)}, "step": "day"})
 	})
-	s("GET /hop/content", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("type") == "album" {
-			pageQ(w, r, []map[string]any{{"id": "a1", "type": "album", "title": "Liburan Bali", "owner": map[string]any{"sub": "26", "username": "rani"}, "status": "public", "size": 420_000_000, "created_at": day(4) + "T10:00:00Z"}}, 310)
+	m.HandleFunc("GET /t/{id}", func(w http.ResponseWriter, r *http.Request) { // PixelHop answers 451 for the pictures of a suspended account
+		if r.PathValue("id") != "k3f9a" {
+			w.WriteHeader(http.StatusUnavailableForLegalReasons)
 			return
 		}
-		pageQ(w, r, []map[string]any{
-			{"id": "k3f9a", "type": "image", "title": "sunset.jpg", "owner": map[string]any{"sub": "26", "username": "rani"}, "status": "live", "size": 2_480_000, "views": 310, "created_at": day(0) + "T07:10:00Z", "url": "http://" + *pxAddr + "/i/k3f9a"},
-			{"id": "p0q2z", "type": "image", "title": "IMG_2231.png", "owner": nil, "status": "hidden", "size": 5_100_000, "views": 12, "created_at": day(0) + "T05:42:00Z", "flags": []string{"reported"}},
-			{"id": "m7x1c", "type": "image", "title": "menu.pdf", "owner": map[string]any{"sub": "40", "username": "sari"}, "status": "live", "size": 880_000, "views": 1_920, "created_at": day(1) + "T19:00:00Z"},
-			{"id": "d4r8t", "type": "image", "title": "clip.mp4", "owner": map[string]any{"sub": "31", "username": "budi"}, "status": "live", "size": 48_000_000, "views": 77, "created_at": day(2) + "T12:00:00Z"},
-		}, 8431)
+		w.Header().Set("Content-Type", "image/svg+xml")
+		_, _ = w.Write([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#e8875b"/></svg>`))
 	})
-	s("GET /hop/content/{type}/{id}", func(w http.ResponseWriter, r *http.Request) {
-		ok(w, map[string]any{"id": r.PathValue("id"), "type": r.PathValue("type"), "title": "IMG_2231.png", "owner": nil, "status": "hidden", "size": 5_100_000, "views": 12, "sha256": "ab12…", "backend": "local"})
-	})
+	d := pixelDemo()
+	s("GET /hop/content", func(w http.ResponseWriter, r *http.Request) { d.list(w, r, 8431) })
+	s("GET /hop/content/{type}/{id}", d.item)
+	s("POST /hop/content/{type}/{id}/actions", d.itemAction)
+	s("GET /hop/users/{id}", d.person)
+	s("POST /hop/users/{id}/actions", d.personAction)
 	s("GET /hop/reports", func(w http.ResponseWriter, r *http.Request) {
 		page(w, []map[string]any{
 			{"id": 41, "kind": "image", "image": map[string]any{"id": "p0q2z", "url": "http://" + *pxAddr + "/i/p0q2z"}, "reason": "nudity", "note": "", "ip": "198.51.100.7", "status": "open", "created": day(0) + "T05:50:00Z"},
@@ -362,31 +403,24 @@ func notehop() http.Handler {
 	})
 	s("GET /hop/manifest", func(w http.ResponseWriter, r *http.Request) {
 		ok(w, map[string]any{"app": "notehop", "name": "NoteHop", "icon": "note", "capabilities": []string{"admin_api", "events", "metrics", "zero_knowledge"},
-			"content_types":   []map[string]any{{"type": "note", "label": "Notes", "actions": []string{"delete", "takedown", "freeze", "set_expiry", "release_slug"}}, {"type": "file", "label": "Attachments", "actions": []string{"delete"}}},
+			"content_types":   []map[string]any{{"type": "note", "label": "Notes", "actions": []string{"delete", "takedown", "freeze", "set_expiry", "release_slug", "disable_inbox", "allow_inbox", "disable_watch"}}, {"type": "file", "label": "Attachments", "actions": []string{"delete"}}},
 			"extensions":      []string{"names", "files", "realtime", "integrations"},
 			"settings_schema": []map[string]any{{"key": "rate_limit_per_min", "type": "int"}},
-			"actions":         map[string]any{"user": []string{"revoke_sessions", "purge"}, "report": []string{"dismiss", "resolve", "takedown"}}})
+			"actions":         map[string]any{"user": []string{"revoke_sessions", "delete_notes", "purge", "set_role", "reset_vault"}, "report": []string{"dismiss", "resolve", "takedown"}}})
 	})
 	s("GET /hop/stats", func(w http.ResponseWriter, r *http.Request) {
 		ok(w, map[string]any{"kpi": map[string]any{"users": 58, "users_sso": 51, "notes": 3120, "notes_encrypted": 2890, "notes_public": 230, "notes_owned": 1402, "notes_burn": 96, "files": 410, "files_bytes": 1_395_864_371, "files_budget_bytes": 10_737_418_240, "live_rooms": 3, "slug_holds": 2, "reports_open": 1, "takedowns": 4},
 			"series": map[string]any{"notes_created": series(20, 31, 18, 42, 55, 39, 27, 33, 48, 29, 36, 61, 44, 25)}})
 	})
-	s("GET /hop/content", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("type") == "file" {
-			pageQ(w, r, []map[string]any{{"id": "f1", "type": "file", "title": "backup.zip", "owner": map[string]any{"sub": "40", "username": "sari"}, "status": "live", "size": 240_000_000, "created_at": day(3) + "T10:00:00Z"}}, 410)
-			return
-		}
-		pageQ(w, r, []map[string]any{
-			{"id": "3120", "type": "note", "title": "(terenkripsi)", "owner": map[string]any{"sub": "26", "username": "rani"}, "status": "encrypted", "size": 2_048, "views": 3, "created_at": day(0) + "T08:00:00Z", "flags": []string{"burn"}},
-			{"id": "3119", "type": "note", "title": "Daftar belanja", "owner": nil, "status": "public", "size": 512, "views": 41, "created_at": day(0) + "T06:30:00Z", "url": "http://" + *nhAddr + "/n/3119"},
-			{"id": "3118", "type": "note", "title": "(terenkripsi)", "owner": map[string]any{"sub": "40", "username": "sari"}, "status": "encrypted", "size": 90_000, "views": 0, "created_at": day(1) + "T21:00:00Z"},
-		}, 3120)
-	})
-	s("GET /hop/content/{type}/{id}", func(w http.ResponseWriter, r *http.Request) {
-		ok(w, map[string]any{"id": r.PathValue("id"), "type": "note", "title": "Daftar belanja", "status": "public", "views": 41})
-	})
+	d := noteDemo()
+	s("GET /hop/content", func(w http.ResponseWriter, r *http.Request) { d.list(w, r, 3120) })
+	s("GET /hop/content/{type}/{id}", d.item)
+	s("POST /hop/content/{type}/{id}/actions", d.itemAction)
+	s("GET /hop/users", d.people)
+	s("GET /hop/users/{id}", d.person)
+	s("POST /hop/users/{id}/actions", d.personAction)
 	s("GET /hop/reports", func(w http.ResponseWriter, r *http.Request) {
-		page(w, []map[string]any{{"id": "9", "kind": "note", "subject": map[string]any{"type": "note", "id": "3119"}, "reason": "spam", "status": "open", "created_at": day(0) + "T07:00:00Z"}}, 1)
+		page(w, []map[string]any{{"id": 9, "note_id": "3119", "token": "promo-pinjaman", "title": "Promo pinjaman", "note_exists": true, "encrypted": false, "url": "https://note.example.test/promo-pinjaman", "reason": "spam", "note": "", "status": "open", "created": day(0) + "T07:00:00Z"}}, 1)
 	})
 	s("GET /hop/settings", func(w http.ResponseWriter, r *http.Request) {
 		ok(w, []map[string]any{{"key": "rate_limit_per_min", "type": "int", "value": 60, "description": "Requests per minute per IP"}})
@@ -466,6 +500,7 @@ var demoPeople = map[string]struct {
 	"3": {"support", "sari", "Sari", []string{"support"}},
 	"4": {"pixelhop-admin", "rama", "Rama", []string{"admin:pixelhop"}},
 	"5": {"admin", "adi", "Adi", []string{"admin"}},
+	"6": {"payhop-admin", "bayu", "Bayu", []string{"admin:payhop"}},
 }
 
 func demoSub(r *http.Request) string {

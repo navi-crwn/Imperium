@@ -31,6 +31,38 @@
         if (z && zone) z.textContent = zone;
     });
 })();
+// A preview the app does not hand out (a suspended account, a deleted file, an app that is down) gets a neutral
+// placeholder instead of the browser's broken picture. Error events do not bubble, so the document listens on the way down.
+(function replaceBrokenPictures() {
+    const which = 'img.thumb, img.rep-thumb, img.preview, .acct img';
+    const icon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15V5a2 2 0 0 0-2-2H9M3 3l18 18M3 7v12a2 2 0 0 0 2 2h12M5 21l6-6"/></svg>';
+    const swap = (img) => {
+        if (!img.isConnected) return;
+        const text = document.body.dataset.noPic || '';
+        const box = document.createElement('span');
+        if (img.closest('.acct')) { // the menu of the account: its first letter, as without a picture
+            const name = document.querySelector('.acct-name');
+            box.className = 'avatar-letter';
+            box.setAttribute('aria-hidden', 'true');
+            box.textContent = [...(name ? name.textContent : '').replace('@', '')].slice(0, 1).join('').toUpperCase();
+        } else {
+            box.className = img.className + ' no-pic';
+            box.innerHTML = icon;
+            if (img.classList.contains('preview')) {
+                box.append(text);
+            } else {
+                box.setAttribute('role', 'img');
+                box.setAttribute('aria-label', text);
+                box.title = text;
+            }
+        }
+        img.replaceWith(box);
+    };
+    document.addEventListener('error', (e) => { if (e.target instanceof HTMLImageElement && e.target.matches(which)) swap(e.target); }, true);
+    document.querySelectorAll(which).forEach((img) => { // the ones that failed before this script ran
+        if (img.complete && !img.naturalWidth) img.decode().catch(() => swap(img));
+    });
+})();
 // The flat sidebar slides in on narrow screens and folds away on wide ones.
 // The wide-screen preference is remembered per browser.
 (function installSidebar() {
@@ -175,6 +207,8 @@ document.querySelectorAll('.dash-tabs').forEach(nav => {
         dlg.className = 'confirm';
         const f = document.createElement('form'); f.method = 'dialog';
         const h = document.createElement('h2'); h.textContent = text; f.append(h);
+        const note = action.options[action.selectedIndex].dataset.note;
+        if (note) { const p = document.createElement('p'); p.className = 'dlg-what'; p.textContent = note; f.append(p); }
         const lab = document.createElement('label'); lab.textContent = bar.dataset.reason || ''; lab.htmlFor = 'bulk-dlg-reason'; f.append(lab);
         const inp = document.createElement('input'); inp.type = 'text'; inp.id = 'bulk-dlg-reason'; inp.required = true; inp.maxLength = 255; inp.value = reason ? reason.value : ''; f.append(inp);
         const row = document.createElement('div'); row.className = 'dlg-actions';
@@ -242,7 +276,9 @@ document.querySelectorAll('.dash-tabs').forEach(nav => {
         if (!d || typeof d.showModal !== 'function') return;
         const menu = t.closest('details'); if (menu) menu.removeAttribute('open');
         d.showModal();
-        const first = d.querySelector('input[type=text]'); if (first) first.focus();
+        // The link sits in a menu that has just closed, so the browser cannot give the focus back to it: the menu's button gets it.
+        d.addEventListener('close', () => { const back = menu ? menu.querySelector('summary') : t; if (back) back.focus(); }, {once: true});
+        const first = d.querySelector('input:not([type=hidden]), textarea, select'); if (first) first.focus();
     });
 })();
 
@@ -319,7 +355,7 @@ document.addEventListener('click', (e) => {
     const form = document.querySelector('form[data-settings]');
     const bar = form && form.querySelector('[data-unsaved]');
     if (!form || !bar) return;
-    let dirty = false;
+    let dirty = !bar.hidden; // a save that did not go through comes back with what was typed
     const mark = () => { dirty = true; bar.hidden = false; };
     form.addEventListener('input', mark);
     form.addEventListener('change', mark);
@@ -381,3 +417,34 @@ document.querySelectorAll('[data-set-tabs], [data-tabs]').forEach((list) => {
     document.addEventListener('input', markDirty);
     document.addEventListener('change', markDirty);
 });
+// A list that is wider than its box becomes cards (between a phone and a wide screen); what still has to scroll, such as
+// a plain table, can be reached and scrolled with the keyboard.
+(() => {
+    const boxes = [...document.querySelectorAll('.scroll-x')];
+    if (!boxes.length) return;
+    const wide = (b) => b.clientWidth > 0 && b.scrollWidth > b.clientWidth + 1;
+    const fit = (b) => {
+        if (b.querySelector('details[open].menu')) return;
+        const list = b.querySelector('table.cards');
+        if (list) list.classList.remove('as-cards');
+        let over = wide(b);
+        if (over && list && innerWidth > 720) { list.classList.add('as-cards'); over = wide(b); }
+        if (over) {
+            const head = b.closest('section, .card, main');
+            const name = head && head.querySelector('h1, h2');
+            b.tabIndex = 0;
+            b.setAttribute('role', 'region');
+            if (name) b.setAttribute('aria-label', name.textContent.trim());
+        } else if (b.getAttribute('role') === 'region') {
+            ['tabindex', 'role', 'aria-label'].forEach((a) => b.removeAttribute(a));
+        }
+    };
+    const seen = new WeakMap();
+    const watch = new ResizeObserver((list) => list.forEach(({ target: b }) => {
+        if (seen.get(b) === b.clientWidth) return;
+        seen.set(b, b.clientWidth);
+        fit(b);
+    }));
+    boxes.forEach((b) => watch.observe(b));
+    if (document.fonts) document.fonts.ready.then(() => boxes.forEach(fit));
+})();

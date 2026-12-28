@@ -79,30 +79,44 @@ confirm() {
 }
 # proceed "Question": like confirm (default no), but --yes means yes. For steps the person asked for by name.
 proceed() { [ "$YES" = 1 ] && return 0; confirm "$1" n; }
-rand_hex() { if have openssl; then openssl rand -hex "$1"; else LC_ALL=C tr -dc 'a-f0-9' </dev/urandom | head -c $(( $1 * 2 )); fi; }
+rand_hex() { if have openssl; then openssl rand -hex "$1"; else od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n'; fi; }
 
-# set_env FILE KEY VALUE: replace "KEY=" or "#KEY=" in place, or append.
+# set_env FILE KEY VALUE: replace "KEY=" in place, else "#KEY=", else append. A shell, systemd and Docker all read the file,
+# so anything but plain characters goes in quotes. The new text is made next to FILE and moved over it: FILE is never half written.
+_ENV_TMP=''
+cleanup_env_tmp() { [ -z "$_ENV_TMP" ] || rm -f "$_ENV_TMP"; _ENV_TMP=''; }
 set_env() {
-  local f="$1" k="$2" v="$3" tmp
-  case "$v" in *[[:space:]\#\"\$\\]*|'') v="\"$(printf '%s' "$v" | sed 's/[\\"$]/\\&/g')\"" ;; esac
-  tmp="$(mktemp)"
-  if grep -qE "^#?[[:space:]]*${k}=" "$f" 2>/dev/null; then
-    awk -v k="$k" -v v="$v" 'BEGIN{d=0} { if (!d && $0 ~ "^#?[ \t]*" k "=") { print k "=" v; d=1 } else print }' "$f" >"$tmp"
-  else
-    cat "$f" >"$tmp" 2>/dev/null || true; printf '%s=%s\n' "$k" "$v" >>"$tmp"
-  fi
-  cat "$tmp" >"$f"; rm -f "$tmp"
+  local f="$1" k="$2" v="$3" p
+  case "$v" in ''|*[!A-Za-z0-9_./:@%+,=-]*) v="\"$(printf '%s' "$v" | sed 's/[\\"$`]/\\&/g')\"" ;; esac
+  if [ -L "$f" ]; then f="$(readlink -f "$f")" || return 1; fi   # the file a link points to, not the link
+  _ENV_TMP="$(umask 077; mktemp "$f.XXXXXX")" || return 1
+  if [ -f "$f" ]; then cp -p "$f" "$_ENV_TMP" 2>/dev/null || chmod 600 "$_ENV_TMP"; fi   # same owner, group and mode
+  # a line in use comes before one behind a #, which may be a sentence about the setting
+  p="^$k="; grep -q "$p" "$f" 2>/dev/null || p="^#[ \t]*$k="
+  # through the environment: awk -v would eat the backslashes
+  { cat "$f" 2>/dev/null || true; } | ENV_K="$k" ENV_V="$v" ENV_P="$p" awk '
+    !d && $0 ~ ENVIRON["ENV_P"] { print ENVIRON["ENV_K"] "=" ENVIRON["ENV_V"]; d = 1; next } { print }
+    END { if (!d) print ENVIRON["ENV_K"] "=" ENVIRON["ENV_V"] }' >"$_ENV_TMP" || { cleanup_env_tmp; return 1; }
+  mv -f "$_ENV_TMP" "$f" || { cleanup_env_tmp; return 1; }
+  _ENV_TMP=''
 }
-get_env() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -1 | sed 's/^"//; s/"$//'; }
+# get_env FILE KEY: the reverse of set_env. No file or no key gives nothing, and never an error: under "set -e" and
+# "pipefail" that would end the script without a word.
+get_env() {
+  [ -f "$1" ] || return 0
+  sed -n "s/^$2=//p" "$1" 2>/dev/null | sed -e '1!d; /^"/!b' -e 's/^"//; s/"$//; s/\\\(["$`\\]\)/\1/g'
+}
 
+# Knock first: lsof does not show a port that a program of another user (Docker) has. In a pipe every reader reads to the
+# end: "grep -q" or "head" that stops early makes the writer fail, and with "pipefail" the whole line.
 port_free() {
+  (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null && return 1
   if have lsof; then ! lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
-  elif have ss; then ! ss -ltn "sport = :$1" 2>/dev/null | grep -q LISTEN
-  else ! (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; fi
+  elif have ss; then ! ss -ltn "sport = :$1" 2>/dev/null | grep LISTEN >/dev/null; fi
 }
 free_port() { local p="$1"; while ! port_free "$p"; do p=$((p + 1)); done; echo "$p"; }
 disk_free_mb() { df -Pm "${1:-.}" 2>/dev/null | awk 'NR==2{print $4}'; }
-version_ge() { [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -1)" = "$2" ]; }  # version_ge HAVE NEED
+version_ge() { [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | sed -n 1p)" = "$2" ]; }  # version_ge HAVE NEED
 open_url() { if have open; then open "$1" >/dev/null 2>&1 || true; elif have xdg-open; then xdg-open "$1" >/dev/null 2>&1 || true; else say "   $1"; fi; }
 
 # After a good install: one question, never silent, never repeated, nothing sent anywhere.
@@ -201,6 +215,20 @@ hub_questions() {
       case "$HUB_DIR" in "~"*) HUB_DIR="$HOME${HUB_DIR#\~}" ;; esac ;;
   esac
 }
+# Where the database of the Imperium in folder $1 is. A path under /data may be one inside a container; the file is
+# then in the folder that compose.local.yml mounts there. When that is not known, /data/... is kept as it stands: it may
+# be a real folder here, but when no database is in it, nobody can say that there is none.
+find_db() {
+  local mnt; DB_UNSURE=0
+  FOUND_DB="$(get_env "$1/.env" IMPERIUM_DB)"; FOUND_DB="${FOUND_DB:-imperium.db}"   # the program's own default
+  case "$FOUND_DB" in /data/*)
+    mnt="$(sed -n 's#.*"\(.*\):/data".*#\1#p' "$1/compose.local.yml" 2>/dev/null | sed -n 1p)" || mnt=""
+    if [ -n "$mnt" ]; then FOUND_DB="$mnt/${FOUND_DB#/data/}"; else DB_UNSURE=1; fi ;;
+  esac
+  case "$FOUND_DB" in /*) ;; *) FOUND_DB="$1/${FOUND_DB#./}" ;; esac
+}
+# Only a folder that can be looked into, and that is surely the right one, can show that there is no database yet.
+no_db_yet() { [ "$DB_UNSURE" = 0 ] && [ -d "$(dirname "$1")" ] && [ -x "$(dirname "$1")" ]; }
 # Before an app that ran on its own joins a hub: say what changes, keep a copy of its database.
 hub_join_check() {
   [ -n "${HUB_KEY:-}" ] && [ -f "$DIR/.env" ] || return 0
@@ -212,10 +240,20 @@ hub_join_check() {
   JOINING=1
 }
 hub_join_backup() {
-  [ "${JOINING:-0}" = 1 ] && [ "$DRY" = 0 ] && [ -n "${JOIN_DB:-}" ] && [ -f "$JOIN_DB" ] || return 0
-  mkdir -p backups && chmod 700 backups
-  local out; out="backups/$HOP_SLUG-before-hub-$(date +%Y%m%d-%H%M%S).db"
-  if have sqlite3; then sqlite3 "$JOIN_DB" ".backup '$out'"; else cp "$JOIN_DB" "$out"; fi && chmod 600 "$out" && ok "Database copied to $out before joining the hub"
+  [ "${JOINING:-0}" = 1 ] && [ -n "${JOIN_DB:-}" ] || return 0
+  if [ "$DRY" = 1 ]; then say "   (dry run) copy $JOIN_DB to backups/"; return 0; fi
+  if [ ! -f "$JOIN_DB" ]; then
+    if no_db_yet "$JOIN_DB"; then say "   No database at $JOIN_DB yet, so there is nothing to copy."; return 0; fi
+    die "The database $JOIN_DB cannot be found or reached from this account, so it cannot be copied first and $APP did not join the hub."
+  fi
+  mkdir -p backups && chmod 700 backups || die "The folder backups/ cannot be made or changed, so the database cannot be copied first."
+  local out done=0; out="backups/$HOP_SLUG-before-hub-$(date +%Y%m%d-%H%M%S).db"
+  # without a copy there is no way back, so a failed one stops here (the -wal file holds what was saved last)
+  if have sqlite3; then
+    if (umask 077; sqlite3 "$JOIN_DB" ".backup '$out'") && [ "$(sqlite3 "$out" 'PRAGMA integrity_check;' 2>/dev/null)" = ok ]; then done=1; fi
+  elif (umask 077; cp "$JOIN_DB" "$out" && { [ ! -f "$JOIN_DB-wal" ] || cp "$JOIN_DB-wal" "$out-wal"; }); then done=1; fi
+  if [ "$done" = 0 ]; then rm -f "$out" "$out-wal"; die "The database could not be copied (see above), so this app did not join the hub. Free some space or check the permissions of $JOIN_DB, then run this again."; fi
+  ok "Database copied to $out before joining the hub"
 }
 # HUB=new: install the hub (or use the one that is there), without its own app checklist.
 hub_install_new() {
@@ -316,6 +354,7 @@ main() {
 # Install Imperium (Go), the admin panel of the HOP family. It needs the hub (HEL.ink): it signs admins in with
 # HOP ID and manages the apps registered there. Safe to run again: an existing .env is kept unless you say no.
 # ---------------------------------------------------------------------------
+trap cleanup_env_tmp EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
 claim_tty "$@"
 SELF="${BASH_SOURCE[0]:-$0}"
 SELF_DIR="$(cd "$(dirname "$SELF")" 2>/dev/null && pwd || pwd)"
@@ -324,6 +363,10 @@ RUN_MODES='foreground (default) | none (I will run bin/imperium myself, e.g. wit
 HUB_NOTE=''
 usage() { say "Usage: ./install.sh [options]"; say ""; common_usage; say "      --data DIR          Where Imperium's database lives (default <folder>/data)"; say "      --lang CODE         Language of the panel: en, id, de, es, fr, ja, pt-BR, ru, zh-CN (default en)"; }
 while [ $# -gt 0 ]; do
+  case "$1" in
+    --dir|--name|--url|--port|--run|--hub|--hub-url|--hub-secret|--data|--hub-dir|--hub-port|--apps|--lang)
+      case "${2:-}" in ''|--*) bad "$1 needs a value"; usage; exit 2 ;; esac ;;
+  esac
   case "$1" in
     -y|--yes) YES=1 ;; --dry-run) DRY=1 ;; --star) STAR=yes ;; --no-star) STAR=no ;;
     --dir) DIR="$2"; shift ;; --name) NAME="$2"; shift ;; --url) URL="$2"; shift ;; --port) PORT="$2"; shift ;;
@@ -357,14 +400,47 @@ have curl && ok "curl" || warn "curl is not installed (only used for the self-te
 hdr "A few questions (press Enter for the suggestion)"
 if [ -f "$SELF_DIR/go.mod" ] && [ -f "$SELF_DIR/cmd/imperium/main.go" ] && [ -z "$DIR" ]; then DIR="$SELF_DIR"; fi
 ask DIR "Install into which folder?" "$HOME/imperium"
-case "$DIR" in "~"*) DIR="$HOME${DIR#\~}" ;; esac
-PORT_SUGGEST="$(free_port "$PORT_DEFAULT")"
+case "$DIR" in "~"*) DIR="$HOME${DIR#\~}" ;; /*) ;; *) DIR="$(pwd)/${DIR#./}" ;; esac
+# An Imperium that is already in this folder keeps its hub, port, address, database and language unless a flag or an answer
+# says otherwise. A new hub or an empty database next to the old one would leave the admins without their accounts and notes.
+OLD_ADDR=''; OLD_PORT=''; OLD_URL=''; OLD_LANG=''; OLD_DB=''; OLD_DB_SET=''
+if [ -f "$DIR/.env" ]; then
+  OLD_ADDR="$(get_env "$DIR/.env" IMPERIUM_ADDR)"; OLD_ADDR="${OLD_ADDR:-127.0.0.1:8100}"   # the program's own default
+  OLD_PORT="${OLD_ADDR##*:}"; case "$OLD_PORT" in *[!0-9]*) OLD_PORT='' ;; esac
+  OLD_URL="$(get_env "$DIR/.env" IMPERIUM_BASE_URL)"
+  OLD_LANG="$(get_env "$DIR/.env" IMPERIUM_LANG)"; OLD_LANG="${OLD_LANG:-en}"; LANG_UI="${LANG_UI:-$OLD_LANG}"
+  OLD_DB_SET="$(get_env "$DIR/.env" IMPERIUM_DB)"; find_db "$DIR"; OLD_DB="$FOUND_DB"
+  OLD_HUB="$(get_env "$DIR/.env" HOP_URL)"; OLD_SECRET="$(get_env "$DIR/.env" HOP_SSO_SECRET)"
+  if [ -n "$OLD_HUB" ] && [ "${#OLD_SECRET}" -ge 32 ] && [ -z "$HUB_DIR$HUB_URL" ] && { [ -z "$HUB" ] || [ "$HUB" = existing ]; }; then
+    HUB=existing; HUB_DIR="$(get_env "$DIR/.env" HOP_HUB_DIR)"
+    if [ -z "$HUB_DIR" ] || [ ! -f "$HUB_DIR/artisan" ] || [ ! -f "$HUB_DIR/.env" ]; then HUB_DIR=''; HUB_URL="$OLD_HUB"; HUB_SECRET="${HUB_SECRET:-$OLD_SECRET}"; fi
+    say "  ${D}Keeping the hub from the existing .env: $OLD_HUB (--hub changes it)${Z}"
+  fi
+fi
+if [ -n "$OLD_PORT" ]; then PORT_SUGGEST="$OLD_PORT"; else PORT_SUGGEST="$(free_port "$PORT_DEFAULT")"; fi
 ask PORT "Port?" "$PORT_SUGGEST"
 case "$PORT" in ''|*[!0-9]*) die "Port must be a number" ;; esac
-if [ -z "$URL" ] && [ -f "$DIR/.env" ]; then URL="$(get_env "$DIR/.env" IMPERIUM_BASE_URL)"; [ -n "$URL" ] && say "  ${D}Keeping the address from the existing .env: $URL${Z}"; fi
+if [ -z "$URL" ] && [ -n "$OLD_URL" ]; then
+  URL="$OLD_URL"
+  case "$URL" in "http://localhost:$OLD_PORT"|"http://127.0.0.1:$OLD_PORT") URL="${URL%:*}:$PORT" ;; esac   # it names the port
+  say "  ${D}Keeping the address from the existing .env: $URL${Z}"
+fi
 ask URL "Address of Imperium (keep it private: a VPN or an access proxy, https:// on a server)?" "http://localhost:$PORT"
 URL="${URL%/}"
-ask DATA "Where should Imperium's database live?" "$DIR/data"
+if [ -n "$OLD_DB" ]; then ask DATA "Where should Imperium's database live?" "$(dirname "$OLD_DB")"; else ask DATA "Where should Imperium's database live?" "$DIR/data"; fi
+case "$DATA" in "~"*) DATA="$HOME${DATA#\~}" ;; /*) ;; *) DATA="$DIR/${DATA#./}" ;; esac
+DB_NEW="$DATA/imperium.db"   # what goes into .env: the database that is there keeps its place and name
+if [ -n "$OLD_DB" ] && [ "${DATA%/}" = "$(dirname "$OLD_DB")" ]; then DB_NEW="${OLD_DB_SET:-$OLD_DB}"
+elif [ -n "$OLD_DB" ] && [ ! -f "$DB_NEW" ] && ! { [ ! -f "$OLD_DB" ] && no_db_yet "$OLD_DB"; }; then
+  warn "Imperium has a database here: $OLD_DB. There is none in $DATA."
+  confirm "Start again with an empty database in $DATA?" n \
+    || die "Nothing was changed. To move the database: stop Imperium, move $OLD_DB (with -wal and -shm, if they are there) to $DB_NEW, then run this again."
+fi
+# The settings name a database that is not there: its disk may not be connected. Without this a new, empty one would be made in its place.
+if [ -n "$OLD_DB_SET" ] && [ ! -f "$OLD_DB" ] && [ "$DB_NEW" = "$OLD_DB_SET" ] && [ "$DB_UNSURE" = 0 ]; then
+  warn "The .env says that Imperium's database is $OLD_DB, but it is not there. If it is on a disk or share, connect that first."
+  confirm "Start with an empty database there?" n || die "Nothing was changed. If you do want an empty database, run this again without --yes and answer y."
+fi
 ask LANG_UI "Language of the panel (en, id, de, es, fr, ja, pt-BR, ru, zh-CN)?" "en"
 hub_questions
 choose RUN "How will it run?" foreground foreground none
@@ -373,7 +449,7 @@ choose RUN "How will it run?" foreground foreground none
 hdr "Summary"
 say "  Folder      $DIR"
 say "  Address     $URL   (port $PORT)"
-say "  Data        $DATA"
+say "  Data        $([ "$DB_NEW" = "$DATA/imperium.db" ] && echo "$DATA" || echo "${OLD_DB:-$DATA}")"
 say "  Sign-in     $([ "$HUB" = new ] && echo "HOP ID from a new hub in $HUB_DIR" || echo "HOP ID from the hub ${HUB_URL:-in $HUB_DIR}"), admins only, with two-factor sign-in"
 say "  Language    $LANG_UI"
 confirm "Install now?" y || { say "Nothing was changed."; exit 0; }
@@ -388,16 +464,26 @@ if ! cd "$DIR" 2>/dev/null; then
   if [ "$DRY" = 1 ]; then say "   (dry run) the steps below run in $DIR once it is downloaded"; else die "Cannot enter $DIR"; fi
 fi
 
-# --- 5. The hub ---------------------------------------------------------------------
+# --- 5. A copy of the database ------------------------------------------------------
+# Run again over an Imperium that is already here, the self-test below starts the new version on its database, and
+# that may change it. The copy comes first, so that a failed one leaves the hub and Imperium as they were.
+JOINING=1
+if [ -f .env ]; then find_db "$(pwd)"; JOIN_DB="$FOUND_DB"; hub_join_backup; fi
+if [ -f "$DATA/imperium.db" ] && ! [ "$DATA/imperium.db" -ef "${JOIN_DB:-}" ]; then
+  [ -z "${JOIN_DB:-}" ] || sleep 1   # the name of a copy holds the time to the second
+  JOIN_DB="$DATA/imperium.db"; DB_UNSURE=0; hub_join_backup
+fi
+
+# --- 6. The hub ---------------------------------------------------------------------
 if [ "$HUB" = new ]; then
   hub_install_new
   hdr "Back to Imperium"
 fi
 hub_register   # with the hub on this computer: add Imperium there (a hidden admin client) and take its secret
 
-# --- 6. Install --------------------------------------------------------------------
+# --- 7. Install --------------------------------------------------------------------
 hdr "Installing"
-[ "$DRY" = 1 ] || mkdir -p "$DATA" bin
+[ "$DRY" = 1 ] || { mkdir -p bin; [ -d "$DATA" ] || (umask 077; mkdir -p "$DATA"); }
 VERSION="$(git describe --tags --always --dirty 2>/dev/null || echo dev)"
 step "Building Imperium $VERSION" env CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o bin/imperium ./cmd/imperium
 
@@ -407,7 +493,7 @@ else KEEP_ENV=0; fi
 if [ "$KEEP_ENV" = 0 ] && [ "$DRY" = 0 ]; then
   (umask 077; : >.env)
   set_env .env IMPERIUM_ADDR "127.0.0.1:$PORT"
-  set_env .env IMPERIUM_DB "$DATA/imperium.db"
+  set_env .env IMPERIUM_DB "$DB_NEW"
   set_env .env IMPERIUM_BASE_URL "$URL"
   set_env .env IMPERIUM_LANG "$LANG_UI"
   set_env .env IMPERIUM_REQUIRE_MFA 1
@@ -416,14 +502,21 @@ if [ "$KEEP_ENV" = 0 ] && [ "$DRY" = 0 ]; then
   chmod 600 .env
   ok "Wrote .env (private to you; never committed)"
 fi
+if [ "$KEEP_ENV" = 1 ]; then   # what the hub was told above is what the program must use
+  if [ -n "$OLD_PORT" ] && [ "$PORT" != "$OLD_PORT" ]; then set_env .env IMPERIUM_ADDR "${OLD_ADDR%:*}:$PORT"; ok "Port changed from $OLD_PORT to $PORT in .env"; fi
+  if [ "$URL" != "${OLD_URL%/}" ]; then set_env .env IMPERIUM_BASE_URL "$URL"; ok "Address changed to $URL in .env"
+    case "$URL" in https://*) set_env .env IMPERIUM_TRUST_PROXY 1 ;; esac; fi
+  if [ "$DB_NEW" != "${OLD_DB_SET:-$OLD_DB}" ]; then set_env .env IMPERIUM_DB "$DB_NEW"; ok "Database changed to $DB_NEW in .env"; fi
+  if [ "$LANG_UI" != "$OLD_LANG" ]; then set_env .env IMPERIUM_LANG "$LANG_UI"; ok "Language changed to $LANG_UI in .env"; fi
+fi
 if [ "$DRY" = 0 ]; then
   set_env .env HOP_URL "$HUB_URL"; set_env .env HOP_SSO_CLIENT imperium; set_env .env HOP_SSO_SECRET "$HUB_SECRET"
-  if [ -n "$HUB_DIR" ]; then set_env .env HOP_HUB_DIR "$HUB_DIR"; fi   # for update.sh and uninstall.sh
+  if [ -n "$HUB_DIR$(get_env .env HOP_HUB_DIR)" ]; then set_env .env HOP_HUB_DIR "$HUB_DIR"; fi   # for update.sh and uninstall.sh
   chmod 600 .env
   ok "Connected .env to the hub $HUB_URL"
 fi
 
-# --- 7. Run script and self-test -----------------------------------------------------------
+# --- 8. Run script and self-test -----------------------------------------------------------
 if [ "$DRY" = 0 ]; then
   cat >start.sh <<'START'
 #!/usr/bin/env bash
@@ -434,7 +527,10 @@ exec ./bin/imperium
 START
   chmod +x start.sh
 fi
-if [ "$DRY" = 0 ] && have curl; then
+if [ "$DRY" = 0 ] && ! port_free "$PORT"; then
+  hdr "Self-test"
+  warn "Port $PORT is in use, most likely by the Imperium that is already running, so the new program was not tried. Stop that one and start it again with ./start.sh."
+elif [ "$DRY" = 0 ] && have curl; then
   hdr "Self-test"
   ( set -a; . ./.env; set +a; exec ./bin/imperium ) >/tmp/imperium-selftest.log 2>&1 &
   TESTPID=$!

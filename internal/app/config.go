@@ -3,9 +3,12 @@ package app
 import (
 	"log"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/navi-crwn/imperium/internal/db"
 )
 
 // Config comes from the environment (/etc/imperium/imperium.env in production).
@@ -35,7 +38,7 @@ type Config struct {
 	RequireMFA     bool
 	TrustProxy     bool
 	Secure         bool
-	Lang           string // UI language: id or en (default en)
+	Lang           string // language of a reader without a hop_lang cookie, one of the nine (default en)
 	AllowedCIDR    []string
 	// Aliases hide the owner's real identity on every screen, audit row and
 	// alert: "your_username=superadmin,you@example.com=superadmin" (key = username or email).
@@ -50,6 +53,49 @@ func (c Config) Alias(username, email string) string {
 	}
 	return c.Aliases[strings.ToLower(email)]
 }
+
+// Hide puts the alias in a text that names an aliased person by username or email, as whole words only.
+func (c Config) Hide(text string) string {
+	for key, alias := range c.Aliases {
+		if strings.Contains(strings.ToLower(text), key) {
+			re := regexp.MustCompile(`(?i)(^|[^\pL\pN._-])` + regexp.QuoteMeta(key) + `($|[^\pL\pN_@-])`)
+			for range 2 { // twice: two hits next to each other share the character between them
+				text = re.ReplaceAllString(text, "${1}"+strings.ReplaceAll(alias, "$", "$$")+"${2}")
+			}
+		}
+	}
+	return text
+}
+
+// HideIn is a line of Imperium's own log with the alias in every text of it. Lines from before the alias was set hold the
+// real name, and so does a reason somebody typed.
+func (c Config) HideIn(e db.Audit) db.Audit {
+	if len(c.Aliases) == 0 {
+		return e
+	}
+	e.ActorName, e.Target = c.Hide(e.ActorName), c.Hide(e.Target)
+	if e.Detail != nil {
+		e.Detail = eachText(map[string]any(e.Detail), c.Hide).(map[string]any)
+	}
+	return e
+}
+
+// Who is the name to show for the actor of a line from HOP ID, "26:rani": @rani, or the alias.
+func (c Config) Who(actor string) string {
+	id, name, ok := strings.Cut(actor, ":")
+	if !ok || !allDigits(id) {
+		return c.Hide(actor)
+	}
+	if name == "" {
+		return "#" + id
+	}
+	if alias := c.Alias(name, ""); alias != "" {
+		name = alias
+	}
+	return "@" + name
+}
+
+func allDigits(s string) bool { return s != "" && strings.Trim(s, "0123456789") == "" }
 
 func envAliases(k string) map[string]string {
 	m := map[string]string{}

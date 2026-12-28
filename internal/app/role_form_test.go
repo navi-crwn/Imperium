@@ -57,6 +57,20 @@ func TestScopedAdminRoleCanBeGivenFromTheUserPage(t *testing.T) {
 		t.Errorf("roles sent to HOP ID: %s, want [moderator admin:pixelhop]", got)
 	}
 
+	// Taking the last role away: HOP ID wants an empty list and refuses null.
+	hop.actions = nil
+	if res, err = c.PostForm(srv.URL+"/users/26/actions", url.Values{"action": {"set_roles"}, "reason": {"left the team"}}); err != nil {
+		t.Fatal(err)
+	}
+	body(res)
+	if len(hop.actions) != 1 {
+		t.Fatalf("no role ticked: upstream actions %+v", hop.actions)
+	}
+	params, _ = hop.actions[0]["params"].(map[string]any)
+	if none, ok := params["roles"].([]any); !ok || len(none) != 0 {
+		t.Errorf("no role ticked: sent %#v, want an empty list", params["roles"])
+	}
+
 	// Not for an admin either (HOP ID's own page is for owners only), nor the roles below, nor an admin of one app.
 	for _, role := range []string{"admin", "moderator", "support", "admin:pixelhop"} {
 		hop.ticket = scopedTicket("27", "dewi", role)

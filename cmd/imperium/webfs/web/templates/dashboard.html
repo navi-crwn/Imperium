@@ -1,7 +1,7 @@
 {{template "head" .}}{{template "top" .}}
 {{$d := .Data}}
 {{template "appshell" $d}}
-{{if $d.StatsErr}}<p class="flash err">{{t "err.hop"}}: {{$d.StatsErr}}</p>{{end}}
+{{if $d.StatsErr}}<p class="flash err">{{$d.StatsErr}}</p>{{end}}
 {{if $d.KPIs}}<div class="grid stats {{statCols (len $d.KPIs) 5}}">
 {{range $d.KPIs}}<div class="card"><div class="k">{{.Label}}</div><div class="v {{if .Warn}}warn{{end}}">{{.Value}}</div></div>{{end}}
 </div>{{end}}
@@ -9,25 +9,25 @@
 {{if $d.CT}}<section class="sect">
   <h2 class="sect-title">{{t "dash.latest"}} · {{typeName $d.CT}} <a class="small" href="/apps/{{$d.App.Slug}}/content?type={{$d.CT.Type}}">{{t "dash.all"}} →</a></h2>
   {{if $d.LatestErr}}<p class="flash err">{{$d.LatestErr}}</p>{{end}}
-  <div class="scroll-x"><table class="fit"><tr><th>{{t "table.item"}}</th><th>{{t "table.owner"}}</th><th>{{t "table.status"}}</th><th></th><th>{{t "chart.date"}}</th></tr>
+  <div class="scroll-x"><table class="fit list cards"><tr><th>{{t "table.item"}}</th><th>{{t "table.owner"}}</th><th>{{t "table.status"}}</th><th>{{$d.Metric}}</th><th>{{t "chart.date"}}</th></tr>
   {{range $d.Latest}}<tr>
-    <td class="cut">{{if .Preview}}<img class="thumb sm" src="{{.Preview}}" alt=""> {{end}}<a href="/apps/{{$d.App.Slug}}/content/{{.Type}}/{{.ID}}">{{if .Title}}{{.Title}}{{else}}{{.ID}}{{end}}</a></td>
-    <td class="small nw">{{if and .OwnerSub $.SeesUsers}}<a href="/users/{{.OwnerSub}}">{{.OwnerName}}</a>{{else if .OwnerSub}}{{.OwnerName}}{{else}}<span class="muted">{{t "table.guest"}}</span>{{end}}</td>
-    <td class="nw"><span class="chip {{.Status}}">{{label .Status}}</span>{{range .Flags}}<span class="chip">{{label .}}</span>{{end}}</td>
-    <td class="small muted nw">{{if .Clicks}}{{n .Clicks}}{{else if .Views}}{{n .Views}}{{else if .Size}}{{bytes .Size}}{{end}}</td>
-    <td class="small muted nw">{{day .Created}}</td>
-  </tr>{{else}}<tr><td colspan="5" class="muted">{{t "content.none"}}</td></tr>{{end}}
+    <td class="cut">{{with .Picture}}<img class="thumb sm" src="{{.}}" alt=""> {{end}}<a href="/apps/{{$d.App.Slug}}/content/{{.Type}}/{{.ID}}">{{if .Title}}{{.Title}}{{else}}{{.ID}}{{end}}</a></td>
+    <td class="small who" data-label="{{t "table.owner"}}">{{call $d.OwnerCell .}}</td>
+    <td class="st" data-label="{{t "table.status"}}"><span class="chip {{.Status}}">{{label .Status}}</span>{{range .Flags}}<span class="chip">{{label .}}</span>{{end}}</td>
+    <td class="small muted nw"{{with $d.Metric}} data-label="{{.}}"{{end}}>{{if .Clicks}}{{n .Clicks}}{{else if .Views}}{{n .Views}}{{else if .Size}}{{bytes .Size}}{{end}}</td>
+    <td class="small muted nw" data-label="{{t "chart.date"}}">{{day .Created}}</td>
+  </tr>{{else}}<tr><td colspan="5" class="muted">{{if $d.LatestErr}}–{{else}}{{t "content.none"}}{{end}}</td></tr>{{end}}
   </table></div>
 </section>{{end}}
 {{if $d.HasReports}}<section class="sect">
   <h2 class="sect-title">{{t "dash.reports"}} <a class="small" href="/apps/{{$d.App.Slug}}/reports">{{t "dash.all"}} →</a></h2>
   {{if $d.ReportsErr}}<p class="flash err">{{$d.ReportsErr}}</p>{{end}}
-  <div class="scroll-x"><table class="fit"><tr><th>{{t "chart.date"}}</th><th>{{t "table.kind"}}</th><th>{{t "table.subject"}}</th></tr>
+  <div class="scroll-x"><table class="fit list cards"><tr><th>{{t "chart.date"}}</th><th>{{t "table.kind"}}</th><th>{{t "table.subject"}}</th></tr>
   {{range $d.Reports}}<tr>
     <td class="small muted nw">{{day (index . "created_at")}}{{day (index . "created")}}</td>
-    <td class="nw"><span class="chip">{{label (index . "kind")}}</span>{{with index . "score"}} <span class="chip warn" title="{{printf (t "rep.score") .}}">{{.}}/100</span>{{end}}</td>
-    <td class="small cut"><a href="/reports?app={{$d.App.Slug}}">{{with index . "subject"}}{{with index . "type"}}{{label .}} {{end}}{{index . "id"}}{{end}}{{with index . "content"}}{{with index . "url"}}{{.}}{{end}}{{end}}</a> <span class="muted">{{index . "reason"}} {{index . "summary"}} {{index . "note"}}</span></td>
-  </tr>{{else}}<tr><td colspan="3" class="muted">{{t "dash.no_reports"}}</td></tr>{{end}}
+    <td class="nw" data-label="{{t "table.kind"}}"><span class="chip">{{label (index . "kind")}}</span>{{with index . "score"}} <span class="chip warn" title="{{printf (t "rep.score") .}}">{{.}}/100</span>{{end}}</td>
+    <td class="small txt-wrap" data-label="{{t "table.subject"}}">{{call $d.ReportCell .}}</td>
+  </tr>{{else}}<tr><td colspan="3" class="muted">{{if $d.ReportsErr}}–{{else}}{{t "dash.no_reports"}}{{end}}</td></tr>{{end}}
   </table></div>
 </section>{{end}}
 {{template "foot" .}}

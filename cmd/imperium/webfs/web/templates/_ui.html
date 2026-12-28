@@ -2,14 +2,18 @@
 {{define "actionmenu"}}{{if .}}<details class="pop menu"><summary class="btn menu-btn">{{t "act.menu"}}<span class="chev" aria-hidden="true"></span></summary>{{template "menulist" .}}</details>{{end}}{{end}}
 {{define "rowmenu"}}{{if .}}<details class="pop menu row-menu"><summary class="btn ghost menu-btn" aria-label="{{t "act.menu"}}" title="{{t "act.menu"}}"><span aria-hidden="true">⋯</span></summary>{{template "menulist" .}}</details>{{end}}{{end}}
 {{define "dialogs"}}{{range .}}{{$id := .ID}}<dialog class="confirm" id="{{.ID}}" aria-labelledby="{{.ID}}-t"><form method="post" action="{{.URL}}">
-  <h2 id="{{.ID}}-t">{{.Label}}{{if .Target}} <span class="target">· {{.Target}}</span>{{end}}</h2><p class="dlg-what">{{dlgWhat .Action .Target}}</p>
+  <h2 id="{{.ID}}-t">{{.Label}}{{if .Target}} <span class="target">· {{.Target}}</span>{{end}}</h2><p class="dlg-what">{{or .What (dlgWhat .Action .Target)}}</p>
   <input type="hidden" name="action" value="{{.Action}}"><input type="hidden" name="ack" value="yes">{{if .Target}}<input type="hidden" name="target_label" value="{{.Target}}">{{end}}{{range .Fields}}<input type="hidden" name="{{index . 0}}" value="{{index . 1}}">{{end}}
-  {{range .Inputs}}<label for="{{$id}}-{{.Name}}">{{.Label}}</label><input id="{{$id}}-{{.Name}}" type="{{or .Type "text"}}" name="{{.Name}}"{{if .Required}} required{{end}}>{{end}}
+  {{range .Inputs}}<label for="{{$id}}-{{.Name}}">{{.Label}}</label>{{template "dlginput" (inputOf $id .)}}{{end}}
   {{if .Typed}}<label for="{{.ID}}-typed">{{printf (t "dlg.typed") .Typed}}</label><input id="{{.ID}}-typed" type="text" name="confirm" required autocomplete="off" pattern="{{reQuote .Typed}}">{{end}}
   <label for="{{.ID}}-reason">{{t "action.reason"}}</label><input id="{{.ID}}-reason" type="text" name="reason" required maxlength="255" list="reason-presets">
   <div class="rsn-chips" role="group" aria-label="{{t "rsn.quick"}}">{{range reasons}}<button type="button" class="chip rsn" data-reason-fill="{{.}}">{{.}}</button>{{end}}</div>
   <div class="dlg-actions"><a class="btn ghost" href="#" data-dialog-close>{{t "action.cancel"}}</a><button class="btn {{if .Danger}}destructive{{else}}primary{{end}}" type="submit">{{.Label}}</button></div>
 </form></dialog>{{end}}{{end}}
-{{define "appshell"}}{{$h := healthOf .App.Slug}}<div class="app-head"><img class="app-mark" src="{{appMark .App.Slug}}" alt="" width="32" height="32"><div><h1>{{.App.Name}}</h1>
-  <p class="small muted dash-meta"><span class="dot {{if eq $h.Status "maint"}}maint{{else if $h.OK}}ok{{else if $h.Known}}bad{{end}}"></span>{{healthLine $h}}{{if and $h.OK $h.Version}} · {{versionLabel $h.Version}}{{end}} · {{if webURL .App.URL}}<a href="{{.App.URL}}" target="_blank" rel="noopener">{{t "appinfo.open_site"}} ↗</a>{{end}}</p></div></div>
+{{define "dlginput"}}{{$id := .ID}}{{with .In}}{{if eq .Type "textarea"}}<textarea id="{{$id}}-{{.Name}}" name="{{.Name}}" rows="3"{{with .Max}} maxlength="{{.}}"{{end}}{{if .Required}} required{{end}}>{{.Value}}</textarea>
+  {{- else if eq .Type "select"}}{{$v := .Value}}<select id="{{$id}}-{{.Name}}" name="{{.Name}}">{{range .Options}}<option value="{{index . 0}}"{{if eq (index . 0) $v}} selected{{end}}>{{index . 1}}</option>{{end}}</select>
+  {{- else}}<input id="{{$id}}-{{.Name}}" type="{{or .Type "text"}}" name="{{.Name}}"{{with .Value}} value="{{.}}"{{end}}{{if eq .Type "number"}} min="0" step="1" inputmode="numeric"{{with .Max}} max="{{.}}"{{end}}{{end}}{{if .Required}} required{{end}}>{{end}}{{end}}{{end}}
+{{define "appshell"}}{{$h := healthOf .App.Slug}}<div class="app-head"><img class="app-mark" src="{{appMark .App.Slug}}" alt="" width="32" height="32"><div>{{if .Dash}}<h1>{{.App.Name}}</h1>{{else}}<p class="app-name">{{.App.Name}}</p>{{end}}
+  <p class="small muted dash-meta"><span class="dot {{healthDot $h}}"></span>{{healthLine $h}}{{if and $h.OK $h.Version}} · {{versionLabel $h.Version}}{{end}} · {{if webURL .App.URL}}<a href="{{.App.URL}}" target="_blank" rel="noopener">{{t "appinfo.open_site"}} ↗</a>{{end}}</p></div></div>
 {{template "appnav" .}}{{end}}
+{{define "pagelinks"}}{{if .First}}<a class="btn ghost sm" href="{{.First}}">{{t "page.first"}}</a>{{end}}{{if .Prev}}<a class="btn sm" href="{{.Prev}}" rel="prev">‹ {{t "page.prev"}}</a>{{end}}{{if .PageNo}}<span class="muted small pager-no">{{printf (t "page.n") .PageNo}}</span>{{end}}{{if .Next}}<a class="btn sm" href="{{.Next}}" rel="next">{{t "page.next"}} ›</a>{{end}}{{end}}

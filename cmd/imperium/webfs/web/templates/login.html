@@ -8,13 +8,13 @@
   {{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
   {{if .Error}}<div class="flash err">{{.Error}}</div>{{end}}
   <div class="card login-card">
-    <div class="login-door"><span class="dot ok"></span><span class="mono">{{.Data.Door}}</span><span class="chip">{{.Data.DoorKind}}</span></div>
+    <div class="login-door"><span class="dot ok"></span><span class="mono">{{.Data.Door}}</span>{{with .Data.DoorKind}}<span class="chip">{{.}}</span>{{end}}</div>
     <h1>{{t "login.title"}}</h1>
-    <p class="muted small">{{t "login.sub"}}</p>
+    <p class="muted small">{{t "login.sub"}}{{if .Data.MFA}} {{t "login.mfa_needed"}}{{end}}</p>
     {{if .Data.Enabled}}<a class="btn primary big login-btn" href="/auth/sso?next={{.Data.Next}}">{{t "login.button"}}</a>{{else}}<p class="flash err">{{t "login.off"}}</p>{{end}}
-    <div class="login-facts"><span>HOP ID</span><span>2FA</span><span>{{t "login.audited"}}</span></div>
+    <div class="login-facts"><span>HOP ID</span>{{if .Data.MFA}}<span>2FA</span>{{end}}<span>{{t "login.audited"}}</span></div>
   </div>
 </div></main>
-<footer><a class="part-of" href="https://hel.ink" rel="noopener"><img src="/static/hub-mark.png" alt="" width="20" height="20"><span>{{partOf (t "footer.part_of")}}</span></a>{{t "footer"}} · v{{.Version}}</footer>
+<footer><a class="part-of" href="https://hel.ink" rel="noopener"><img src="/static/hub-mark.png" alt="" width="20" height="20"><span>{{partOf (t "footer.part_of")}}</span></a>{{t "footer"}}</footer>
 <script src="/static/hop/hop-float.js" defer></script>
 </body></html>

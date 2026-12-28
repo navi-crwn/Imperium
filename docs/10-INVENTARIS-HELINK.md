@@ -1,5 +1,7 @@
 # Inventaris admin hel.ink (HEL.ink, akan menjadi LinkHop)
 
+> Potret panel admin lama pada 27 Oktober 2026, sebelum pindah ke Imperium. Isinya tidak diperbarui lagi.
+
 Hasil pembacaan read-only kode live di `/var/www/helink/shortlink-app` (commit 859b69a), 2026-10-27. Dipakai sebagai daftar "apa yang harus dipindah ke Imperium dan dipensiunkan".
 
 ## Fakta kunci

@@ -1,5 +1,7 @@
 # Inventaris admin NoteHop
 
+> Potret panel admin lama pada 27 Oktober 2026, sebelum pindah ke Imperium. Isinya tidak diperbarui lagi.
+
 Read-only, 2026-10-27, repo `~/notehop/repo` (89df118 = binary live). Tidak ada paket `internal/config`; env dibaca di `cmd/notehop/main.go:120-142`.
 
 ## Mekanisme admin sekarang
@@ -53,4 +55,4 @@ Memori (perlu accessor): liveHub rooms/peers, nearbyHub, limiter buckets, dayQuo
 
 ## Ide belum dibangun (docs)
 
-Kuota catatan per IP, recovery code, rate limit konfigurabel, lepas hold lewat admin, index profil hanya akun terverifikasi, watch via Telegram/email, X-Robots-Tag. **Tidak ada dokumen yang menyebut admin dashboard, antrean laporan, manajemen user, atau ban list: semuanya baru.** Aturan CLAUDE.md: panel hanya boleh membaca isi catatan publik.
+Kuota catatan per IP, recovery code, rate limit konfigurabel, lepas hold lewat admin, index profil hanya akun terverifikasi, watch via Telegram/email, X-Robots-Tag. **Tidak ada dokumen yang menyebut admin dashboard, antrean laporan, manajemen user, atau ban list: semuanya baru.** Aturan di repo NoteHop: panel hanya boleh membaca isi catatan publik.

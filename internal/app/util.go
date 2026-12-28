@@ -14,7 +14,7 @@ import (
 func pageURL(path string, values url.Values, without ...string) string {
 	q := url.Values{}
 	for key, list := range values {
-		if !contains(without, key) {
+		if key != "refresh" && !contains(without, key) {
 			q[key] = append([]string(nil), list...)
 		}
 	}
@@ -29,7 +29,7 @@ func pageURL(path string, values url.Values, without ...string) string {
 func cursorURL(path string, values url.Values, cursor string) string {
 	q := url.Values{}
 	for key, list := range values {
-		if key != "cursor" && key != "prev" {
+		if key != "cursor" && key != "prev" && key != "refresh" {
 			q[key] = append([]string(nil), list...)
 		}
 	}
@@ -62,7 +62,7 @@ func prevURL(path string, values url.Values) string {
 	last := trail[len(trail)-1]
 	q := url.Values{}
 	for key, list := range values {
-		if key != "cursor" && key != "prev" {
+		if key != "cursor" && key != "prev" && key != "refresh" {
 			q[key] = append([]string(nil), list...)
 		}
 	}
@@ -185,6 +185,17 @@ func humanAnyL(l string, v any) string {
 	}
 }
 
+// plainText is a value from an app's answer as text: numbers in full, where fmt writes 1e+06 for a million.
+func plainText(v any) string {
+	switch x := v.(type) {
+	case nil:
+		return ""
+	case float64:
+		return strconv.FormatFloat(x, 'f', -1, 64)
+	}
+	return fmt.Sprint(v)
+}
+
 func jsonPretty(v any) string {
 	b, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
@@ -231,7 +242,7 @@ func humanBytes(v any) string {
 	return fmt.Sprintf("%.1f %cB", float64(n)/float64(div), "KMGTPE"[exp])
 }
 
-// dayOf keeps the date of an ISO timestamp ("2026-10-28T07:40:00Z" ÔåÆ "2026-10-28").
+// dayOf keeps the date of an ISO timestamp ("2026-10-28T07:40:00Z" gives "2026-10-28").
 func dayOf(v any) string {
 	s := str(v)
 	if len(s) >= 10 && s[4] == '-' && s[7] == '-' {

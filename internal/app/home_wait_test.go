@@ -8,12 +8,10 @@ import (
 
 // Today asks the apps and HOP ID at once under one deadline, so hung apps cannot hold it for the sum of every timeout.
 func TestTodayAnswersWhileAppsHang(t *testing.T) {
-	old := homeWait
-	homeWait = 500 * time.Millisecond
-	defer func() { homeWait = old }()
 	hop := newFakeHop(t)
-	_, srv := newApp(t, hop)
+	a, srv := newApp(t, hop)
 	defer srv.Close()
+	a.wait.read = 500 * time.Millisecond
 	hop.ticket = scopedTicket("1", "helena", "owner")
 	c := client(t)
 	body(login(t, c, srv))

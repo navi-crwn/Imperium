@@ -12,17 +12,18 @@
 <div class="bulk-bar" data-bulk-bar role="group" aria-label="{{t "bulk.title"}}" data-confirm-title="{{t "bulk.confirm_title"}}" data-cancel="{{t "action.cancel"}}" data-ok="{{t "act.confirm"}}" data-reason="{{t "bulk.reason"}}">
   <span class="bulk-count"><b data-bulk-count>0</b> {{t "bulk.selected"}}</span>
   <label for="bulk-action" class="sr">{{t "bulk.action"}}</label>
-  <select id="bulk-action" name="action" data-bulk-action><option value="" selected>{{t "bulk.choose"}}</option>{{range $p.BulkActions}}<option value="{{index . 0}}">{{index . 1}}</option>{{end}}</select>
+  <select id="bulk-action" name="action" data-bulk-action><option value="" selected>{{t "bulk.choose"}}</option>{{range $p.BulkActions}}<option value="{{index . 0}}"{{with index $p.BulkNotes (index . 0)}} data-note="{{.}}"{{end}}>{{index . 1}}</option>{{end}}</select>
   <span class="nojs-only"><label for="bulk-reason" class="sr">{{t "bulk.reason"}}</label><input id="bulk-reason" type="text" name="reason" required maxlength="255" placeholder="{{t "bulk.reason"}}"></span>
   <label class="check bulk-sure nojs-only" for="bulk-confirm"><input type="checkbox" id="bulk-confirm" name="confirm" value="yes" data-bulk-confirm> {{t "bulk.confirm"}}</label>
   <button class="btn destructive" type="submit" data-bulk-apply disabled title="{{t "bulk.limit"}}">{{t "bulk.apply"}}</button>
 </div></form>{{end}}
-{{if or $p.First $p.Next}}<nav class="pager" aria-label="{{t "page.navigation"}}">{{if $p.First}}<a class="btn ghost sm" href="{{$p.First}}">{{t "page.first"}}</a>{{end}}{{if $p.Prev}}<a class="btn sm" href="{{$p.Prev}}" rel="prev">‹ {{t "page.prev"}}</a>{{end}}{{if $p.PageNo}}<span class="muted small pager-no">{{printf (t "page.n") $p.PageNo}}</span>{{end}}{{if $p.Next}}<a class="btn sm" href="{{$p.Next}}" rel="next">{{t "page.next"}} ›</a>{{end}}</nav>{{end}}
-<div class="scroll-x"><table class="fit list cards"><tr>{{if $p.BulkURL}}<th class="w-chk"><label class="check"><input type="checkbox" id="bulk-all" data-bulk-all aria-label="{{t "bulk.select_page"}}" title="{{t "bulk.select_page"}}"></label></th>{{end}}{{range $p.Cols}}<th class="{{.Class}}">{{.Label}}</th>{{end}}{{if $p.HasMenu}}<th class="w-act"></th>{{end}}</tr>
+{{if or $p.First $p.Next}}<nav class="pager" aria-label="{{t "page.navigation"}}">{{template "pagelinks" $p}}</nav>{{end}}
+<div class="scroll-x"><table class="fit list cards"><tr>{{if $p.BulkURL}}<th class="w-chk"><label class="check"><input type="checkbox" id="bulk-all" data-bulk-all aria-label="{{t "bulk.select_page"}}" title="{{t "bulk.select_page"}}"></label></th>{{end}}{{range $p.Cols}}<th class="{{.Class}}">{{.Label}}</th>{{end}}{{if $p.HasMenu}}<th class="w-act"><span class="sr">{{t "act.menu"}}</span></th>{{end}}</tr>
 {{range $p.Rows}}<tr>{{if $p.BulkURL}}<td class="w-chk">{{if .Pick}}<label class="check"><input type="checkbox" class="bulk-pick" name="pick" value="{{.Pick}}" form="bulk-form" aria-label="{{.PickLabel}}"></label>{{end}}</td>{{end}}{{range $i, $c := .Cells}}<td class="{{$c.Class}}" data-label="{{colLabel $p.Cols $i}}">{{$c.HTML}}</td>{{end}}{{if $p.HasMenu}}<td class="w-act">{{template "rowmenu" .Actions}}</td>{{end}}</tr>
-{{else}}<tr><td colspan="9" class="muted">{{$p.Empty}}</td></tr>{{end}}
+{{else}}<tr><td colspan="9" class="muted">{{if $p.Err}}–{{else}}{{$p.Empty}}{{end}}</td></tr>{{end}}
 </table></div>
 {{if $p.More}}<p class="more-row"><a class="btn" href="{{$p.More}}">{{t "cnt.more"}}</a></p>{{end}}
-{{if or $p.First $p.Next}}<nav class="pager pager-end" aria-label="{{t "page.navigation"}}">{{if $p.First}}<a class="btn ghost sm" href="{{$p.First}}">{{t "page.first"}}</a>{{end}}{{if $p.Prev}}<a class="btn sm" href="{{$p.Prev}}" rel="prev">‹ {{t "page.prev"}}</a>{{end}}{{if $p.PageNo}}<span class="muted small pager-no">{{printf (t "page.n") $p.PageNo}}</span>{{end}}{{if $p.Next}}<a class="btn sm" href="{{$p.Next}}" rel="next">{{t "page.next"}} ›</a>{{end}}</nav>{{end}}
+{{if $p.Note}}<p class="more-row muted">{{$p.Note}}</p>{{end}}
+{{if or $p.First $p.Next}}<nav class="pager pager-end" aria-label="{{t "page.navigation_end"}}">{{template "pagelinks" $p}}</nav>{{end}}
 {{range $p.Rows}}{{template "dialogs" .Actions}}{{end}}
 {{template "foot" .}}

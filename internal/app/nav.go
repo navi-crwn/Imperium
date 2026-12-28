@@ -1,8 +1,8 @@
 package app
 
 import (
-	"context"
 	"fmt"
+	"html/template"
 	"net/http"
 	"net/url"
 	"sort"
@@ -70,6 +70,12 @@ func keyLabel(l, k string) string {
 		if v := tl(l, p+k); v != p+k {
 			return v
 		}
+	}
+	if same := sameField[k]; same != "" {
+		return tl(l, same)
+	}
+	if v, ok := strings.CutPrefix(k, "safety:"); ok { // LinkHop's flag "safety:pending"
+		return tl(l, "lbl.safety") + ": " + keyLabel(l, v)
 	}
 	return plainWords(k)
 }
@@ -158,6 +164,9 @@ func (a *App) appItems(r *http.Request, slug string, m *Manifest, path, typ stri
 	if len(m.ContentTypes) > 0 {
 		items = append(items, navItem{Label: tl(l, "mod.content"), Href: base + "/content", Kind: "content", On: strings.HasPrefix(path, base+"/content")})
 	}
+	if listsAccounts(slug, m) {
+		items = append(items, navItem{Label: a.Tr(r, "nav.users"), Href: base + "/people", Kind: "people", On: strings.HasPrefix(path, base+"/people")})
+	}
 	if m.HasReports() {
 		items = append(items, navItem{Label: a.Tr(r, "mod.reports"), Href: base + "/reports", Kind: "reports", On: strings.HasPrefix(path, base+"/reports")})
 	}
@@ -165,6 +174,9 @@ func (a *App) appItems(r *http.Request, slug string, m *Manifest, path, typ stri
 		items = append(items, navItem{Label: a.Tr(r, "mod.settings"), Href: base + "/settings", Kind: "settings", On: path == base+"/settings"})
 	}
 	for _, ext := range m.Extensions {
+		if !canSeeExt(current(r), ext) {
+			continue
+		}
 		items = append(items, navItem{Label: extLabel(l, ext), Href: base + "/x/" + url.PathEscape(ext), Kind: "ext", On: path == base+"/x/"+ext})
 	}
 	return items
@@ -380,7 +392,7 @@ func kvRows(l string, data any) []kvRow {
 		case map[string]any, []any:
 			continue
 		}
-		out = append(out, kvRow{Key: k, Value: cell(l, m[k])})
+		out = append(out, kvRow{Key: k, Value: fieldValue(l, k, m[k])})
 	}
 	return out
 }
@@ -393,8 +405,7 @@ func (a *App) dashboard(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
-	defer cancel()
+	ctx := r.Context()
 	var (
 		wg         sync.WaitGroup
 		health     Health
@@ -411,10 +422,7 @@ func (a *App) dashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	run := func(f func()) { wg.Add(1); go func() { defer wg.Done(); f() }() }
 	run(func() {
-		health = a.probe(ctx, s, *ap)
-		a.mu.Lock()
-		a.storeHealth(health)
-		a.mu.Unlock()
+		health = a.probeApps(ctx, s, []db.App{*ap})[0]
 	})
 	run(func() {
 		if err := a.call(ctx, s, ap, "GET", "/stats", nil, &st); err != nil {
@@ -466,10 +474,10 @@ func (a *App) dashboard(w http.ResponseWriter, r *http.Request) {
 		seriesAll = seriesAll[:1]
 	}
 	a.render(w, r, "dashboard.html", ap.Name, map[string]any{
-		"App": ap, "M": m, "Health": health, "Items": a.appItems(r, ap.Slug, m, r.URL.Path, ""),
+		"App": ap, "M": m, "Dash": true, "Health": health, "Items": a.appItems(r, ap.Slug, m, r.URL.Path, ""),
 		"KPIs": all, "Attention": attention, "Series": seriesAll, "StatsErr": statsErr,
-		"CT": firstCT, "Latest": latest, "LatestErr": latestErr,
-		"Reports": reports, "ReportsErr": reportsErr, "HasReports": m.HasReports(),
+		"CT": firstCT, "OwnerCell": func(it row) template.HTML { return a.ownerCell(r, ap.Slug, it) }, "Latest": latest, "Metric": metricLabel(a.langOf(r), latest), "LatestErr": latestErr,
+		"Reports": reports, "ReportCell": func(row map[string]any) template.HTML { return reportLine(a.langOf(r), ap.Slug, m, globalRole(s), row) }, "ReportsErr": reportsErr, "HasReports": m.HasReports(),
 		"Ops": ops, "CanAct": canActIn(s, ap.Slug),
 	})
 }

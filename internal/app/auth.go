@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -18,14 +19,18 @@ func (a *App) loginPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
-	// Which door the visitor came through: the Tailscale host or the Cloudflare Access one.
-	kind := "Tailscale"
-	if a.cfg.AltHost != "" && strings.EqualFold(r.Host, a.cfg.AltHost) {
-		kind = "Cloudflare Access"
+	// Which door the visitor came through, the Tailscale host or the Cloudflare Access one. An install with one address
+	// may sit behind anything, so it names none.
+	kind := ""
+	if a.cfg.AltHost != "" {
+		kind = "Tailscale"
+		if strings.EqualFold(r.Host, a.cfg.AltHost) {
+			kind = "Cloudflare Access"
+		}
 	}
 	a.render(w, r, "login.html", a.Tr(r, "login.title"), map[string]any{
 		"Enabled": a.cfg.SSOEnabled(), "Next": safeNext(r.URL.Query().Get("next")),
-		"Door": r.Host, "DoorKind": kind,
+		"Door": r.Host, "DoorKind": kind, "MFA": a.cfg.RequireMFA,
 	})
 }
 
@@ -74,13 +79,13 @@ func (a *App) ssoCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	if !allowedIn(t.Roles) {
 		a.db.AddAudit(r.Context(), &db.Audit{ActorSub: t.Sub, ActorName: t.Username, IP: clientIP(r), Action: "login.denied", Detail: map[string]any{"roles": t.Roles}})
-		a.notify(fmt.Sprintf("⛔ Login ditolak: @%s (%s) tanpa peran admin, dari %s", t.Username, t.Email, clientIP(r)))
+		a.notify(fmt.Sprintf(a.T("tg.login_refused"), t.Username, t.Email, clientIP(r)))
 		fail(fmt.Sprintf(a.Tr(r, "login.denied"), "@"+t.Username))
 		return
 	}
 	if a.cfg.RequireMFA && !t.MFA {
 		a.db.AddAudit(r.Context(), &db.Audit{ActorSub: t.Sub, ActorName: t.Username, IP: clientIP(r), Action: "login.no_mfa"})
-		a.notify(fmt.Sprintf("⚠️ Login admin tanpa 2FA ditolak: @%s dari %s", t.Username, clientIP(r)))
+		a.notify(fmt.Sprintf(a.T("tg.login_mfa"), t.Username, clientIP(r)))
 		fail(fmt.Sprintf(a.Tr(r, "login.mfa"), "@"+t.Username))
 		return
 	}
@@ -98,9 +103,9 @@ func (a *App) ssoCallback(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: tok, Path: "/", HttpOnly: true, Secure: a.cfg.Secure,
 		SameSite: http.SameSiteLaxMode, MaxAge: int(a.cfg.SessionTTL.Seconds())})
 	a.db.AddAudit(r.Context(), &db.Audit{ActorSub: t.Sub, ActorName: t.Username, IP: clientIP(r), Action: "login", OK: true})
-	a.notify(fmt.Sprintf("✅ @%s masuk ke Imperium dari %s", t.Username, clientIP(r)))
+	a.notify(fmt.Sprintf(a.T("tg.login"), t.Username, clientIP(r)))
 	// A fresh sign-in is a good moment to refresh the registry.
-	go a.syncApps(s)
+	a.syncs.Go(func() { _ = a.syncApps(context.Background(), s) })
 	http.Redirect(w, r, safeNext(next), http.StatusFound)
 }
 
@@ -127,7 +132,7 @@ func (a *App) me(w http.ResponseWriter, r *http.Request) {
 
 func trim(s string, n int) string {
 	if len(s) > n {
-		return s[:n]
+		return strings.ToValidUTF8(s[:n], "") // never half a letter
 	}
 	return s
 }

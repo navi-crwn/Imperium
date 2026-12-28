@@ -7,16 +7,17 @@
 #  2. kosongkan NOTEHOP_ADMINS (celah: siapa pun yang daftar duluan dengan nama itu jadi admin)
 #  3. placeholder Imperium di 127.0.0.1:8100 (systemd)
 #  4. pintu utama: DNS imperium.hel.ink -> IP Tailscale, sertifikat Let's Encrypt (DNS-01), vhost nginx
+#     E-mail untuk Let's Encrypt: dari CERT_EMAIL (sudo CERT_EMAIL=... bash ...), atau ditanya di langkah itu
 #  5. pintu cadangan: cloudflared tunnel "imperium" untuk citadel.hel.ink (+ Access policy manual di dashboard)
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "jalankan dengan sudo"; exit 1; }
 REPO=/home/carawin/imperium
-TS_IP=$(tailscale ip -4 | head -1)
+TS_IP=$(tailscale ip -4 2>/dev/null | head -1) || true  # hanya langkah 4 yang memerlukannya
 ask() { read -r -p "$1 (y/t) " a; [ "${a:-t}" = y ]; }
 say() { printf '\n== %s\n' "$*"; }
 
 # ---------- 1. sudoers untuk backup NoteHop ----------
-if ask "1) Pasang sudoers agar carawin boleh menjalankan 'notehop backup' sebagai notehop, membaca env NoteHop, FileHop dan PayHop, dan menyalin database FileHop dan PayHop?"; then
+if ask "1) Pasang sudoers agar carawin boleh menjalankan 'notehop backup' sebagai notehop, membaca env NoteHop, FileHop, PayHop dan Imperium, menyalin database FileHop, PayHop dan Imperium, dan membaca berkas pribadi hub dan BioHop?"; then
   SUDOERS_TMP=$(mktemp) && chmod 600 "$SUDOERS_TMP"
   cat > "$SUDOERS_TMP" <<'EOF'
 # hop-backup: hanya perintah ini, tanpa password
@@ -26,13 +27,23 @@ carawin ALL=(root) NOPASSWD: /usr/bin/chown carawin /home/carawin/backups/hop/*/
 carawin ALL=(root) NOPASSWD: /usr/bin/cat /etc/notehop/notehop.env
 carawin ALL=(root) NOPASSWD: /usr/bin/cat /etc/filehop/filehop.env
 carawin ALL=(root) NOPASSWD: /usr/bin/cat /etc/payhop/payhop.env
-# Salinan SQLite FileHop dan PayHop: sqlite3 .backup sebagai user layanan ke berkas di folder datanya, dibaca lalu dihapus
+carawin ALL=(root) NOPASSWD: /usr/bin/cat /etc/imperium/imperium.env
+# Jadwal cron www-data dan root, hanya dibaca
+carawin ALL=(www-data) NOPASSWD: /usr/bin/crontab -l
+carawin ALL=(root) NOPASSWD: /usr/bin/crontab -l
+# Berkas pribadi (gambar masukan) milik www-data, dibaca sebagai arsip tar
+carawin ALL=(www-data) NOPASSWD: /usr/bin/tar -czf - -C /var/www/helink/hub/storage/app private
+carawin ALL=(www-data) NOPASSWD: /usr/bin/tar -czf - -C /var/www/helink/biohop/storage/app private
+# Salinan SQLite FileHop, PayHop dan Imperium: sqlite3 .backup sebagai user layanan ke berkas di folder datanya, dibaca lalu dihapus
 carawin ALL=(filehop) NOPASSWD: /usr/bin/sqlite3 /var/lib/filehop/filehop.db .backup\ /var/lib/filehop/hop-backup.db
 carawin ALL=(filehop) NOPASSWD: /usr/bin/rm -f /var/lib/filehop/hop-backup.db
 carawin ALL=(filehop) NOPASSWD: /usr/bin/cat /var/lib/filehop/hop-backup.db
 carawin ALL=(payhop) NOPASSWD: /usr/bin/sqlite3 /var/lib/payhop/payhop.db .backup\ /var/lib/payhop/hop-backup.db
 carawin ALL=(payhop) NOPASSWD: /usr/bin/rm -f /var/lib/payhop/hop-backup.db
 carawin ALL=(payhop) NOPASSWD: /usr/bin/cat /var/lib/payhop/hop-backup.db
+carawin ALL=(imperium) NOPASSWD: /usr/bin/sqlite3 /var/lib/imperium/imperium.db .backup\ /var/lib/imperium/hop-backup.db
+carawin ALL=(imperium) NOPASSWD: /usr/bin/rm -f /var/lib/imperium/hop-backup.db
+carawin ALL=(imperium) NOPASSWD: /usr/bin/cat /var/lib/imperium/hop-backup.db
 EOF
   # Validasi berkas sementara DULU; hanya yang lolos dipasang. Berkas lama tidak disentuh bila gagal.
   if visudo -cf "$SUDOERS_TMP" >/dev/null; then
@@ -79,6 +90,9 @@ fi
 
 # ---------- 4. pintu utama: Tailscale ----------
 if ask "4) Siapkan imperium.hel.ink lewat Tailscale ($TS_IP): DNS, sertifikat, vhost?"; then
+  [ -n "$TS_IP" ] || { echo "   GAGAL: tailscale tidak memberi alamat IPv4; langkah ini belum mengubah apa pun." >&2; exit 1; }
+  [ -n "${CERT_EMAIL:-}" ] || read -r -p "   E-mail untuk Let's Encrypt (kabar soal sertifikat): " CERT_EMAIL || true
+  [ -n "${CERT_EMAIL:-}" ] || { echo "   GAGAL: butuh e-mail (atau isi CERT_EMAIL); langkah ini belum mengubah apa pun." >&2; exit 1; }
   CF=/root/.secrets/cloudflare.ini
   if [ ! -s "$CF" ]; then
     echo "   Butuh Cloudflare API Token dengan izin Zone:DNS:Edit untuk zona hel.ink."
@@ -105,10 +119,10 @@ if ask "4) Siapkan imperium.hel.ink lewat Tailscale ($TS_IP): DNS, sertifikat, v
     curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' "https://api.cloudflare.com/client/v4/zones/$ZONE/dns_records" --data "$BODY" >/dev/null && echo "   DNS A imperium.hel.ink dibuat -> $TS_IP"
   fi
   apt-get install -y -qq python3-certbot-dns-cloudflare >/dev/null
-  certbot certonly --non-interactive --agree-tos -m "ivan.smb787@gmail.com" \
+  certbot certonly --non-interactive --agree-tos -m "$CERT_EMAIL" \
     --dns-cloudflare --dns-cloudflare-credentials "$CF" --dns-cloudflare-propagation-seconds 30 \
     -d imperium.hel.ink && echo "   sertifikat OK"
-  sed "s/100\.80\.122\.59/$TS_IP/g" "$REPO/deploy/nginx-imperium.hel.ink.conf" > /etc/nginx/sites-available/imperium.hel.ink
+  sed "s/__TAILSCALE_IP__/$TS_IP/g" "$REPO/deploy/nginx-imperium.hel.ink.conf" > /etc/nginx/sites-available/imperium.hel.ink
   ln -sf /etc/nginx/sites-available/imperium.hel.ink /etc/nginx/sites-enabled/imperium.hel.ink
   nginx -t && systemctl reload nginx && echo "   nginx OK. Uji dari perangkat Tailscale: https://imperium.hel.ink"
 fi
@@ -134,7 +148,7 @@ elif ask "5) Pasang cloudflared dan tunnel 'imperium' (dikelola lokal) untuk cit
   systemctl enable --now cloudflared && systemctl restart cloudflared && echo "   tunnel OK"
   cat <<'EOF'
    LANGKAH MANUAL (sekali): Cloudflare Zero Trust -> Access -> Applications -> Add application
-   -> Self-hosted -> domain citadel.hel.ink -> Policy "owner": Allow, Include: Emails = email Anda.
+   -> Self-hosted -> domain citadel.hel.ink -> Policy "owner": Allow, Include: Emails = email kamu.
    Tanpa policy ini citadel.hel.ink terbuka untuk siapa pun yang tahu namanya.
 EOF
 fi

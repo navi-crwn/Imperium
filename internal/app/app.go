@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/navi-crwn/imperium/internal/db"
@@ -25,19 +26,28 @@ import (
 )
 
 type App struct {
-	cfg    Config
-	db     *db.DB
-	tpls   map[string]*template.Template // one parsed set per catalog language
-	static fs.FS
-	hop    *hopproto.Client
-	jti    hopproto.Nonces
-	mu     sync.Mutex
-	health map[string]Health // last health per app slug
-	start  time.Time
+	cfg     Config
+	db      *db.DB
+	tpls    map[string]*template.Template // one parsed set per catalog language
+	static  fs.FS
+	hop     *hopproto.Client
+	wait    waits
+	quiet   quietApps
+	closing atomic.Bool // set by Stop
+	jti     hopproto.Nonces
+	mu      sync.Mutex
+	health  map[string]Health // last health per app slug
+	start   time.Time
+	syncs   sync.WaitGroup // the registry refresh that a sign-in starts; the tests wait for it
 
 	manifests manifestCache
 	inbox     *notifyInbox
 	fb        fbBadges
+
+	// What the watcher saw last time, for its alerts; only the watcher uses these.
+	watched map[string]bool // true: the app was working
+	stuck   map[string]int  // checks in a row in which the app's background jobs stood still
+	failed  map[string]int  // failed checks in a row, by app
 
 	checkMu sync.Mutex
 	checked map[string]time.Time // session token hash -> when HOP ID is asked about it next
@@ -45,7 +55,7 @@ type App struct {
 
 // New wires the app. templates and static come from the embedded web/ folder.
 func New(cfg Config, d *db.DB, web embed.FS) (*App, error) {
-	a := &App{cfg: cfg, db: d, health: map[string]Health{}, start: time.Now(), manifests: manifestCache{m: map[string]*Manifest{}}, inbox: newNotifyInbox(), checked: map[string]time.Time{}}
+	a := &App{cfg: cfg, db: d, wait: defaultWaits, watched: map[string]bool{}, stuck: map[string]int{}, failed: map[string]int{}, health: map[string]Health{}, start: time.Now(), manifests: manifestCache{m: map[string]*Manifest{}}, inbox: newNotifyInbox(), checked: map[string]time.Time{}}
 	a.hop = &hopproto.Client{As: cfg.HopClient, HTTP: a.httpClient()}
 	a.tpls = map[string]*template.Template{}
 	for _, l := range langOrder {
@@ -81,7 +91,9 @@ func (a *App) funcs(l string) template.FuncMap {
 		"since":       func(t time.Time) string { return since(l, t) },
 		"date":        func(t time.Time) string { return t.Local().Format("2006-01-02 15:04") },
 		"datez":       func(t time.Time) template.HTML { return dateWithZone(l, t) },
-		"datesz":      func(v string) template.HTML { return datesz(l, v) },
+		"datesz":      func(v any) template.HTML { return datesz(l, str(v)) },
+		"plain":       plainText,
+		"obj":         func(v any) map[string]any { m, _ := v.(map[string]any); return m },
 		"label":       func(k any) string { return keyLabel(l, str(k)) },
 		"tabsMain":    func(it []navItem) []navItem { m, _ := splitTabs(it); return m },
 		"tabsMore":    func(it []navItem) []navItem { _, m := splitTabs(it); return m },
@@ -112,6 +124,7 @@ func (a *App) funcs(l string) template.FuncMap {
 		"json":          jsonPretty,
 		"lower":         strings.ToLower,
 		"list":          func(items ...string) []string { return items },
+		"inputOf":       func(id string, in uiInput) map[string]any { return map[string]any{"ID": id, "In": in} },
 		"bytes":         humanBytes,
 		"day":           dayOf,
 		"utc":           func(t time.Time) string { return t.UTC().Format("2006-01-02 15:04:05") },
@@ -119,6 +132,8 @@ func (a *App) funcs(l string) template.FuncMap {
 		"actionLabel":   func(x string) string { return actionLabel(l, x) },
 		"confirmAction": confirmAction,
 		"appMark":       appMark,
+		"auditUnsure":   auditUnsure,
+		"healthDot":     healthDot,
 		"healthLine":    func(h Health) string { return healthLine(l, h) },
 		"healthTip":     func(h Health) string { return healthTip(l, h) },
 		"webURL":        webURL,
@@ -175,7 +190,7 @@ func (a *App) httpClient() *http.Client {
 			return base(ctx, network, address)
 		}
 	}
-	return &http.Client{Timeout: 15 * time.Second, Transport: t}
+	return &http.Client{Timeout: 30 * time.Second, Transport: t} // a backstop: every call sets its own, shorter limit (calls.go)
 }
 
 // Handler builds the router with its middleware.
@@ -215,6 +230,9 @@ func (a *App) Handler() http.Handler {
 	m.HandleFunc("POST /apps/{app}/content/actions", a.member(a.contentBulkAction))
 	m.HandleFunc("GET /apps/{app}/content/{type}/{id}", a.member(a.item))
 	m.HandleFunc("POST /apps/{app}/content/{type}/{id}/actions", a.member(a.itemAction))
+	m.HandleFunc("GET /apps/{app}/people", a.member(a.appPeople))
+	m.HandleFunc("GET /apps/{app}/people/{id}", a.member(a.appPerson))
+	m.HandleFunc("POST /apps/{app}/people/{id}/actions", a.member(a.appPersonAction))
 	m.HandleFunc("GET /apps/{app}/reports", a.member(a.reports))
 	m.HandleFunc("POST /apps/{app}/reports/{id}/actions", a.member(a.reportAction))
 	m.HandleFunc("POST /apps/{app}/reports/actions", a.member(a.reportsBulkAction))
@@ -223,16 +241,18 @@ func (a *App) Handler() http.Handler {
 	m.HandleFunc("GET /apps/{app}/x/{ext}", a.member(a.extension))
 	m.HandleFunc("POST /apps/{app}/x/{ext}/actions", a.member(a.extensionAction))
 	m.HandleFunc("POST /hop/notify", a.hopNotify) // signed by the sending app, not a browser session
+	m.HandleFunc("/hop/notify", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusMethodNotAllowed) })
 	m.HandleFunc("GET /notifications", a.member(a.notifications))
 	m.HandleFunc("GET /notifications/{id}", a.member(a.notification))
 	m.HandleFunc("POST /notifications/{id}/actions", a.member(a.notificationAction))
 	m.HandleFunc("GET /audit", a.member(a.audit))
 	m.HandleFunc("GET /me", a.member(a.me))
+	m.HandleFunc("/", a.noSuchPage)
 
 	cop := http.NewCrossOriginProtection()
 	cop.AddInsecureBypassPattern("POST /hop/notify") // server to server; the HMAC is the authentication
 	var h http.Handler = m
-	h = cop.Handler(h)
+	h = a.recoverer(cop.Handler(h)) // inside withSession, so the error page has the menu
 	h = a.withSession(h)
 	h = a.securityHeaders(h)
 	h = a.withIP(h)
@@ -254,6 +274,7 @@ type ctxKey int
 const (
 	ctxSession ctxKey = iota
 	ctxIP
+	ctxWait
 )
 
 func (a *App) withIP(next http.Handler) http.Handler {
@@ -306,7 +327,7 @@ func (a *App) recoverer(next http.Handler) http.Handler {
 		defer func() {
 			if e := recover(); e != nil {
 				log.Printf("panic %s %s: %v", r.Method, r.URL.Path, e)
-				http.Error(w, "internal error", 500)
+				a.brokenPage(w, r)
 			}
 		}()
 		next.ServeHTTP(w, r)
@@ -325,6 +346,7 @@ func randomToken(n int) string {
 
 func (a *App) withSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r = a.withWait(r)
 		if c, err := r.Cookie(sessionCookie); err == nil && c.Value != "" {
 			if s, err := a.db.Session(r.Context(), hashToken(c.Value)); err == nil {
 				if !strings.HasPrefix(r.URL.Path, "/static/") && !a.hubStillTrusts(r.Context(), s) {
@@ -353,7 +375,14 @@ func current(r *http.Request) *db.Session {
 func (a *App) member(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if current(r) == nil {
-			http.Redirect(w, r, "/login?next="+url.QueryEscape(safeNext(r.URL.RequestURI())), http.StatusFound)
+			next := safeNext(r.URL.RequestURI())
+			if r.Method != http.MethodGet && r.Method != http.MethodHead {
+				// The session ended while the form was open. Its address cannot be opened, so signing in leads back to
+				// the page with the form, and the reader hears that nothing was sent.
+				next = returnTo(r, "/")
+				a.flashError(w, a.Tr(r, "login.ended"))
+			}
+			http.Redirect(w, r, "/login?next="+url.QueryEscape(next), http.StatusFound)
 			return
 		}
 		h(w, r)
@@ -445,6 +474,7 @@ type page struct {
 	Session *db.Session
 	Flash   string
 	Error   string
+	Check   string // where to see what is true now, next to an Error that does not know
 	Path    string
 	Query   string
 	Version string
@@ -497,11 +527,21 @@ func (a *App) renderStatus(w http.ResponseWriter, r *http.Request, status int, n
 		}
 		http.SetCookie(w, &http.Cookie{Name: "imp_error", Path: "/", MaxAge: -1, HttpOnly: true, Secure: a.cfg.Secure, SameSite: http.SameSiteLaxMode})
 	}
+	if c, err := r.Cookie("imp_check"); err == nil && c.Value != "" {
+		if v, err := hex.DecodeString(c.Value); err == nil && p.Error != "" {
+			p.Check = safeNext(string(v))
+		}
+		http.SetCookie(w, &http.Cookie{Name: "imp_check", Path: "/", MaxAge: -1, HttpOnly: true, Secure: a.cfg.Secure, SameSite: http.SameSiteLaxMode})
+	}
 	// Render to memory first: a template error halfway must not send half a page with a 200.
 	var buf bytes.Buffer
 	if err := a.tpls[a.langOf(r)].ExecuteTemplate(&buf, name, p); err != nil {
 		log.Printf("render %s: %v", name, err)
-		http.Error(w, "internal error", http.StatusInternalServerError)
+		if name == "error.html" {
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		a.brokenPage(w, r)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -509,6 +549,15 @@ func (a *App) renderStatus(w http.ResponseWriter, r *http.Request, status int, n
 		w.WriteHeader(status)
 	}
 	_, _ = buf.WriteTo(w)
+}
+
+// brokenPage tells that a page could not be made, inside the normal page so the menu stays usable.
+func (a *App) brokenPage(w http.ResponseWriter, r *http.Request) {
+	retry := ""
+	if r.Method == http.MethodGet {
+		retry = r.URL.RequestURI()
+	}
+	a.renderStatus(w, r, http.StatusInternalServerError, "error.html", a.Tr(r, "err.page"), map[string]any{"Err": a.Tr(r, "err.page_why"), "Back": "/", "Retry": retry})
 }
 
 func (a *App) flash(w http.ResponseWriter, msg string) {
@@ -538,7 +587,7 @@ func (a *App) Sweep(ctx context.Context) {
 			a.pruneNotifications(ctx)
 			// Keep the registry fresh so a newly registered app shows up without a sign-in.
 			if a.cfg.SSOEnabled() {
-				_ = a.syncApps(nil)
+				_ = a.syncApps(ctx, nil)
 			}
 		}
 	}

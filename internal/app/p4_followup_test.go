@@ -177,8 +177,8 @@ func TestSettingsInputsFollowServerSideSaveScope(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if page := body(res); !strings.Contains(page, "db_locked") {
-			t.Errorf("%s did not see the upstream refusal: %q", role, page)
+		if page := body(res); !strings.Contains(page, "PixelHop ran into a problem") {
+			t.Errorf("%s did not see the upstream refusal", role)
 		}
 		hop.setSettingsFail(false)
 	}

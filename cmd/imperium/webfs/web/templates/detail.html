@@ -3,13 +3,13 @@
 {{if .Data.App}}{{template "appshell" .Data}}{{end}}
 <p class="crumb"><a href="{{$p.Back}}">← {{$p.BackLabel}}</a></p>
 <div class="page-head"><h1>{{$p.Title}} {{range $p.Chips}}<span class="chip {{.Class}}">{{.Label}}</span>{{end}}</h1>
-  <div class="head-actions">{{if $p.Link}}<a class="btn ghost" href="{{$p.Link}}" target="_blank" rel="noopener">↗</a>{{end}}{{if $p.Edit}}<a class="btn" href="{{$p.Edit}}">{{$p.EditLabel}}</a>{{end}}{{range $p.Posts}}<form method="post" action="{{.URL}}" class="inline-form">{{range .Fields}}<input type="hidden" name="{{index . 0}}" value="{{index . 1}}">{{end}}<button class="btn primary" type="submit">{{.Label}}</button></form>{{end}}{{template "actionmenu" $p.Actions}}</div></div>
+  <div class="head-actions">{{if $p.Link}}<a class="btn ghost" href="{{$p.Link}}" target="_blank" rel="noopener noreferrer">{{t "row.visit"}} <span aria-hidden="true">↗</span></a>{{end}}{{if $p.Edit}}<a class="btn" href="{{$p.Edit}}">{{$p.EditLabel}}</a>{{end}}{{range $p.Posts}}<form method="post" action="{{.URL}}" class="inline-form">{{range .Fields}}<input type="hidden" name="{{index . 0}}" value="{{index . 1}}">{{end}}<button class="btn primary" type="submit">{{.Label}}</button></form>{{end}}{{template "actionmenu" $p.Actions}}</div></div>
 {{if $p.Tabs}}<nav class="tabs" aria-label="{{$p.Title}}">{{range $p.Tabs}}<a class="tab{{if .On}} on{{end}}" href="{{.Href}}"{{if .On}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>{{end}}
 {{if $p.Err}}<p class="flash err">{{$p.Err}}</p>{{end}}
-{{range $p.Sections}}<section class="sect">{{if .Title}}<h2>{{.Title}}</h2>{{end}}
+{{range $p.Sections}}<section class="sect">{{if .Actions}}<div class="sect-head"><h2>{{.Title}}</h2>{{template "actionmenu" .Actions}}</div>{{else if .Title}}<h2>{{.Title}}</h2>{{end}}
   {{if .KV}}<table class="kv-table">{{range .KV}}<tr><th>{{.K}}</th><td>{{.V}}</td></tr>{{end}}</table>{{end}}
-  {{if .Table}}<div class="scroll-x"><table class="fit">{{if .Table.Cols}}<tr>{{range .Table.Cols}}<th>{{.}}</th>{{end}}</tr>{{end}}{{range .Table.Rows}}<tr>{{range .}}<td class="small cut">{{.}}</td>{{end}}</tr>{{end}}</table></div>{{end}}
+  {{if .Table}}<div class="scroll-x">{{$cols := .Table.Cols}}<table class="fit{{if $cols}} cards{{end}}">{{if $cols}}<tr>{{range $cols}}<th>{{.}}</th>{{end}}</tr>{{end}}{{range .Table.Rows}}<tr>{{range $i, $v := .}}<td class="small cut"{{if $cols}} data-label="{{index $cols $i}}"{{end}}>{{$v}}</td>{{end}}</tr>{{end}}</table></div>{{end}}
   {{if .HTML}}{{.HTML}}{{end}}
   {{if .Empty}}<p class="muted">{{.Empty}}</p>{{end}}</section>{{end}}
-{{template "dialogs" $p.Actions}}
+{{template "dialogs" $p.Actions}}{{range $p.Sections}}{{template "dialogs" .Actions}}{{end}}
 {{template "foot" .}}

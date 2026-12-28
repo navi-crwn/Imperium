@@ -95,7 +95,7 @@ func TestAnnouncementsListShowsStatesAndMenus(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("status %d", code)
 	}
-	for _, want := range []string{"Draft notice", "Live notice", "Scheduled notice", "Expired notice", "ann-draft", "ann-live", "ann-scheduled", "ann-expired", "ann-critical", `href="/announcements/new"`, "pixelhop"} {
+	for _, want := range []string{"Draft notice", "Live notice", "Scheduled notice", "Expired notice", "ann-draft", "ann-live", "ann-scheduled", "ann-expired", "ann-critical", `href="/announcements/new"`, "PixelHop"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("list lacks %q", want)
 		}
@@ -226,12 +226,12 @@ func TestAnnouncementHubRefusalAndOutageAreShownAndAudited(t *testing.T) {
 	e := newAnnEnv(t, "owner")
 	e.hop.ann.FailWith(&fakehub.ErrSpec{Status: 422, Code: "bad_params", Message: "title is required"})
 	st, _, page := e.post(t, "/announcements", validForm(nil))
-	if st != 422 || !strings.Contains(page, "bad_params: title is required") || !strings.Contains(page, "Maintenance") {
+	if st != 422 || !strings.Contains(page, "HOP ID did not accept what was entered. (title is required)") || !strings.Contains(page, "Maintenance") {
 		t.Errorf("a hub refusal is shown on the form with the input kept: %d", st)
 	}
 	e.hop.ann.FailWith(&fakehub.ErrSpec{Status: 500, Code: "http_500"})
 	st, _, page = e.post(t, "/announcements", validForm(nil))
-	if st != http.StatusBadGateway || !strings.Contains(page, "http_500") {
+	if st != http.StatusBadGateway || !strings.Contains(page, "HOP ID ran into a problem") {
 		t.Errorf("an outage is a 502 with the error: %d", st)
 	}
 	rows, _ := e.a.db.Audits(t.Context(), 0, 10)
@@ -246,7 +246,7 @@ func TestAnnouncementHubRefusalAndOutageAreShownAndAudited(t *testing.T) {
 	}
 	// A list that fails says so and keeps the page.
 	code, list := e.get(t, "/announcements")
-	if code != 200 || !strings.Contains(list, "http_500") {
+	if code != 200 || !strings.Contains(list, "HOP ID ran into a problem") {
 		t.Errorf("list on outage: %d", code)
 	}
 	e.hop.ann.FailWith(&fakehub.ErrSpec{Status: 404, Code: "not_found", Message: "No such announcement."})

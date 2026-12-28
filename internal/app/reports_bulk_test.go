@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -18,6 +19,7 @@ type bulkUpstream struct {
 	mu    sync.Mutex
 	calls []map[string]any
 	fail  map[string]bool // id -> answer 502
+	data  string          // the data of every other answer, {} when empty
 }
 
 func (u *bulkUpstream) handle(w http.ResponseWriter, r *http.Request, body []byte) {
@@ -33,7 +35,7 @@ func (u *bulkUpstream) handle(w http.ResponseWriter, r *http.Request, body []byt
 		_, _ = w.Write([]byte(`{"ok":false,"error":"upstream_gone"}`))
 		return
 	}
-	_, _ = w.Write([]byte(`{"ok":true,"data":{}}`))
+	_, _ = w.Write([]byte(`{"ok":true,"data":` + cmp.Or(u.data, "{}") + `}`))
 }
 
 func (u *bulkUpstream) seen() []map[string]any {
@@ -299,4 +301,40 @@ func bulkGet(t *testing.T, c *http.Client, u string) *http.Response {
 		t.Fatal(err)
 	}
 	return res
+}
+
+// Reports closed with a takedown, one by one and in bulk: the original that stayed online is named once.
+func TestReportTakedownNamesTheOriginal(t *testing.T) {
+	const reports = `{"ok":true,"data":[{"id":"1","kind":"note","status":"open"},{"id":"2","kind":"note","status":"open"}]}`
+	hop, up, a, srv := newBulkSetupWith(t, `{"ok":true,"data":{"app":"linkhop","name":"LinkHop","capabilities":["admin_api","reports"],"content_types":[],"actions":{"report":["takedown","dismiss"]}}}`, reports)
+	defer hop.srv.Close()
+	const original = "https://note.example.test/orig"
+	up.data = `{"id":"1","deleted":true,"copies":1,"original":"` + original + `"}`
+	c := client(t)
+	body(login(t, c, srv))
+	for path, form := range map[string]url.Values{
+		"/apps/linkhop/reports/actions":   {"pick": {"1|note", "2|note"}, "action": {"takedown"}, "reason": {"law"}, "confirm": {"yes"}, "ack": {"yes"}},
+		"/apps/linkhop/reports/1/actions": {"kind": {"note"}, "action": {"takedown"}, "reason": {"law"}, "ack": {"yes"}},
+	} {
+		res, err := c.PostForm(srv.URL+path, form)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if page := body(res); strings.Count(page, original) != 1 {
+			t.Errorf("%s: the original is named %d times", path, strings.Count(page, original))
+		}
+	}
+	audits, err := a.db.Audits(t.Context(), 0, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, au := range audits {
+		if au.Action == "report.takedown" && au.Detail["original"] == original {
+			n++
+		}
+	}
+	if n != 3 {
+		t.Errorf("%d log lines have the address, want 3", n)
+	}
 }

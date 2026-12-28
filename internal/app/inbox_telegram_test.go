@@ -101,7 +101,7 @@ func TestTelegramOnePerGroupPerCooldownAndNoUserData(t *testing.T) {
 	sendN(t, srv, 1, private) // a new group: one message
 	text := tg.expect(t)
 	<-tg.path
-	for _, want := range []string{"Server error reported (HTTP 500)", "linkhop", `Illuminate\Database\QueryException`, "GET /l/{code}", "Count: 1", "/notifications/"} {
+	for _, want := range []string{"Server error reported (HTTP 500)", "LinkHop", `Illuminate\Database\QueryException`, "GET /l/{code}", "Count: 1", "/notifications/"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("message lacks %q: %q", want, text)
 		}
@@ -249,5 +249,34 @@ func TestLoginAlertsStillWork(t *testing.T) {
 	p := <-tg.path
 	if !strings.HasSuffix(p, "/sendMessage") || !strings.Contains(p, tgToken) || !strings.Contains(text, "plain alert") {
 		t.Errorf("path %q text %q", p, text)
+	}
+}
+
+// An app that breaks in many places at once sends ten messages in an hour, the last of which says so. The list of
+// problems has them all, and after the hour new ones are told again.
+func TestTelegramStopsAfterTenProblemsAnHour(t *testing.T) {
+	a, srv, tg := telegramApp(t)
+	one := func(i int) {
+		sendN(t, srv, 1, func(m, d map[string]any) { d["route"] = fmt.Sprintf("GET /page-%d", i) })
+	}
+	for i := range 14 {
+		one(i)
+	}
+	pauses := 0
+	for range alertsPerHour {
+		if strings.Contains(tg.expect(t), "That was the last message about problems until ") {
+			pauses++
+		}
+	}
+	tg.expectNone(t, "the eleventh problem of the hour")
+	if n := len(groups(t, a)); pauses != 1 || n != 14 {
+		t.Errorf("%d messages say that no more follow, %d of 14 problems are listed", pauses, n)
+	}
+	a.inbox.alerts.mu.Lock()
+	a.inbox.alerts.since = time.Now().Add(-61 * time.Minute)
+	a.inbox.alerts.mu.Unlock()
+	one(99)
+	if text := tg.expect(t); !strings.Contains(text, "GET /page-99") {
+		t.Errorf("an hour later: %q", text)
 	}
 }

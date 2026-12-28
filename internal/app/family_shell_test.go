@@ -111,7 +111,7 @@ func reportsApp(t *testing.T, a *App, hop *fakeHop, slug, name, when string, pos
 		case r.URL.Path == "/hop/health":
 			_, _ = w.Write([]byte(`{"ok":true,"data":{"version":"1"}}`))
 		case r.URL.Path == "/hop/manifest":
-			_, _ = w.Write([]byte(`{"ok":true,"data":{"app":"` + slug + `","capabilities":["admin_api","reports"],"actions":{"report":["dismiss","delete"]}}}`))
+			_, _ = w.Write([]byte(`{"ok":true,"data":{"app":"` + slug + `","capabilities":["admin_api","reports"],"content_types":[{"type":"note","label":"Notes"}],"actions":{"report":["dismiss","delete"]}}}`))
 		case r.URL.Path == "/hop/reports":
 			_, _ = w.Write([]byte(`{"ok":true,"data":[{"id":"7","kind":"note","subject":{"type":"note","id":"42"},"reason":"spam from ` + slug + `","status":"open","created_at":"` + when + `"}]}`))
 		case r.Method == "POST":

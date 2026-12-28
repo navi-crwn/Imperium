@@ -42,9 +42,10 @@ func insideBulkForm(page, marker string) bool {
 }
 
 func TestContentRowActionIsItsOwnForm(t *testing.T) {
-	_, up, _, srv := newContentBulkSetup(t, map[string]bool{})
+	hop, up, a, srv := newContentBulkSetup(t, map[string]bool{})
 	c := client(t)
 	body(login(t, c, srv))
+	waitRegistrySynced(t, a, hop)
 	page := body(bulkGet(t, c, srv.URL+"/apps/linkhop/content?type=link"))
 	if strings.Contains(page, "formaction") {
 		t.Error("a row button must not borrow the bulk form with formaction")
@@ -71,9 +72,10 @@ func TestContentRowActionIsItsOwnForm(t *testing.T) {
 
 // delete cannot be undone: it sits in a dialog, and without the dialog's ack the server does nothing.
 func TestIrreversibleContentActionNeedsTheDialogAck(t *testing.T) {
-	_, up, _, srv := newContentBulkSetup(t, map[string]bool{})
+	hop, up, a, srv := newContentBulkSetup(t, map[string]bool{})
 	c := client(t)
 	body(login(t, c, srv))
+	waitRegistrySynced(t, a, hop)
 	page := body(bulkGet(t, c, srv.URL+"/apps/linkhop/content?type=link"))
 	if !strings.Contains(page, `<dialog class="confirm" id="dlg-0-link-11-delete"`) || !strings.Contains(page, `href="#dlg-0-link-11-delete"`) {
 		t.Fatal("delete should be a dialog reached from the menu (and by :target without JavaScript)")
@@ -102,9 +104,10 @@ func TestIrreversibleContentActionNeedsTheDialogAck(t *testing.T) {
 }
 
 func TestContentBulkWithoutTicksStillRefused(t *testing.T) {
-	_, up, _, srv := newContentBulkSetup(t, map[string]bool{})
+	hop, up, a, srv := newContentBulkSetup(t, map[string]bool{})
 	c := client(t)
 	body(login(t, c, srv))
+	waitRegistrySynced(t, a, hop)
 	res, err := c.PostForm(srv.URL+"/apps/linkhop/content/actions", url.Values{"type": {"link"}, "action": {"disable"}, "confirm": {"yes"}})
 	if err != nil {
 		t.Fatal(err)

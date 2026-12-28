@@ -1,11 +1,13 @@
-# HOP Imperium: daftar fitur lengkap
+# HOP Imperium: ide fitur dari tahap perencanaan
+
+> Daftar ini ditulis pada Oktober 2026, sebelum Imperium dibangun. Banyak yang belum ada, dan sebagian tidak akan dibuat. Yang sudah ada tertulis di [README](../README.id.md) dan [CHANGELOG](../CHANGELOG.md).
 
 Dokumen 2 dari 3. Semua fitur yang masuk akal untuk satu pusat kendali keluarga HOP, tanpa memikirkan durasi dan biaya. Tanda:
 - **[M]** = migrasi dari panel yang sudah ada (hel.ink / PixelHop), panel lama dipensiunkan setelah modul ini hidup.
 - **[B]** = baru, belum ada di mana pun.
 - **[ZK]** = dibatasi zero-knowledge NoteHop (hanya metadata).
 
-Keluarga HOP saat ini: **LinkHop** (hel.ink, tagline "Hop Easy Link"), **PixelHop** (p.hel.ink), **NoteHop** (note.hel.ink), **RemoteHop** (direncanakan). Aplikasi lain di VPS (carawinapp, nawalaku) bisa ikut sebagai "aplikasi eksternal" hanya untuk pemantauan server.
+Keluarga HOP waktu itu: **LinkHop** (hel.ink, tagline "Hop Easy Link"), **PixelHop** (p.hel.ink), **NoteHop** (note.hel.ink), **RemoteHop** (direncanakan). Aplikasi lain di VPS (carawinapp, nawalaku) bisa ikut sebagai "aplikasi eksternal" hanya untuk pemantauan server.
 
 ---
 
@@ -30,7 +32,7 @@ Tetap di hel.ink sebagai server akun, diperluas.
 
 ## B. Imperium: inti panel
 
-15. **Login Imperium** = HOP ID dengan peran admin, 2FA wajib, passkey, sesi 8 jam, re-auth untuk aksi berbahaya (hapus, ban, restart), IP allowlist, Tailscale-only.
+15. **Login Imperium** = HOP ID dengan peran admin, 2FA wajib, passkey, sesi 8 jam, re-auth untuk aksi berbahaya (hapus, ban, restart), IP allowlist, Tailscale-only. **Sudah ada:** login HOP ID dengan peran admin, 2FA wajib secara bawaan, sesi 2 jam (bisa diatur). Belum: passkey, re-auth, IP allowlist.
 16. **Beranda** [M]: satu layar untuk semua aplikasi: KPI per aplikasi (user, konten, aktivitas hari ini vs kemarin), "Needs attention" gabungan (laporan terbuka, temuan abuse, antrean mati, disk penuh, backup gagal, cert mau habis), status service (hijau/kuning/merah), grafik 14 hari gabungan.
 17. **Pencarian global** [B]: satu kotak: username, email, id HOP, slug link, id gambar, token catatan, IP, domain. Hasil lintas aplikasi.
 18. **Halaman user 360°** [B]: profil HOP + untuk setiap aplikasi: konten, kuota, sesi aktif, API key, webhook, laporan terhadapnya, riwayat login (termasuk Google dan SSO yang sekarang tidak dicatat), riwayat aksi admin terhadapnya, catatan internal (notes) oleh admin, tag (VIP, watch, bot).
@@ -43,7 +45,7 @@ Tetap di hel.ink sebagai server akun, diperluas.
 25. **Feature flags** [B]: nyalakan/matikan fitur per aplikasi dari Imperium tanpa deploy (AI tools PixelHop, SSH NoteHop, Telegram NoteHop, Explore PixelHop, guest upload, guest link), per persentase user atau per daftar user (beta).
 26. **Pengaturan terpusat** [M+B]: semua yang sekarang di `.env` dan hard-coded dibuat bisa diubah di Imperium dan disimpan di tabel `settings` tiap aplikasi (lihat inventaris), dengan validasi, riwayat perubahan, dan "revert". Rahasia (API key pihak ketiga) disimpan terenkripsi dan hanya ditampilkan 4 karakter terakhir.
 27. **Dark/light, responsif, PWA, command palette (⌘K)**, keyboard shortcut, tabel dengan kolom bisa dipilih, filter tersimpan, ekspor CSV/JSON di setiap tabel.
-28. **i18n Imperium**: Indonesia dan Inggris minimal.
+28. **i18n Imperium**: Indonesia dan Inggris minimal. **Sudah ada:** sembilan bahasa, dipilih tiap pembaca.
 
 ## C. Modul LinkHop (hel.ink)
 
@@ -54,7 +56,7 @@ Tetap di hel.ink sebagai server akun, diperluas.
 33. **Domain blacklist / whitelist** [M+B]: exact, wildcard, regex, kategori, impor/ekspor, uji URL.
 34. **IP** [M+B]: ban (exact + **CIDR**, sementara/permanen, alasan), watchlist, lihat aktivitas IP lintas aplikasi (klik, upload, catatan, login), GeoIP/proxy lookup satu klik, ban global (berlaku di semua aplikasi).
 35. **Guest links** [M]: kebijakan masa hidup, retired slugs (lihat/lepas), prune manual dengan dry-run.
-36. **SEO & site** [M]: judul, meta, OG, favicon, logo, halaman marketing, sitemap regenerate.
+36. **SEO & site** [M]: judul, meta, OG, favicon, logo, halaman marketing, sitemap regenerate. **Tidak dibuat:** LinkHop tidak punya pengaturan SEO di Imperium. Hanya judul dan deskripsi halaman depan PixelHop yang bisa diubah di sini.
 37. **Email** [B]: lihat antrean email, kirim ulang verifikasi, template email (welcome, verifikasi, reset) bisa diedit, log pengiriman (status SMTP), uji kirim.
 38. **Queue & scheduler** [M+B]: heartbeat, restart (lewat helper, bukan `sudo` dari PHP), failed_jobs (lihat, retry, hapus), jalankan perintah terjadwal manual (`abuse:scan`, `links:prune-guest`, `geolite:update`, `backup:run`) dengan output live.
 39. **API tokens** [B]: lihat semua token user, cabut, rate limit per token, statistik pemakaian (`api_usage_logs`).
@@ -66,7 +68,7 @@ Tetap di hel.ink sebagai server akun, diperluas.
 42. **Gambar/media** [M+B]: semua gambar/video/PDF, filter (pemilik, guest, IP, ukuran, jenis, hidden, private, password, expiring, listed, backend), grid/tabel, aksi: hide/unhide, delete (soft-delete 30 hari **baru**, lalu purge), ban IP + hapus, pindah pemilik, ubah expiry, ubah visibilitas, paksa re-strip EXIF, lihat referrer dan views, bulk.
 43. **Album** [B]: daftar, detail, hapus, pindah pemilik.
 44. **Laporan** [M]: masuk antrean terpadu (B21), aksi dismiss/hide/delete tetap.
-45. **User PixelHop** [M]: kuota (GB), status, role (dihapus: peran dari HOP), warning, hapus profil, lihat storage, lihat API key dan webhook user, cabut; cari username (bug sekarang).
+45. **User PixelHop** [M]: kuota (GB), status, role (dihapus: peran dari HOP), warning, hapus profil, lihat storage, lihat API key dan webhook user, cabut; cari username (bug sekarang). **Sudah ada:** peringatan, kuota (MB), kunci, tangguhkan, aktifkan, keluarkan dari semua perangkat, hapus kunci API, hapus akun; di halaman pengguna (tab Konten) dan `/apps/pixelhop/people/{id}`. Belum: daftar akun, karena PixelHop belum punya `GET /hop/users`.
 46. **Storage** [B]: pemakaian disk/S3, biaya perkiraan, file yatim (storage tanpa baris DB) dan baris yatim (DB tanpa file), bersihkan, varian cache ukuran, migrasi local→S3 per batch.
 47. **AI tools** [M+B]: status `pixelhop-ai` service, model yang dimuat, idle, antrean, pemakaian per tool per hari per user, limit per user/global bisa diubah, nyalakan/matikan per tool.
 48. **Media worker** [B]: antrean ffmpeg (media_jobs), job macet, retry, batas CPU.
@@ -78,7 +80,7 @@ Tetap di hel.ink sebagai server akun, diperluas.
 
 52. **Catatan** [M(CLI)+B][ZK]: daftar metadata (token/slug, pemilik, encrypted/public, mode link, ukuran, views/max_views, expiry, frozen, created/updated/last_open, fitur aktif dari config, jumlah entry/versi/lampiran/inbox), filter, cari slug/pemilik; aksi: takedown (hold 365 hari), hapus, ubah expiry, lepas hold slug, bekukan (frozen), matikan inbox/watch, lihat isi **hanya jika publik**, buka via link `#k=` yang dikirim pelapor (dalam sandbox, tidak disimpan).
 53. **Fitur lapor di NoteHop** [B]: tombol lapor di halaman catatan (kirim token + alasan, opsional link lengkap), masuk antrean terpadu.
-54. **User NoteHop** [B]: daftar (password vs SSO), sesi aktif + cabut, hapus akun, hapus semua catatan, status dari HOP, vault_check reset (user kehilangan dashboard tapi bukan catatan).
+54. **User NoteHop** [B]: daftar (password vs SSO), sesi aktif + cabut, hapus akun, hapus semua catatan, status dari HOP, vault_check reset (user kehilangan dashboard tapi bukan catatan). **Sudah ada:** daftar dan halaman akun (juga akun tanpa HOP ID), keluarkan dari semua perangkat, hapus semua catatan, atur ulang vault, peran untuk akun lokal, hapus akun. Belum: tangguhkan akun lokal, karena NoteHop belum punya aksinya.
 55. **Nama** [B]: reserved dan blocked list bisa diedit (sekarang file embedded), slug_holds lihat/lepas, takedown holds, username rules disamakan ke HOP.
 56. **Lampiran** [B]: pemakaian vs FILES_TOTAL_MB, per IP, hapus file, TTL bisa diubah.
 57. **Real-time & nearby** [B]: room live aktif (jumlah peer), nearby rooms, tutup room, batas peer/pesan bisa diubah.
@@ -86,7 +88,7 @@ Tetap di hel.ink sebagai server akun, diperluas.
 59. **Perbaikan keamanan** [B]: `NOTEHOP_ADMINS` dihapus, diganti peran dari tiket HOP; nama di daftar admin tidak bisa didaftarkan orang lain.
 60. **Pengaturan** [M]: semua env NoteHop + limit hard-coded (1 MB/catatan, 2000 entry, expiry maks, dll.) jadi setting.
 
-## F. Modul Server / Remote (yang Anda sebut "admin remote")
+## F. Modul Server / Remote (yang kamu sebut "admin remote")
 
 Dijalankan lewat **hop-agent**: daemon kecil di VPS (Go) dengan sudoers sempit, dipanggil Imperium lewat socket lokal/Tailscale. Bisa dipasang di VPS lain nanti (multi-server).
 
@@ -124,8 +126,8 @@ Dijalankan lewat **hop-agent**: daemon kecil di VPS (Go) dengan sudoers sempit, 
 
 ### Backup & migrasi satu perintah
 
-84. **Satu arsip untuk seluruh keluarga HOP** [B]: `hop-backup` membuat satu paket bertanda waktu berisi: dump MariaDB `helink_db`, `pixelhop.db` + folder gambar (atau manifest S3), `notehop.db`, DB Imperium, semua `.env` (terenkripsi dengan age/GPG, kunci di luar server), vhost nginx, unit systemd + timer, crontab semua user, sertifikat, sudoers hop-agent, daftar paket (apt, Go, PHP ext), dan `MANIFEST.json` (versi tiap aplikasi, commit, checksum). Dijalankan oleh timer harian, dari Imperium sekali klik, atau manual lewat SSH.
-85. **Off-site otomatis** [B]: salinan ke S3/R2/B2 (rclone) dengan retensi harian 14, mingguan 8, bulanan 12; verifikasi checksum setelah upload; peringatan kalau backup terlambat.
+84. **Satu arsip untuk seluruh keluarga HOP** [B]: `hop-backup` membuat satu paket bertanda waktu berisi: dump MariaDB `helink_db`, `pixelhop.db` + folder gambar (atau manifest S3), `notehop.db`, DB Imperium, semua `.env` (terenkripsi dengan age/GPG, kunci di luar server), vhost nginx, unit systemd + timer, crontab semua user, sertifikat, sudoers hop-agent, daftar paket (apt, Go, PHP ext), dan `MANIFEST.json` (versi tiap aplikasi, commit, checksum). Dijalankan oleh timer harian, dari Imperium sekali klik, atau manual lewat SSH. **Sudah ada:** `scripts/hop-backup.sh`: database semua aplikasi termasuk BioHop dan Imperium sendiri, berkas unggahan (juga milik hub dan BioHop), `.env` terenkripsi dengan GPG, nginx, unit systemd, crontab, daftar paket dan `MANIFEST.json`. Sertifikat dan crontab user lain belum ikut.
+85. **Off-site otomatis** [B]: salinan ke S3/R2/B2 (rclone) dengan retensi harian 14, mingguan 8, bulanan 12; verifikasi checksum setelah upload; peringatan kalau backup terlambat. **Sudah ada:** lewat restic, dengan retensi 14 harian, 8 mingguan dan 12 bulanan, dan pesan Telegram bila backup berhenti, tidak bisa mulai, atau tidak lengkap.
 86. **Uji restore otomatis** [B]: tiap minggu arsip terakhir dipulihkan ke folder sementara dan DB sementara, dicek integritas (`integrity_check`, `mysqlcheck`), dilaporkan ke Imperium/Telegram. Backup yang tidak pernah diuji dianggap tidak ada.
 87. **Migrasi ke server baru satu perintah** [B]: `hop-restore --from <arsip> --target <ssh host>` di server baru yang masih kosong: pasang paket (nginx, PHP 8.3, MariaDB, redis, Go binary), buat user sistem, pulihkan DB dan file, pasang env (minta kunci dekripsi), vhost, systemd, cron, sertifikat, jalankan healthcheck tiap aplikasi, lalu cetak daftar DNS yang harus diubah. Idempoten: bisa diulang. Ditulis sebagai skrip Bash + Go kecil, **tanpa** bergantung pada Imperium supaya tetap bisa dipakai saat Imperium ikut hilang.
 88. **Mode cutover** [B]: sinkronisasi terakhir (rsync file + dump DB) saat aplikasi lama dalam maintenance mode, lalu DNS pindah; Imperium menampilkan checklist cutover dan rollback (balik DNS).

@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html/template"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -25,6 +27,7 @@ type Manifest struct {
 	Name         string              `json:"name"`
 	Icon         string              `json:"icon"`
 	BaseURL      string              `json:"base_url"`
+	Version      string              `json:"version"` // PixelHop tells it here; completeManifest reads it
 	Capabilities []string            `json:"capabilities"`
 	ContentTypes []ContentType       `json:"content_types"`
 	Extensions   []string            `json:"extensions"`
@@ -37,6 +40,7 @@ type ContentType struct {
 	Type    string   `json:"type"`
 	Label   string   `json:"label"`
 	Actions []string `json:"actions"`
+	NoBulk  []string `json:"-"` // the actions that stay on the item page (completeManifest)
 }
 
 type SettingDef struct {
@@ -74,8 +78,11 @@ func (m *Manifest) ReportActions(kind any) []string {
 	return []string{"dismiss", "resolve"}
 }
 
-// extActions are the actions an extension understands, when Imperium knows
-// them; the form offers a free action field otherwise.
+// takesReportAction is for one row: its buttons, and the Undo that opens a closed report again.
+func (m *Manifest) takesReportAction(kind, action string) bool {
+	return contains(m.ReportActions(kind), action) || (action == "reopen" && reportReopen(m, kind, "close"))
+}
+
 // maxBulk bounds one bulk request, so a mis-click cannot walk thousands of rows.
 const maxBulk = 200
 
@@ -83,6 +90,26 @@ var extActions = map[string][]string{
 	"ip":      {"ban", "unban", "unwatch"},
 	"domains": {"add", "remove"},
 	"names":   {"release"},
+}
+
+// extActionsOf are the actions Imperium offers for an extension of an app: of those it knows, the ones the app's manifest
+// names (actions.ip). LinkHop names none and takes them all. PixelHop up to 3.15 names none either; it has no watch list
+// and blocks an address for good, whatever end date it is sent, so until is only offered when the manifest has "ban_until".
+func extActionsOf(slug string, m *Manifest, ext string) (acts []string, until bool) {
+	named, told := m.Actions[ext]
+	switch {
+	case told:
+	case slug == "pixelhop" && ext == "ip":
+		named = []string{"ban", "unban"}
+	default:
+		return extActions[ext], true
+	}
+	for _, act := range extActions[ext] {
+		if contains(named, act) {
+			acts = append(acts, act)
+		}
+	}
+	return acts, contains(named, "ban_until")
 }
 
 func (m *Manifest) ContentType(t string) *ContentType {
@@ -113,19 +140,6 @@ func (a *App) source(ctx context.Context, slug string) (*db.App, bool) {
 	return ap, true
 }
 
-// sources lists every readable app, HOP ID first.
-func (a *App) sources(ctx context.Context) []db.App {
-	lh, _ := a.source(ctx, "hub")
-	out := []db.App{*lh}
-	apps, _ := a.db.Apps(ctx)
-	for _, ap := range apps {
-		if ap.Slug != "hub" && ap.Can("admin_api") && ap.Secret != "" && ap.Status != "off" {
-			out = append(out, ap)
-		}
-	}
-	return out
-}
-
 // manifest fetches (and caches for ten minutes) an app's manifest.
 func (a *App) manifest(ctx context.Context, s *db.Session, ap *db.App, force bool) (*Manifest, error) {
 	a.manifests.Lock()
@@ -135,13 +149,15 @@ func (a *App) manifest(ctx context.Context, s *db.Session, ap *db.App, force boo
 	}
 	a.manifests.Unlock()
 	var m Manifest
-	env, err := a.hop.Call(ctx, a.target(*ap), actorOf(s), "GET", "/manifest", nil)
+	env, err := a.send(ctx, s, a.target(*ap), "GET", "/manifest", nil)
 	if err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal(env.Data, &m); err != nil {
 		return nil, err
 	}
+	completeManifest(ap.Slug, &m)
+	dropUnknownActions(ap.Slug, &m)
 	m.FetchedAt = time.Now()
 	a.manifests.Lock()
 	a.manifests.m[ap.Slug] = &m
@@ -149,9 +165,17 @@ func (a *App) manifest(ctx context.Context, s *db.Session, ap *db.App, force boo
 	return &m, nil
 }
 
+// lastManifest is the newest manifest an app ever gave, however old: when the app gives no answer it still says
+// which pages the app has. Nil when there never was one.
+func (a *App) lastManifest(slug string) *Manifest {
+	a.manifests.Lock()
+	defer a.manifests.Unlock()
+	return a.manifests.m[slug]
+}
+
 // call does a signed call to an app and decodes data into out.
 func (a *App) call(ctx context.Context, s *db.Session, ap *db.App, method, path string, body, out any) error {
-	env, err := a.hop.Call(ctx, a.target(*ap), actorOf(s), method, path, body)
+	env, err := a.send(ctx, s, a.target(*ap), method, path, body)
 	if err != nil {
 		return err
 	}
@@ -189,6 +213,9 @@ func (r *row) UnmarshalJSON(b []byte) error {
 	for _, k := range []string{"id", "type", "title", "owner", "status", "created_at", "url", "preview", "flags", "size", "clicks", "views"} {
 		delete(r.Extra, k)
 	}
+	if contains(r.Flags, "adult") { // PixelHop and NoteHop send "adult" and "nsfw" for one and the same warning
+		r.Flags = slices.DeleteFunc(r.Flags, func(f string) bool { return f == "adult" && contains(p.Flags, "nsfw") })
+	}
 	if r.Created == "" {
 		r.Created = str(r.Extra["created"])
 	}
@@ -201,6 +228,9 @@ func (r row) OwnerName() string {
 	}
 	if u := str(r.Owner["username"]); u != "" {
 		return "@" + u
+	}
+	if n := strings.TrimSpace(str(r.Owner["name"])); n != "" {
+		return n
 	}
 	return str(r.Owner["sub"])
 }
@@ -255,6 +285,19 @@ func (a *App) withSource(w http.ResponseWriter, r *http.Request) (*db.App, *Mani
 		return nil, nil, false
 	}
 	m, err := a.manifest(r.Context(), current(r), ap, r.URL.Query().Get("refresh") == "1")
+	if err != nil && r.Method == http.MethodPost {
+		l := a.langOf(r)
+		st, msg, tech := failText(l, ap.Name, err)
+		if noAnswer(err) { // before the action itself, so the reader can be told that nothing changed
+			msg = fmt.Sprintf(tl(l, "act.not_sent"), ap.Name)
+		}
+		a.failPage(w, r, st, ap.Name, msg, tech, "/apps/"+ap.Slug)
+		return nil, nil, false
+	}
+	if err != nil && failKind(err) == "not_found" { // an app from before the manifest
+		a.failPage(w, r, http.StatusNotFound, ap.Name, failLine(a.langOf(r), ap.Name, err), err.Error(), "/apps")
+		return nil, nil, false
+	}
 	if err != nil {
 		a.failApp(w, r, ap.Name, ap.Name, err, "/apps")
 		return nil, nil, false
@@ -322,7 +365,7 @@ func (a *App) content(w http.ResponseWriter, r *http.Request) {
 	var env *hopproto.Envelope
 	var err error
 	if errMsg == "" {
-		env, err = a.hop.Call(r.Context(), a.target(*ap), actorOf(current(r)), "GET", "/content?"+params.Encode(), nil)
+		env, err = a.send(r.Context(), current(r), a.target(*ap), "GET", "/content?"+params.Encode(), nil)
 	}
 	if err != nil {
 		errMsg = failLine(a.langOf(r), ap.Name, err)
@@ -333,7 +376,7 @@ func (a *App) content(w http.ResponseWriter, r *http.Request) {
 			next, total = env.Page.Next, env.Page.Total
 		}
 	}
-	a.render(w, r, "list.html", ap.Name+" · "+typ, map[string]any{"App": ap, "M": m, "Switch": a.appSwitch(r, "content", ap.Slug), "P": a.contentPage(r, ap, m, typ, ct, rows, errMsg, next, total, status, pixelHopStatuses, canActIn(current(r), ap.Slug))})
+	a.render(w, r, "list.html", ap.Name+" · "+typeLabel(a.langOf(r), typ, ct), map[string]any{"App": ap, "M": m, "Switch": a.appSwitch(r, "content", ap.Slug), "P": a.contentPage(r, ap, m, typ, ct, rows, errMsg, next, total, status, pixelHopStatuses, canActIn(current(r), ap.Slug))})
 }
 
 // GET /apps/{app}/content/{type}/{id}
@@ -343,7 +386,7 @@ func (a *App) item(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	typ, id := r.PathValue("type"), r.PathValue("id")
-	env, err := a.hop.Call(r.Context(), a.target(*ap), actorOf(current(r)), "GET", "/content/"+url.PathEscape(typ)+"/"+url.PathEscape(id), nil)
+	env, err := a.send(r.Context(), current(r), a.target(*ap), "GET", "/content/"+url.PathEscape(typ)+"/"+url.PathEscape(id), nil)
 	if err != nil {
 		a.failApp(w, r, ap.Name, ap.Name, err, "/apps/"+ap.Slug+"/content?type="+url.QueryEscape(typ))
 		return
@@ -358,7 +401,7 @@ func (a *App) item(w http.ResponseWriter, r *http.Request) {
 			a.aliasOwner(o)
 		}
 	}
-	a.render(w, r, "detail.html", ap.Name+" · "+typ+" "+id, map[string]any{"App": ap, "M": m, "P": a.itemDetailPage(r, ap, m, typ, id, it, jsonPretty(pretty), canActIn(current(r), ap.Slug))})
+	a.render(w, r, "detail.html", ap.Name+" · "+itemName(it, id), map[string]any{"App": ap, "M": m, "P": a.itemDetailPage(r, ap, m, typ, id, it, jsonPretty(pretty), canActIn(current(r), ap.Slug))})
 }
 
 // POST /apps/{app}/content/{type}/{id}/actions
@@ -393,23 +436,35 @@ func (a *App) itemAction(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	reason := strings.TrimSpace(r.FormValue("reason"))
-	err := a.call(r.Context(), s, ap, "POST", "/content/"+url.PathEscape(typ)+"/"+url.PathEscape(id)+"/actions", map[string]any{"action": action, "reason": reason, "params": params}, nil)
-	a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: typ + "." + action, Target: id,
-		Detail: map[string]any{"reason": reason, "params": params, "error": errString(err)}, OK: err == nil})
-	if err != nil {
-		a.flashError(w, a.Tr(r, "action.failed")+": "+err.Error())
-	} else {
-		a.flash(w, a.Tr(r, "action.done"))
-		if rev := reverseAction(action); !a.undoDone(w, r) && rev != "" && contains(ct.Actions, rev) {
-			a.offerUndo(w, r, r.URL.Path, action, rev, reason, nil)
-		}
-		if action == "delete" || action == "purge" {
-			back = "/apps/" + ap.Slug + "/content?type=" + typ
+	detail := map[string]any{"reason": reason, "params": params}
+	// A content warning goes back to the one before it, so that one is read first. In an app that shows the reason to
+	// visitors, Undo brings the old reason along; the log keeps "Undo: …".
+	rev, fields, sent := reverseAction(action), [][2]string(nil), reason
+	if contains(markActions, action) {
+		rev = ""
+		if old, ok := r.Form["shown_reason"]; ok && r.FormValue("undo") == "1" && showsReason(ap.Slug, action) {
+			sent = strings.TrimSpace(old[0])
+			detail["shown_reason"] = sent
+		} else if warning, was, ok := a.itemWarning(r, ap, typ, id); ok {
+			rev, fields = markUndo(ap.Slug, warning, was)
 		}
 	}
-	if action == "delete" || action == "purge" {
-		http.Redirect(w, r, back, http.StatusFound)
-		return
+	var out any // an app may answer with anything; only a takedown says something worth keeping
+	err := a.call(r.Context(), s, ap, "POST", "/content/"+url.PathEscape(typ)+"/"+url.PathEscape(id)+"/actions", map[string]any{"action": action, "reason": sent, "params": params}, &out)
+	detail["error"] = errString(err)
+	noteTakedown(detail, out)
+	a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: typ + "." + action, Target: id, Detail: detail, OK: err == nil})
+	if err != nil {
+		a.flashFail(w, r, ap.Name, err, "/apps/"+ap.Slug+"/content/"+url.PathEscape(typ)+"/"+url.PathEscape(id))
+	} else {
+		a.flash(w, a.doneText(r, a.Tr(r, "action.done"), str(detail["original"])))
+		if !a.undoDone(w, r) && rev != "" && contains(ct.Actions, rev) {
+			a.offerUndo(w, r, r.URL.Path, action, rev, reason, fields)
+		}
+		if removesContent(ap.Slug, action) {
+			http.Redirect(w, r, "/apps/"+ap.Slug+"/content?type="+typ, http.StatusFound)
+			return
+		}
 	}
 	http.Redirect(w, r, returnTo(r, back), http.StatusFound)
 }
@@ -426,10 +481,14 @@ func (a *App) reports(w http.ResponseWriter, r *http.Request) {
 	}
 	var rows []map[string]any
 	var errMsg string
-	if err := a.call(r.Context(), current(r), ap, "GET", "/reports?status="+url.QueryEscape(status)+"&limit=100", nil, &rows); err != nil {
+	if err := a.call(r.Context(), current(r), ap, "GET", fmt.Sprintf("/reports?status=%s&limit=%d", url.QueryEscape(status), reportsLimit), nil, &rows); err != nil {
 		errMsg = failLine(a.langOf(r), ap.Name, err)
 	}
-	a.render(w, r, "list.html", ap.Name+" · reports", map[string]any{"App": ap, "M": m, "Switch": a.appSwitch(r, "reports", ap.Slug), "P": a.reportsPage(r, ap, m, rows, errMsg, status, canActIn(current(r), ap.Slug), reportActionChoices(m, rows))})
+	p := a.reportsPage(r, ap, m, rows, errMsg, status, canActIn(current(r), ap.Slug), reportActionChoices(m, rows))
+	if len(rows) >= reportsLimit {
+		p.Note = txt(fmt.Sprintf(a.Tr(r, map[bool]string{true: "rep.cut", false: "rep.cut_closed"}[status == "open"]), reportsLimit, ap.Name))
+	}
+	a.render(w, r, "list.html", ap.Name+" · "+a.Tr(r, "mod.reports"), map[string]any{"App": ap, "M": m, "Switch": a.appSwitch(r, "reports", ap.Slug), "P": p})
 }
 
 // POST /apps/{app}/reports/{id}/actions  (form field kind = report|flag|"" picks the upstream path)
@@ -455,6 +514,11 @@ func (a *App) reportAction(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, back, http.StatusFound)
 		return
 	}
+	if !m.takesReportAction(kind, action) {
+		a.flashError(w, fmt.Sprintf(a.Tr(r, "act.unknown"), ap.Name))
+		http.Redirect(w, r, back, http.StatusFound)
+		return
+	}
 	if a.refuseNoReason(w, r, back, r.FormValue("reason")) {
 		return
 	}
@@ -464,13 +528,15 @@ func (a *App) reportAction(w http.ResponseWriter, r *http.Request) {
 		path = "/reports/" + url.PathEscape(kind) + "/" + url.PathEscape(id) + "/actions"
 	}
 	reason := strings.TrimSpace(r.FormValue("reason"))
-	err := a.call(r.Context(), s, ap, "POST", path, map[string]any{"action": action, "reason": reason}, nil)
-	a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: "report." + action, Target: kind + ":" + id,
-		Detail: map[string]any{"reason": reason, "error": errString(err)}, OK: err == nil})
+	var out any
+	err := a.call(r.Context(), s, ap, "POST", path, map[string]any{"action": action, "reason": reason}, &out)
+	detail := map[string]any{"reason": reason, "error": errString(err)}
+	noteTakedown(detail, out)
+	a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: "report." + action, Target: kind + ":" + id, Detail: detail, OK: err == nil})
 	if err != nil {
-		a.flashError(w, a.Tr(r, "action.failed")+": "+err.Error())
+		a.flashFail(w, r, ap.Name, err, back)
 	} else {
-		a.flash(w, a.Tr(r, "action.done"))
+		a.flash(w, a.doneText(r, a.Tr(r, "action.done"), str(detail["original"])))
 		if !a.undoDone(w, r) && reportReopen(m, kind, action) {
 			a.offerUndo(w, r, r.URL.Path, action, "reopen", reason, [][2]string{{"kind", kind}, {"next", r.FormValue("next")}})
 		}
@@ -559,7 +625,7 @@ func (a *App) reportsBulkAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reason := strings.TrimSpace(r.FormValue("reason"))
-	done, skipped, failed := 0, 0, 0
+	run := a.newBulk()
 	for _, pick := range picks {
 		id, kind, _ := strings.Cut(pick, "|")
 		id = strings.TrimSpace(id)
@@ -567,29 +633,27 @@ func (a *App) reportsBulkAction(w http.ResponseWriter, r *http.Request) {
 		// An id the selected action does not cover is skipped, not sent upstream:
 		// LinkHop keeps separate flag/report queues with different actions.
 		if id == "" || !contains(m.ReportActions(kind), action) {
-			skipped++
+			run.skipped++
 			a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: "report." + action, Target: kind + ":" + id,
 				Detail: map[string]any{"reason": reason, "bulk": true, "skipped": true}, OK: false})
+			continue
+		}
+		if !run.next(pick) {
 			continue
 		}
 		path := "/reports/" + url.PathEscape(id) + "/actions"
 		if kind == "flag" || kind == "report" {
 			path = "/reports/" + url.PathEscape(kind) + "/" + url.PathEscape(id) + "/actions"
 		}
-		err := a.call(r.Context(), s, ap, "POST", path, map[string]any{"action": action, "reason": reason}, nil)
-		a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: "report." + action, Target: kind + ":" + id,
-			Detail: map[string]any{"reason": reason, "bulk": true, "error": errString(err)}, OK: err == nil})
-		if err != nil {
-			failed++
-		} else {
-			done++
-		}
+		var out any
+		err := a.call(r.Context(), s, ap, "POST", path, map[string]any{"action": action, "reason": reason}, &out)
+		detail := map[string]any{"reason": reason, "bulk": true, "error": errString(err)}
+		noteTakedown(detail, out)
+		a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: "report." + action, Target: kind + ":" + id, Detail: detail, OK: err == nil})
+		run.sent(err)
+		run.original(str(detail["original"]))
 	}
-	if failed > 0 {
-		a.flashError(w, fmt.Sprintf(a.Tr(r, "bulk.summary_failed"), done, failed, skipped))
-	} else {
-		a.flash(w, fmt.Sprintf(a.Tr(r, "bulk.summary"), done, skipped))
-	}
+	a.bulkSummary(w, r, run, ap.Slug, "report."+action, back)
 	http.Redirect(w, r, back, http.StatusFound)
 }
 
@@ -605,7 +669,7 @@ func bulkContentActions(ct *ContentType) []string {
 	}
 	var out []string
 	for _, action := range ct.Actions {
-		if !paramActions[action] {
+		if !paramActions[action] && !contains(ct.NoBulk, action) {
 			out = append(out, action)
 		}
 	}
@@ -677,22 +741,20 @@ func (a *App) contentBulkAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reason := strings.TrimSpace(r.FormValue("reason"))
-	done, failed := 0, 0
+	run := a.newBulk()
 	for _, id := range ids {
-		err := a.call(r.Context(), s, ap, "POST", "/content/"+url.PathEscape(typ)+"/"+url.PathEscape(id)+"/actions", map[string]any{"action": action, "reason": reason, "params": map[string]any{}}, nil)
-		a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: typ + "." + action, Target: id,
-			Detail: map[string]any{"reason": reason, "bulk": true, "error": errString(err)}, OK: err == nil})
-		if err != nil {
-			failed++
-		} else {
-			done++
+		if !run.next(id) {
+			continue
 		}
+		var out any
+		err := a.call(r.Context(), s, ap, "POST", "/content/"+url.PathEscape(typ)+"/"+url.PathEscape(id)+"/actions", map[string]any{"action": action, "reason": reason, "params": map[string]any{}}, &out)
+		detail := map[string]any{"reason": reason, "bulk": true, "error": errString(err)}
+		noteTakedown(detail, out)
+		a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: typ + "." + action, Target: id, Detail: detail, OK: err == nil})
+		run.sent(err)
+		run.original(str(detail["original"]))
 	}
-	if failed > 0 {
-		a.flashError(w, fmt.Sprintf(a.Tr(r, "bulk.summary_failed"), done, failed, 0))
-	} else {
-		a.flash(w, fmt.Sprintf(a.Tr(r, "bulk.summary"), done, 0))
-	}
+	a.bulkSummary(w, r, run, ap.Slug, typ+"."+action, back)
 	http.Redirect(w, r, back, http.StatusFound)
 }
 
@@ -707,18 +769,50 @@ func (a *App) settings(w http.ResponseWriter, r *http.Request) {
 	if err := a.call(r.Context(), current(r), ap, "GET", "/settings", nil, &rows); err != nil {
 		errMsg = failLine(a.langOf(r), ap.Name, err)
 	}
+	a.settingsPage(w, r, http.StatusOK, ap, m, rows, errMsg, r.URL.Query().Get("group"), nil, "")
+}
+
+// settingsPage shows an app's settings; typed holds what a save that did not go through wanted to set, and beside is the
+// text next to such a field about the value it has.
+func (a *App) settingsPage(w http.ResponseWriter, r *http.Request, status int, ap *db.App, m *Manifest, rows []SettingDef, errMsg, group string, typed map[string]any, beside string) {
 	var sw []navItem
 	if isOwner(current(r)) {
 		sw = a.appSwitch(r, "settings", ap.Slug)
 	}
-	groups := settingGroups(a.langOf(r), rows)
-	active := activeGroup(groups, r.URL.Query().Get("group"))
-	a.render(w, r, "settings.html", ap.Name+" · "+a.Tr(r, "mod.settings"), map[string]any{"App": ap, "M": m, "Rows": rows, "Groups": groups, "Active": active, "Switch": sw, "Err": errMsg, "IsAdmin": isAdmin(current(r))})
+	groups := settingGroups(a.langOf(r), ap.Slug, rows)
+	keepTyped(groups, typed, beside)
+	active := activeGroup(groups, group)
+	a.renderStatus(w, r, status, "settings.html", ap.Name+" · "+a.Tr(r, "mod.settings"), map[string]any{"App": ap, "M": m, "Rows": rows, "Groups": groups, "Active": active, "Switch": sw, "Err": errMsg, "IsAdmin": isAdmin(current(r)), "Typed": len(typed) > 0})
+}
+
+// settingsAgain answers a save that did not go through with the form as it was sent: what the reader typed stays, next
+// to what the settings say now. An app that cannot be read just now gives no list; the form itself holds enough for one.
+func (a *App) settingsAgain(w http.ResponseWriter, r *http.Request, status int, ap *db.App, m *Manifest, group, msg string, typed map[string]any) {
+	var rows []SettingDef
+	beside := a.Tr(r, "settings.now")
+	if err := a.call(r.Context(), current(r), ap, "GET", "/settings", nil, &rows); err != nil || len(rows) == 0 {
+		rows, beside = settingsOfForm(r.Form, m.Settings), a.Tr(r, "settings.was")
+	}
+	a.settingsPage(w, r, status, ap, m, rows, msg, group, typed, beside)
 }
 
 // POST /apps/{app}/settings
+// unchanged says whether a setting still has the value the page was opened with (o_<key>). Only what the reader changed
+// is sent and logged: the rest may have been changed by somebody else in the meantime.
+func unchanged(r *http.Request, key string) bool {
+	was, ok := r.Form["o_"+key]
+	if !ok {
+		return false
+	}
+	now := r.FormValue("s_" + key)
+	if r.FormValue("t_"+key) == "bool" {
+		return (now == "1" || now == "true" || now == "on") == (was[0] == "1")
+	}
+	return strings.ReplaceAll(now, "\r\n", "\n") == strings.ReplaceAll(was[0], "\r\n", "\n")
+}
+
 func (a *App) saveSettings(w http.ResponseWriter, r *http.Request) {
-	s := current(r)
+	s, l := current(r), a.langOf(r)
 	ap, m, ok := a.withSource(w, r)
 	if !ok || !a.needModule(w, r, ap, m.HasSettings()) {
 		return
@@ -734,8 +828,9 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = r.ParseForm()
 	body := map[string]any{}
+	same := func(key string) bool { return unchanged(r, key) }
 	for k, v := range r.Form {
-		if !strings.HasPrefix(k, "s_") || len(v) == 0 {
+		if !strings.HasPrefix(k, "s_") || len(v) == 0 || same(strings.TrimPrefix(k, "s_")) {
 			continue
 		}
 		key := strings.TrimPrefix(k, "s_")
@@ -748,19 +843,66 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	for k, v := range r.Form { // unchecked checkboxes are absent: send false for declared bools
 		if strings.HasPrefix(k, "t_") && len(v) > 0 && v[0] == "bool" {
-			if _, ok := body[strings.TrimPrefix(k, "t_")]; !ok {
+			if _, ok := body[strings.TrimPrefix(k, "t_")]; !ok && !same(strings.TrimPrefix(k, "t_")) {
 				body[strings.TrimPrefix(k, "t_")] = false
 			}
 		}
 	}
-	err := a.call(r.Context(), s, ap, "PUT", "/settings", body, nil)
-	a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: "settings.update", Detail: map[string]any{"keys": keysOf(body), "error": errString(err)}, OK: err == nil})
-	if err != nil {
-		a.flashError(w, a.Tr(r, "action.failed")+": "+err.Error())
-	} else {
-		a.flash(w, a.Tr(r, "action.done"))
+	if len(body) == 0 {
+		a.flash(w, a.Tr(r, "settings.same"))
+		http.Redirect(w, r, back, http.StatusFound)
+		return
 	}
+	// What the settings say right now. A value that is no longer the one the page was opened with was changed by
+	// somebody else: overwriting it unseen would undo their work. An app that cannot be read gets the save as it is.
+	var rows []SettingDef
+	changes := map[string]any{}
+	if err := a.call(r.Context(), s, ap, "GET", "/settings", nil, &rows); err == nil {
+		var other []string
+		where := r.FormValue("group")
+		for _, d := range rows {
+			v, sent := body[d.Key]
+			if !sent {
+				continue
+			}
+			now, want := formText(d.Type, d.Value), formText(d.Type, v)
+			if d.Type == "bool" {
+				changes[d.Key] = []any{now != "", want != ""}
+			} else {
+				changes[d.Key] = []any{trim(now, 200), trim(want, 200)}
+			}
+			if was, ok := r.Form["o_"+d.Key]; ok && now != formText(d.Type, was[0]) && now != want {
+				if len(other) == 0 {
+					where = groupID(setGroupOf(d.Key)) // the sub-tab with the first of them
+				}
+				other = append(other, setLabel(l, ap.Slug, d.Key)+": "+trim(setValueText(l, d.Type, d.Value), 200))
+			}
+		}
+		if len(other) > 0 {
+			a.settingsAgain(w, r, http.StatusConflict, ap, m, where, fmt.Sprintf(tl(l, "settings.changed"), strings.Join(other, "; ")), body)
+			return
+		}
+	}
+	err := a.call(r.Context(), s, ap, "PUT", "/settings", body, nil)
+	a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: "settings.update", Detail: map[string]any{"keys": keysOf(body), "changes": changes, "error": errString(err)}, OK: err == nil})
+	if err != nil {
+		msg, _ := a.failMessage(r, ap.Name, err)
+		a.settingsAgain(w, r, http.StatusBadGateway, ap, m, r.FormValue("group"), msg, body)
+		return
+	}
+	a.flash(w, a.Tr(r, "action.done"))
 	http.Redirect(w, r, back, http.StatusFound)
+}
+
+// formText is a setting's value as the settings form holds it.
+func formText(typ string, v any) string {
+	if typ == "bool" {
+		if on, _ := template.IsTrue(v); on {
+			return "1"
+		}
+		return ""
+	}
+	return strings.ReplaceAll(plainText(v), "\r\n", "\n")
 }
 
 func keysOf(m map[string]any) []string {
@@ -777,6 +919,10 @@ func (a *App) extension(w http.ResponseWriter, r *http.Request) {
 	if !ok || !a.needModule(w, r, ap, contains(m.Extensions, r.PathValue("ext"))) {
 		return
 	}
+	if !canSeeExt(current(r), r.PathValue("ext")) {
+		a.forbidden(w, r)
+		return
+	}
 	ext := r.PathValue("ext")
 	q := r.URL.Query().Get("q")
 	var data any
@@ -785,8 +931,8 @@ func (a *App) extension(w http.ResponseWriter, r *http.Request) {
 		errMsg = failLine(a.langOf(r), ap.Name, err)
 	}
 	n := extStep
-	if v, err := strconv.Atoi(r.URL.Query().Get("n")); err == nil && v >= extStep && v <= 1000 {
-		n = v / extStep * extStep
+	if v, err := strconv.Atoi(r.URL.Query().Get("n")); err == nil && v >= extStep { // the app already sent every row
+		n = min(v, 1_000_000) / extStep * extStep
 	}
 	tbls := pageTables(tables(a.langOf(r), data), q, n)
 	active := ""
@@ -799,7 +945,7 @@ func (a *App) extension(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	a.render(w, r, "extension.html", ap.Name+" · "+extLabel(a.langOf(r), ext), map[string]any{"App": ap, "M": m, "Ext": ext, "Data": data, "Tables": tbls, "Active": active, "N": n, "NextN": n + extStep, "Raw": jsonPretty(data), "Err": errMsg, "Q": q,
-		"IsAdmin": isAdmin(current(r)), "Actions": extPlainActions(extActions[ext]), "Dialogs": a.extDialogs(a.langOf(r), ap.Slug, ext), "KV": kvRows(a.langOf(r), data)})
+		"IsAdmin": isAdmin(current(r)), "Dialogs": a.extDialogs(a.langOf(r), ap.Slug, m, ext), "KV": kvRows(a.langOf(r), data)})
 }
 
 // POST /apps/{app}/x/{ext}/actions: free-form action with p_* params.
@@ -818,12 +964,17 @@ func (a *App) extensionAction(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = r.ParseForm()
 	action := r.FormValue("action")
+	if acts, until := extActionsOf(ap.Slug, m, ext); !contains(acts, action) || (r.FormValue("p_expires_at") != "" && !until) {
+		a.flashError(w, fmt.Sprintf(a.Tr(r, "act.unknown"), ap.Name))
+		http.Redirect(w, r, back, http.StatusFound)
+		return
+	}
 	if needExtAck(action, r.FormValue("ack")) {
 		a.flashError(w, a.Tr(r, "err.need_ack"))
 		http.Redirect(w, r, back, http.StatusFound)
 		return
 	}
-	if extDestructive(action) && a.refuseNoReason(w, r, back, r.FormValue("reason")) {
+	if a.refuseNoReason(w, r, back, r.FormValue("reason")) {
 		return
 	}
 	params := map[string]any{}
@@ -853,7 +1004,7 @@ func (a *App) extensionAction(w http.ResponseWriter, r *http.Request) {
 	a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: ext + "." + action, Target: sub + str(params["ip"]) + str(params["domain"]) + str(params["slug"]) + str(params["id"]),
 		Detail: map[string]any{"reason": reason, "params": params, "error": errString(err)}, OK: err == nil})
 	if err != nil {
-		a.flashError(w, a.Tr(r, "action.failed")+": "+err.Error())
+		a.flashFail(w, r, ap.Name, err, back)
 	} else {
 		a.flash(w, a.Tr(r, "action.done"))
 	}
@@ -920,10 +1071,10 @@ func tables(l string, data any) []table {
 			var r []string
 			if m, ok := it.(map[string]any); ok {
 				for _, c := range cols {
-					r = append(r, cell(l, m[c]))
+					r = append(r, fieldValue(l, c, m[c]))
 				}
 			} else {
-				r = append(r, cell(l, it))
+				r = append(r, fieldValue(l, name, it))
 			}
 			t.Rows = append(t.Rows, r)
 		}
@@ -950,17 +1101,15 @@ func cell(l string, v any) string {
 	case nil:
 		return ""
 	case string:
-		if len(x) >= 20 && x[4] == '-' && x[10] == 'T' { // an ISO time: a date people read
-			if t := parseWhen(x); !t.IsZero() {
-				return t.UTC().Format("2006-01-02 15:04") + " UTC"
-			}
+		if isoTime(x) { // a date people read
+			return parseWhen(x).UTC().Format("2006-01-02 15:04") + " UTC"
 		}
 		return x
 	case float64:
 		if x == float64(int64(x)) {
 			return humanIntL(l, int64(x))
 		}
-		return strings.TrimRight(strings.TrimRight(jsonPretty(x), "0"), ".")
+		return plainText(x)
 	case bool:
 		if x {
 			return "✓"

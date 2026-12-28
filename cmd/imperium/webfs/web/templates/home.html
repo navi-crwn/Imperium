@@ -2,13 +2,14 @@
 <div class="page-head today-head"><h1>{{.Data.Greeting}}</h1></div>
 <section class="todo" aria-labelledby="todo-h">
   <h2 id="todo-h">{{t "home.attention"}}</h2>
-  {{if .Data.Todo}}<div class="todo-row">{{range .Data.Todo}}<a class="card card-link todo-item" href="{{.Href}}"><span class="todo-n">{{n .N}}</span><span class="todo-label">{{.Label}}</span><span class="todo-go" aria-hidden="true">→</span></a>{{end}}</div>
-  {{else}}<p class="card todo-none"><span class="dot ok" aria-hidden="true"></span> {{t "todo.none"}}</p>{{end}}
+  {{if .Data.Todo}}<div class="todo-row">{{range .Data.Todo}}<a class="card card-link todo-item" href="{{.Href}}"><span class="todo-n">{{n .N}}{{if .Plus}}+{{end}}</span><span class="todo-label">{{.Label}}</span><span class="todo-go" aria-hidden="true">→</span></a>{{end}}</div>
+  {{else if .Data.ReportsErr}}{{else}}<p class="card todo-none"><span class="dot ok" aria-hidden="true"></span> {{t "todo.none"}}</p>{{end}}
+  {{if .Data.ReportsErr}}<p class="note err">{{.Data.ReportsErr}}</p>{{end}}
 </section>
 <h2>{{t "home.apps"}} <span class="muted small h-note">{{if eq .Data.AppsOK (len .Data.Health)}}{{t "home.all_ok"}}{{else}}{{printf (t "home.some_down") .Data.AppsOK (len .Data.Health)}}{{end}}</span></h2>
 <div class="grid stats {{statCols (len .Data.Health) 6}}">
 {{range .Data.Health}}<a class="card card-link app-tile" href="/apps/{{.Slug}}"{{if $.Owner}} title="{{healthTip .}}"{{end}}>
-  <div class="app-card-title"><img class="app-mark" src="{{appMark .Slug}}" alt="" width="32" height="32"><b>{{.Name}}</b><span class="dot {{if eq .Status "maint"}}maint{{else if .OK}}ok{{else}}bad{{end}}"></span></div>
+  <div class="app-card-title"><img class="app-mark" src="{{appMark .Slug}}" alt="" width="32" height="32"><b>{{.Name}}</b><span class="dot {{healthDot .}}"></span></div>
   <div class="small muted">{{healthLine .}}</div>
 </a>{{end}}
 </div>

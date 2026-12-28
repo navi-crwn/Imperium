@@ -10,12 +10,13 @@ import (
 func TestReportsPageSurvivesRowWithoutKind(t *testing.T) {
 	hop := newFakeHop(t)
 	defer hop.srv.Close()
-	_, srv := newApp(t, hop)
+	a, srv := newApp(t, hop)
 	defer srv.Close()
 	hop.ticket = map[string]any{"sub": "1", "username": "boss", "name": "Boss", "email": "b@x", "roles": []string{"owner"}, "mfa": true, "status": "active"}
 	hop.pxReports = `{"ok":true,"data":[{"id":"r2","reason":"spam","status":"open"},{"id":"r3","kind":5,"status":"open"}],"page":{"next":"","total":2}}`
 	c := client(t)
 	body(login(t, c, srv))
+	waitRegistrySynced(t, a, hop)
 	for _, path := range []string{"/apps/pixelhop/reports", "/apps/pixelhop"} {
 		res, err := c.Get(srv.URL + path)
 		if err != nil {

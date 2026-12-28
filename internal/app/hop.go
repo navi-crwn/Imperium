@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -56,7 +57,7 @@ func actorString(sub, username string) string {
 
 // callHop makes a signed call to HOP ID and decodes data into out.
 func (a *App) callHop(ctx context.Context, s *db.Session, method, path string, body, out any) (*hopproto.Envelope, error) {
-	env, err := a.hop.Call(ctx, a.hopID(), actorOf(s), method, path, body)
+	env, err := a.send(ctx, s, a.hopID(), method, path, body)
 	if err != nil {
 		return env, err
 	}
@@ -84,9 +85,7 @@ type registryApp struct {
 }
 
 // syncApps copies the registry from HOP ID into the local cache.
-func (a *App) syncApps(s *db.Session) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
+func (a *App) syncApps(ctx context.Context, s *db.Session) error {
 	var apps []registryApp
 	if _, err := a.callHop(ctx, s, "GET", "/apps", nil, &apps); err != nil {
 		log.Printf("registry sync: %v", err)
@@ -117,6 +116,7 @@ type Health struct {
 	URL     string
 	OK      bool
 	Known   bool // false until the first probe answered
+	Stuck   bool // it answers, but its background jobs have stopped (queue "stale"); apps that do not say count as fine
 	Status  string
 	Version string
 	Detail  string
@@ -127,21 +127,31 @@ type Health struct {
 }
 
 // probe asks an app how it is: its /hop/health when it implements the
-// protocol, else a plain GET of /healthz, else of /.
-func (a *App) probe(ctx context.Context, s *db.Session, ap db.App) Health {
+// protocol, else a plain GET of /healthz, else of /. The second result is false when the check says nothing about
+// the app: the reader went away, or the page had almost no time left. The last known health then stays.
+func (a *App) probe(ctx context.Context, s *db.Session, ap db.App) (Health, bool) {
 	h := Health{Slug: ap.Slug, Name: ap.Name, URL: ap.URL, At: time.Now(), Known: true}
 	if ap.Status == "maintenance" {
 		h.Status = "maint"
 	}
 	start := time.Now()
-	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	page := ctx
+	ctx, cancel := within(ctx, a.wait.read)
 	defer cancel()
+	told := func() bool {
+		return h.OK || (!errors.Is(page.Err(), context.Canceled) && (ctx.Err() == nil || time.Since(start) >= a.wait.read/2))
+	}
 	if ap.Can("admin_api") && ap.Secret != "" {
 		var data struct {
 			Version string `json:"version"`
 			DB      string `json:"db"`
+			Queue   string `json:"queue"`
 		}
-		env, err := a.hop.Call(ctx, a.target(ap), actorOf(s), "GET", "/health", nil)
+		env, err := a.send(ctx, s, a.target(ap), "GET", "/health", nil)
+		if errors.Is(err, errQuiet) {
+			h.Detail = err.Error()
+			return h, false
+		}
 		if err == nil {
 			if env == nil || len(env.Data) == 0 {
 				err = fmt.Errorf("empty health response")
@@ -153,18 +163,23 @@ func (a *App) probe(ctx context.Context, s *db.Session, ap db.App) Health {
 		}
 		h.Latency = time.Since(start)
 		h.OK, h.Version = err == nil, data.Version
+		h.Stuck = h.OK && data.Queue == "stale"
 		if err != nil {
 			h.Detail = err.Error()
 		} else if a.cachedManifest(ap.Slug) == nil {
 			_, _ = a.manifest(ctx, s, &ap, false) // warm the sidebar's module list
 		}
-		return h
+		return h, told()
+	}
+	if a.tooSoon(ctx, ap.Slug, "/") {
+		h.Detail = errQuiet.Error()
+		return h, false
 	}
 	for _, p := range []string{"/healthz", "/up", "/"} {
 		req, err := http.NewRequestWithContext(ctx, "GET", ap.URL+p, nil)
 		if err != nil {
 			h.Detail = "invalid app URL"
-			return h
+			return h, true
 		}
 		res, err := a.hop.HTTP.Do(req)
 		if err != nil {
@@ -174,12 +189,16 @@ func (a *App) probe(ctx context.Context, s *db.Session, ap db.App) Health {
 		res.Body.Close()
 		h.Latency = time.Since(start)
 		if res.StatusCode < 400 {
+			a.quiet.answered(ap.Slug, "/")
 			h.OK, h.Detail = true, ""
-			return h
+			return h, true
 		}
 		h.Detail = res.Status
 	}
-	return h
+	if ctx.Err() != nil && told() {
+		a.quiet.silent(ap.Slug, "/", start, a.wait.quiet)
+	}
+	return h, told()
 }
 
 // probeAll checks every app and HOP ID concurrently.
@@ -196,20 +215,24 @@ func (a *App) probeAll(ctx context.Context, s *db.Session, apps []db.App) []Heal
 
 // probeApps checks the given apps concurrently.
 func (a *App) probeApps(ctx context.Context, s *db.Session, all []db.App) []Health {
-	out := make([]Health, len(all))
+	out, told := make([]Health, len(all)), make([]bool, len(all))
 	var wg sync.WaitGroup
 	for i, ap := range all {
 		wg.Add(1)
 		go func(i int, ap db.App) {
 			defer wg.Done()
-			out[i] = a.probe(ctx, s, ap)
+			out[i], told[i] = a.probe(ctx, s, ap)
 		}(i, ap)
 	}
 	wg.Wait()
 	a.mu.Lock()
 	for i, h := range out {
-		a.storeHealth(h)
-		out[i] = a.health[h.Slug] // with DownSince carried over
+		if told[i] {
+			a.storeHealth(h)
+		}
+		if last, ok := a.health[h.Slug]; ok { // with DownSince carried over
+			out[i] = last
+		}
 	}
 	a.mu.Unlock()
 	return out

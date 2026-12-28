@@ -1,29 +1,18 @@
 package app
 
 import (
-	"encoding/json"
 	"fmt"
 	"html/template"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/navi-crwn/imperium/internal/db"
 )
 
 func txt(s string) template.HTML { return template.HTML(esc(s)) }
-
-// ownerCell links the owner to their page when the reader may open it (link), and shows the plain name otherwise.
-func ownerCell(l string, r row, link bool) template.HTML {
-	if r.OwnerSub() != "" {
-		if !link {
-			return txt(r.OwnerName())
-		}
-		return hLink("/users/"+url.PathEscape(r.OwnerSub()), r.OwnerName())
-	}
-	return template.HTML(`<span class="muted">` + esc(tl(l, "table.guest")) + `</span>`)
-}
 
 // metricCell is the one number a content row shows: clicks, views or size. The column header names the unit.
 func metricCell(l string, r row) string {
@@ -110,8 +99,8 @@ func (a *App) usersPage(r *http.Request, rows []userRow, errMsg, next string, ap
 			status += hChip("warn", tl(l, "chip.email_unconfirmed"))
 		}
 		row := uiRow{PickLabel: tl(l, "bulk.pick_user") + " @" + u.Username, Cells: []uiCell{
-			{template.HTML(`<a href="/users/` + esc(url.PathEscape(u.Sub)) + `">@` + esc(u.Username) + `</a>`), "nw"},
-			{txt(u.Name), "cut"}, {template.HTML(email), "cut"}, {template.HTML(status), "nw"},
+			{template.HTML(`<a href="/users/` + esc(url.PathEscape(u.Sub)) + `">@` + esc(u.Username) + `</a>`), "who"},
+			{txt(u.Name), "cut"}, {template.HTML(email), "cut"}, {template.HTML(status), "st"},
 			{txt(humanIntL(l, u.Links)), "num"}, {relText(l, u.CreatedAt), "small muted nw"}, {relText(l, u.LastLoginAt), "small muted nw"}}}
 		if admin && !locked {
 			row.Pick = u.Sub
@@ -124,7 +113,10 @@ func (a *App) usersPage(r *http.Request, rows []userRow, errMsg, next string, ap
 			if u.Status == "suspended" {
 				toggle = act("activate")
 			}
-			row.Actions = []uiAction{toggle, act("revoke_sessions"), act("revoke_tokens")}
+			row.Actions = []uiAction{act("revoke_sessions"), act("revoke_tokens")}
+			if !ownerOnly(s, u.Roles, toggle.Action) {
+				row.Actions = append([]uiAction{toggle}, row.Actions...)
+			}
 		}
 		p.Rows = append(p.Rows, row)
 	}
@@ -180,18 +172,14 @@ func (a *App) contentPage(r *http.Request, ap *db.App, m *Manifest, typ string, 
 		if name == "" {
 			name = it.ID
 		}
-		item := ""
-		if it.Preview != "" {
-			item = `<img class="thumb sm" src="` + esc(it.Preview) + `" alt=""> `
-		}
-		item += `<a href="` + esc(base+"/"+url.PathEscape(it.Type)+"/"+url.PathEscape(it.ID)) + `" title="` + esc(name) + `">` + esc(name) + `</a>`
+		item := it.thumb() + `<a href="` + esc(base+"/"+url.PathEscape(it.Type)+"/"+url.PathEscape(it.ID)) + `" title="` + esc(name) + `">` + esc(name) + `</a>`
 		status := stChip(l, it.Status)
 		for _, f := range it.Flags {
 			status += hChip("", keyLabel(l, f))
 		}
-		row := uiRow{Pick: it.ID, PickLabel: tl(l, "bulk.pick_item") + " " + name, Cells: []uiCell{{template.HTML(item), "cut"}, {ownerCell(l, it, globalRole(current(r))), "nw"}, {template.HTML(status), "nw"}, {txt(metricCell(l, it)), "small nw num"}, {txt(dayOf(it.Created)), "small muted nw"}, {visitButtons(l, it.URL), "nw w-visit"}}}
+		row := uiRow{Pick: it.ID, PickLabel: tl(l, "bulk.pick_item") + " " + name, Cells: []uiCell{{template.HTML(item), "cut"}, {a.ownerCell(r, ap.Slug, it), "who"}, {template.HTML(status), "st"}, {txt(metricCell(l, it)), "small nw num"}, {txt(dayOf(it.Created)), "small muted nw"}, {visitButtons(l, it.openURL()), "nw w-visit"}}}
 		if can && ct != nil {
-			row.Actions = a.itemActions(l, ap.Slug, it.Type, it.ID, name, len(p.Rows), ct.Actions, it.Status, it.Flags, false)
+			row.Actions = a.itemActions(l, ap.Slug, it.Type, it.ID, name, len(p.Rows), ct.Actions, it.Status, it.Flags, it.Extra, false)
 		}
 		p.Rows = append(p.Rows, row)
 	}
@@ -199,6 +187,12 @@ func (a *App) contentPage(r *http.Request, ap *db.App, m *Manifest, typ string, 
 	if can && len(bulk) > 0 && len(rows) > 0 {
 		p.BulkURL = base + "/actions"
 		p.BulkActions = a.bulkChoices(l, bulk)
+		p.BulkNotes = map[string]string{}
+		for _, act := range bulk {
+			if showsReason(ap.Slug, act) {
+				p.BulkNotes[act] = tl(l, "bulk.note.shown")
+			}
+		}
 		p.BulkHidden = [][2]string{{"type", typ}, {"q", q.Get("q")}, {"status", status}, {"owner", q.Get("owner")}}
 	} else {
 		for i := range p.Rows {
@@ -229,29 +223,36 @@ func (a *App) reportsPage(r *http.Request, ap *db.App, m *Manifest, rows []map[s
 	for _, row := range rows {
 		id, kind := str(row["id"]), row["kind"]
 		if id == "" {
-			id = fmt.Sprint(row["id"])
+			id = plainText(row["id"])
 		}
 		ks := str(kind)
 		when := datesz(l, str(row["created_at"])+str(row["created"]))
-		kindCell := hChip("", keyLabel(l, ks))
-		if sc := row["score"]; sc != nil {
-			kindCell += " " + `<span class="chip locked" title="` + esc(fmt.Sprintf(tl(l, "rep.score"), sc)) + `">` + esc(fmt.Sprint(sc)) + `</span>`
+		kindCell := ""
+		if ks != "" { // NoteHop has one kind and does not name it
+			kindCell = hChip("", keyLabel(l, ks))
 		}
-		subject := ""
+		if sc := row["score"]; sc != nil {
+			kindCell += " " + `<span class="chip locked" title="` + esc(fmt.Sprintf(tl(l, "rep.score"), sc)) + `">` + esc(plainText(sc)) + `</span>`
+		}
+		subject := txt("")
+		preview, name := reportPreview(l, ap.Slug, m, globalRole(current(r)), row)
+		if row["note_id"] != nil {
+			subject = preview
+		}
 		if sub, ok := row["subject"].(map[string]any); ok {
-			subject = reportSubject(l, sub)
+			subject = txt(reportSubject(l, sub))
 		}
 		for _, k := range []string{"content", "image"} {
 			if c, ok := row[k].(map[string]any); ok && str(c["url"]) != "" {
-				subject = str(c["url"])
+				subject = txt(str(c["url"]))
 			}
 		}
 		summary := strings.TrimSpace(str(row["reason"]) + " " + str(row["summary"]) + " " + str(row["note"]))
-		ur := uiRow{Pick: id + "|" + ks, PickLabel: tl(l, "bulk.pick") + " " + ks + " " + id, Cells: []uiCell{{when, "small nw"}, {template.HTML(kindCell), "nw"}, {txt(subject), "small cut"}, {txt(summary), "small cut"}, {template.HTML(stChip(l, str(row["status"]))), "nw"}}}
+		ur := uiRow{Pick: id + "|" + ks, PickLabel: tl(l, "bulk.pick") + " " + name, Cells: []uiCell{{when, "small nw"}, {template.HTML(kindCell), "nw"}, {subject, "small txt-wrap"}, {txt(summary), "small txt-wrap"}, {template.HTML(stChip(l, str(row["status"]))), "nw"}}}
 		if can {
 			for _, act := range m.ReportActions(kind) {
 				ur.Actions = append(ur.Actions, uiAction{Label: actionLabel(l, act), Action: act, URL: base + "/" + url.PathEscape(id) + "/actions", Fields: [][2]string{{"kind", ks}},
-					ID: dlgID(len(p.Rows), "r", ks, id, act), Target: ks + " " + id, Danger: destructiveAction(act)})
+					ID: dlgID(len(p.Rows), "r", ks, id, act), Target: name, What: reportWhat(l, ap.Slug, m, act, name), Danger: destructiveAction(act)})
 			}
 		}
 		p.Rows = append(p.Rows, ur)
@@ -260,6 +261,9 @@ func (a *App) reportsPage(r *http.Request, ap *db.App, m *Manifest, rows []map[s
 		p.BulkURL = base + "/actions"
 		p.BulkActions = a.bulkChoices(l, choices)
 		p.BulkHidden = [][2]string{{"status", status}}
+		if takesCopies(ap.Slug, noteActions(m)) {
+			p.BulkNotes = map[string]string{"takedown": tl(l, "bulk.note.takedown")}
+		}
 	} else {
 		for i := range p.Rows {
 			p.Rows[i].Pick = ""
@@ -315,16 +319,14 @@ func appSummarySection(l, name string, u map[string]any, errText string, kind st
 		chip := func(v any) template.HTML { return template.HTML(stChip(l, str(v))) }
 		kv := []uiKV{{tl(l, "col.status"), chip(u["status"])}}
 		switch kind {
-		case "pixel":
-			kv = append(kv, uiKV{tl(l, "col.images"), txt(humanAnyL(l, u["images"]) + suffix(l, u["albums"], "unit.albums"))}, uiKV{tl(l, "col.storage"), txt(humanBytes(u["storage_bytes"]))})
-		case "note":
-			kv = append(kv, uiKV{tl(l, "col.notes"), txt(humanAnyL(l, u["notes"]) + suffix(l, u["notes_public"], "chip.public"))}, uiKV{tl(l, "user.vault"), txt(map[bool]string{true: tl(l, "chip.set"), false: tl(l, "chip.unset")}[u["vault_set"] == true])})
+		case "pixel", "note":
+			kv = append(append(kv, summaryFacts(l, u)...), accountFacts(l, u)...)
 		default:
 			kv = append(kv, uiKV{tl(l, "col.first_sign_in"), datesz(l, fmt.Sprint(u["created_at"]))}, uiKV{tl(l, "col.last_seen"), datesz(l, fmt.Sprint(u["last_seen_at"]))})
 		}
 		sec.KV = kv
 	case errText != "":
-		sec.HTML = template.HTML(`<p class="flash err small">` + esc(tl(l, "user.app_unreachable")+": "+errText) + `</p>`)
+		sec.HTML = template.HTML(`<p class="flash err small">` + esc(errText) + `</p>`)
 	default:
 		sec.Empty = tl(l, "user.app_not_linked")
 	}
@@ -365,20 +367,33 @@ func (a *App) userDetailPage(r *http.Request, in userDetailIn) detailPage {
 		if str(p["status"]) == "suspended" {
 			toggle = act("activate")
 		}
-		d.Actions = []uiAction{toggle, act("revoke_sessions"), act("revoke_tokens"),
-			{Label: tl(l, "action.delete") + " " + "@" + str(p["username"]), Action: "delete", URL: base + "/actions", ID: dlgID(0, "u", uid, "delete"), Danger: true, Typed: "@" + str(p["username"]), Target: "@" + str(p["username"])}}
-		d.Actions[3].Label = tl(l, "action.delete")
+		d.Actions = []uiAction{act("revoke_sessions"), act("revoke_tokens")}
+		if !ownerOnly(current(r), u.Roles, "delete") {
+			d.Actions = append(append([]uiAction{toggle}, d.Actions...),
+				uiAction{Label: tl(l, "action.delete"), Action: "delete", URL: base + "/actions", ID: dlgID(0, "u", uid, "delete"), Danger: true, Typed: who, Target: who})
+		}
 	}
 	switch in.Tab {
 	case "content":
 		var kv []uiKV
+		if u.Tokens != nil && u.Counts != nil { // counted from the list, so this tab and the others say the same
+			own, service, split := u.apiKeys()
+			u.Counts["api_tokens"] = activeKeys(own)
+			delete(u.Counts, "service_tokens")
+			if split {
+				u.Counts["service_tokens"] = activeKeys(service)
+			}
+		}
 		for _, k := range sortedKeys(u.Counts) {
 			kv = append(kv, uiKV{keyLabel(l, k), txt(humanIntL(l, u.Counts[k]))})
 		}
 		d.Sections = append(d.Sections, uiSection{KV: kv, Empty: map[bool]string{true: tl(l, "none")}[len(kv) == 0]})
-		d.Sections = append(d.Sections, appSummarySection(l, "PixelHop", in.Pixel, in.PixelErr, "pixel"), appSummarySection(l, "NoteHop", in.NoteU, in.NoteErr, "note"),
-			appSummarySection(l, "FileHop", in.File, in.FileErr, "file"), appSummarySection(l, "PayHop", in.Pay, in.PayErr, "file"))
-		t := &uiTable{}
+		pixel, note := appSummarySection(l, "PixelHop", in.Pixel, in.PixelErr, "pixel"), appSummarySection(l, "NoteHop", in.NoteU, in.NoteErr, "note")
+		file, pay := appSummarySection(l, "FileHop", in.File, in.FileErr, "file"), appSummarySection(l, "PayHop", in.Pay, in.PayErr, "file")
+		a.addAccountMenus(r, &u, map[string]*uiSection{"pixelhop": &pixel, "notehop": &note, "filehop": &file, "payhop": &pay},
+			map[string]map[string]any{"pixelhop": in.Pixel, "notehop": in.NoteU, "filehop": in.File, "payhop": in.Pay})
+		d.Sections = append(d.Sections, pixel, note, file, pay)
+		t := &uiTable{Cols: []string{tl(l, "table.item"), keyLabel(l, "target_url"), tl(l, "table.status"), keyLabel(l, "clicks")}}
 		for _, row := range u.RecentLinks {
 			t.Rows = append(t.Rows, []template.HTML{txt(str(row["slug"])), txt(str(row["target_url"])), template.HTML(stChip(l, str(row["status"]))), txt(fmt.Sprint(row["clicks"]))})
 		}
@@ -386,28 +401,38 @@ func (a *App) userDetailPage(r *http.Request, in userDetailIn) detailPage {
 	case "sessions":
 		var kv []uiKV
 		for _, k := range sortedAnyKeys(u.Sessions) {
-			kv = append(kv, uiKV{keyLabel(l, k), txt(fmt.Sprint(u.Sessions[k]))})
+			kv = append(kv, uiKV{keyLabel(l, k), txt(plainText(u.Sessions[k]))})
 		}
 		d.Sections = append(d.Sections, uiSection{Title: tl(l, "col.sessions"), KV: kv})
-		t := &uiTable{Cols: []string{tl(l, "col.when"), tl(l, "col.ip"), tl(l, "col.detail")}}
+		showIP := seesAddresses(current(r))
+		t := &uiTable{Cols: []string{tl(l, "col.when"), tl(l, "col.detail")}}
+		if showIP {
+			t.Cols = slices.Insert(t.Cols, 1, tl(l, "col.ip"))
+		}
 		for _, row := range u.Logins {
 			dev := strings.Join(nonEmpty(strings.TrimSpace(str(row["country"])+" "+str(row["city"])), str(row["device"]), str(row["browser"]), str(row["provider"])), " · ")
 			if row["is_proxy"] == true {
 				dev += " · " + tl(l, "chip.proxy")
 			}
-			t.Rows = append(t.Rows, []template.HTML{datesz(l, fmt.Sprint(row["at"])), txt(str(row["ip"])), txt(dev)})
+			cells := []template.HTML{datesz(l, fmt.Sprint(row["at"])), txt(dev)}
+			if showIP {
+				cells = slices.Insert(cells, 1, txt(str(row["ip"])))
+			}
+			t.Rows = append(t.Rows, cells)
 		}
 		d.Sections = append(d.Sections, uiSection{Title: tl(l, "user.logins"), Table: t, Empty: map[bool]string{true: tl(l, "none")}[len(t.Rows) == 0]})
-		// The API tokens of the account: name and last use only; HOP ID never sends the token itself.
-		tt := &uiTable{Cols: []string{tl(l, "col.name"), tl(l, "lbl.last_activity"), tl(l, "lbl.created_at")}}
-		for _, tok := range u.Tokens {
-			last := "–"
-			if v := str(tok["last_used_at"]); v != "" {
-				last = string(datesz(l, v))
-			}
-			tt.Rows = append(tt.Rows, []template.HTML{txt(str(tok["name"])), template.HTML(last), datesz(l, str(tok["created_at"]))})
+		// The API keys of the account: name, dates and what they may do; HOP ID never sends the key itself.
+		own, service, _ := u.apiKeys()
+		title := tl(l, "lbl.api_tokens")
+		if len(own) > 0 || u.APILimits.MaxKeys > 0 {
+			title += " · " + u.keyCount(l, own)
 		}
-		d.Sections = append(d.Sections, uiSection{Title: tl(l, "lbl.api_tokens"), Table: tt, Empty: map[bool]string{true: tl(l, "none")}[len(tt.Rows) == 0]})
+		d.Sections = append(d.Sections, keySection(l, title, own))
+		if len(service) > 0 {
+			sec := keySection(l, tl(l, "lbl.service_tokens")+" · "+humanIntL(l, activeKeys(service)), service)
+			sec.HTML = template.HTML(`<p class="muted small">` + esc(tl(l, "keys.service_hint")) + `</p>`)
+			d.Sections = append(d.Sections, sec)
+		}
 	case "activity":
 		t := &uiTable{Cols: []string{tl(l, "col.when"), tl(l, "col.action"), tl(l, "col.detail")}}
 		for _, row := range u.Activity {
@@ -444,6 +469,14 @@ func (a *App) userDetailPage(r *http.Request, in userDetailIn) detailPage {
 		if p["created_at"] != nil {
 			kv = append(kv, uiKV{tl(l, "col.joined"), datesz(l, fmt.Sprint(p["created_at"]))})
 		}
+		if u.Tokens != nil {
+			own, service, _ := u.apiKeys()
+			line := u.keyCount(l, own)
+			if n := activeKeys(service); n > 0 {
+				line += " · " + fmt.Sprintf(tl(l, "keys.plus_service"), humanIntL(l, n))
+			}
+			kv = append(kv, uiKV{tl(l, "lbl.api_tokens"), hLink(base+"?tab=sessions", line)})
+		}
 		d.Sections = append(d.Sections, uiSection{KV: kv})
 		if in.Protected {
 			d.Sections = append(d.Sections, uiSection{HTML: template.HTML(`<p role="status">` + esc(tl(l, "user.superadmin_locked")) + `</p>`)})
@@ -451,6 +484,60 @@ func (a *App) userDetailPage(r *http.Request, in userDetailIn) detailPage {
 		d.Sections = append(d.Sections, uiSection{Title: tl(l, "user.roles"), HTML: a.rolesForm(l, in.ID, in.Options, u.Roles, in.Owner && !in.Protected)})
 	}
 	return d
+}
+
+// keySection lists API keys. What a key may do and its end date show when HOP ID sends them.
+func keySection(l, title string, list []map[string]any) uiSection {
+	scopes, expires := false, false
+	for _, k := range list {
+		_, s := k["scopes"]
+		_, e := k["expires_at"]
+		scopes, expires = scopes || s, expires || e
+	}
+	t := &uiTable{Cols: []string{tl(l, "col.name")}}
+	if scopes {
+		t.Cols = append(t.Cols, tl(l, "keys.scopes"))
+	}
+	t.Cols = append(t.Cols, tl(l, "keys.last_used"), tl(l, "lbl.created_at"))
+	if expires {
+		t.Cols = append(t.Cols, tl(l, "lbl.expires_at"))
+	}
+	when := func(v any) template.HTML {
+		if str(v) == "" {
+			return txt("–")
+		}
+		return datesz(l, str(v))
+	}
+	for _, k := range list {
+		row := []template.HTML{txt(str(k["name"]))}
+		if s := str(k["service"]); s != "" {
+			row[0] = txt(fmt.Sprintf(tl(l, "keys.made_by"), appName(s)))
+		}
+		if scopes {
+			var can []string
+			if sc, ok := k["scopes"].([]any); ok {
+				for _, x := range sc {
+					can = append(can, str(x))
+				}
+			}
+			// HOP ID lets a key without permissions, or with "*", do everything except images, which a key must name.
+			if len(can) == 0 {
+				can = []string{"*"}
+			}
+			for i := range can {
+				if can[i] == "*" {
+					can[i] = tl(l, "keys.all")
+				}
+			}
+			row = append(row, txt(strings.Join(can, ", ")))
+		}
+		row = append(row, when(k["last_used_at"]), when(k["created_at"]))
+		if expires {
+			row = append(row, when(k["expires_at"]))
+		}
+		t.Rows = append(t.Rows, row)
+	}
+	return uiSection{Title: title, Table: t, Empty: map[bool]string{true: tl(l, "none")}[len(t.Rows) == 0]}
 }
 
 func nonEmpty(v ...string) []string {
@@ -489,42 +576,43 @@ func (a *App) itemDetailPage(r *http.Request, ap *db.App, m *Manifest, typ, id s
 	if name == "" {
 		name = typ + " " + id
 	}
-	d := detailPage{Title: name, Back: "/apps/" + ap.Slug + "/content?type=" + url.QueryEscape(typ), BackLabel: tl(l, "back"), Link: it.URL}
+	d := detailPage{Title: name, Back: "/apps/" + ap.Slug + "/content?type=" + url.QueryEscape(typ), BackLabel: tl(l, "back"), Link: it.openURL()}
 	d.Chips = append(d.Chips, uiChip{keyLabel(l, it.Status), it.Status})
 	for _, f := range it.Flags {
 		d.Chips = append(d.Chips, uiChip{keyLabel(l, f), ""})
 	}
 	if ct := m.ContentType(typ); can && ct != nil {
-		d.Actions = a.itemActions(l, ap.Slug, typ, id, name, 0, ct.Actions, it.Status, it.Flags, true)
+		d.Actions = a.itemActions(l, ap.Slug, typ, id, name, 0, ct.Actions, it.Status, it.Flags, it.Extra, true)
 	}
 	kv := []uiKV{{tl(l, "col.item_id"), template.HTML(`<span class="mono">` + esc(it.ID) + `</span>`)}}
 	if it.URL != "" {
 		e := uiKV{tl(l, "col.url"), txt(it.URL)}
 		// Only an http(s) address becomes a link; any other scheme (javascript:, data:) stays plain escaped text.
-		if webURL(it.URL) {
+		if webURL(it.openURL()) {
 			e.V = template.HTML(`<a href="`+esc(it.URL)+`" target="_blank" rel="noopener">`+esc(it.URL)+`</a> `) + visitButtons(l, it.URL)
 		}
 		kv = append(kv, e)
 	}
-	kv = append(kv, uiKV{tl(l, "col.owner"), ownerCell(l, it, globalRole(current(r)))}, uiKV{tl(l, "col.created"), datesz(l, it.Created)})
-	sess := current(r)
-	admin := sess != nil && isAdmin(sess)
+	kv = append(kv, uiKV{tl(l, "col.owner"), a.ownerCell(r, ap.Slug, it)}, uiKV{tl(l, "col.created"), datesz(l, it.Created)})
 	for _, k := range sortedAnyKeys(it.Extra) {
-		// The menu's actions and the creation time are already on the page, an empty value says nothing, and an
-		// address of the uploader is for owners and admins only (as on Feedback).
-		if k == "actions" || k == "created" || emptyValue(it.Extra[k]) || (!admin && isIPKey(k)) {
+		// The menu's actions and the creation time are already on the page, and an empty value says nothing. The
+		// address of the uploader is only here for owners and admins (addresses.go).
+		// NoteHop's features are its flags, which are chips beside the title.
+		if k == "actions" || k == "created" || k == "features" && len(it.Flags) > 0 || emptyValue(it.Extra[k]) {
 			continue
 		}
-		// An address in the extra fields (direct_url, …) is a link with Visit and Copy too, not plain text.
-		if v, ok := it.Extra[k].(string); ok && webURL(v) {
-			kv = append(kv, uiKV{keyLabel(l, k), template.HTML(`<a href="`+esc(v)+`" target="_blank" rel="noopener">`+esc(v)+`</a> `) + visitButtons(l, v)})
+		if k == "content_warning" && str(it.Extra[k]) == "none" {
 			continue
 		}
-		kv = append(kv, uiKV{keyLabel(l, k), txt(jsonCompact(it.Extra[k]))})
+		if k == "album_id" {
+			kv = append(kv, uiKV{keyLabel(l, k), hLink("/apps/"+ap.Slug+"/content/album/"+url.PathEscape(str(it.Extra[k])), str(it.Extra[k]))})
+			continue
+		}
+		kv = append(kv, uiKV{keyLabel(l, k), fieldHTML(l, k, it.Extra[k])})
 	}
 	sec := uiSection{KV: kv}
-	if it.Preview != "" {
-		sec.HTML = template.HTML(`<p><img class="preview" src="` + esc(it.Preview) + `" alt=""></p>`)
+	if it.Picture() != "" {
+		sec.HTML = template.HTML(`<p><img class="preview" src="` + esc(it.Picture()) + `" alt=""></p>`)
 	}
 	d.Sections = append(d.Sections, sec)
 	if raw != "" {
@@ -548,20 +636,7 @@ func emptyValue(v any) bool {
 	return false
 }
 
-// isIPKey is a field that carries a network address (ip, uploader_ip, last_ip).
-func isIPKey(k string) bool {
-	return k == "ip" || strings.HasSuffix(k, "_ip") || strings.HasPrefix(k, "ip_")
-}
-
 func reQuote(s string) string { return "^" + regexp.QuoteMeta(s) + "$" }
-
-func jsonCompact(v any) string {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return ""
-	}
-	return strings.Trim(string(b), `"`)
-}
 
 // suffix is " (12 albums)": the count and its unit in parentheses, or nothing when the count is empty.
 func suffix(l string, v any, unitKey string) string {

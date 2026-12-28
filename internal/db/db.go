@@ -8,6 +8,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"log"
+	"os"
+	"regexp"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -69,6 +74,9 @@ CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `
 
 func Open(path string) (*DB, error) {
+	if err := keepPrivate(path); err != nil {
+		return nil, err
+	}
 	d, err := sql.Open("sqlite", path+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)")
 	if err != nil {
 		return nil, err
@@ -83,6 +91,28 @@ func Open(path string) (*DB, error) {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
 	return &DB{DB: d, Limits: DefaultNotifLimits}, nil
+}
+
+// keepPrivate makes the database readable for the account that runs Imperium and nobody else: it holds the secrets that
+// sign every call to HOP ID and the apps. SQLite gives the -wal and -shm files the mode of the database. A file that
+// belongs to somebody else is left as it is.
+func keepPrivate(path string) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
+	if err == nil {
+		return f.Close()
+	}
+	if !errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	for _, name := range []string{path, path + "-wal", path + "-shm"} {
+		if st, err := os.Stat(name); err != nil || st.Mode().Perm()&0o077 == 0 {
+			continue
+		}
+		if err := os.Chmod(name, 0o600); err != nil {
+			log.Printf("db: %s can be read by other accounts on this computer: %v", name, err)
+		}
+	}
+	return nil
 }
 
 // ---- sessions ----
@@ -176,16 +206,87 @@ func insertAudit(ctx context.Context, e execer, a *Audit) error {
 	return err
 }
 
-// AddAudit records an action; a failed insert is not reported (existing behaviour).
+// AddAudit records an action. It has already happened, so the line is written even when the browser has gone away. A
+// write that fails goes to the server's log with who did what, so that the record is not lost with it.
 func (d *DB) AddAudit(ctx context.Context, a *Audit) {
-	_ = insertAudit(ctx, d, a)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := insertAudit(ctx, d, a); err != nil {
+		log.Printf("audit: not written (%v): actor=%q app=%q action=%q target=%q ok=%t", err, a.ActorSub, a.App, a.Action, a.Target, a.OK)
+	}
+}
+
+// AuditQuery picks lines of the activity log, newest first.
+type AuditQuery struct {
+	Before  int64    // only lines older than this one; 0 is from the newest
+	Limit   int      // how many lines at most
+	Text    string   // found in who, the app, the action, what it was done to, its name or the reason
+	Actions []string // actions that match Text by the words the reader sees for them
+	HideIP  bool     // a search says nothing about network addresses: not the lines about one, nor one inside a reason
 }
 
 func (d *DB) Audits(ctx context.Context, before int64, limit int) ([]Audit, error) {
-	if before <= 0 {
-		before = 1 << 62
+	return d.AuditSearch(ctx, AuditQuery{Before: before, Limit: limit})
+}
+
+// AuditActions are the different actions in the log.
+func (d *DB) AuditActions(ctx context.Context) ([]string, error) {
+	rows, err := d.QueryContext(ctx, `SELECT DISTINCT action FROM audit`)
+	if err != nil {
+		return nil, err
 	}
-	rows, err := d.QueryContext(ctx, `SELECT id,at,actor_sub,actor_name,ip,app,action,target,detail,ok FROM audit WHERE id<? ORDER BY id DESC LIMIT ?`, before, limit)
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+// LastAudit is the newest action of these that was logged for an app, "" when there is none.
+func (d *DB) LastAudit(ctx context.Context, app string, actions ...string) string {
+	args := []any{app}
+	for _, act := range actions {
+		args = append(args, act)
+	}
+	var out string
+	_ = d.QueryRowContext(ctx, `SELECT action FROM audit WHERE app=? AND action IN (?`+strings.Repeat(",?", len(actions)-1)+`) ORDER BY id DESC LIMIT 1`, args...).Scan(&out)
+	return out
+}
+
+// partOfAddress is a search for (the start of) a network address: 203.0, 2001:db8.
+var partOfAddress = regexp.MustCompile(`^[0-9A-Fa-f]*[0-9A-Fa-f][.:][0-9A-Fa-f.:/]*$`)
+
+func (d *DB) AuditSearch(ctx context.Context, q AuditQuery) ([]Audit, error) {
+	if q.Before <= 0 {
+		q.Before = 1 << 62
+	}
+	where, args := `id<?`, []any{q.Before}
+	if q.Text != "" {
+		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q.Text) + "%"
+		cols := []string{"actor_name", "app", "action", "target", "CASE WHEN json_valid(detail) THEN json_extract(detail,'$.reason') END", "CASE WHEN json_valid(detail) THEN json_extract(detail,'$.name') END"}
+		if q.HideIP && partOfAddress.MatchString(q.Text) {
+			cols = []string{"actor_name", "app", "action"}
+		}
+		var or []string
+		for _, c := range cols {
+			or = append(or, c+` LIKE ? ESCAPE '\'`)
+			args = append(args, like)
+		}
+		for _, act := range q.Actions {
+			or = append(or, `action=?`)
+			args = append(args, act)
+		}
+		where += ` AND (` + strings.Join(or, ` OR `) + `)`
+		if q.HideIP {
+			where += ` AND action NOT LIKE 'ip.%'`
+		}
+	}
+	rows, err := d.QueryContext(ctx, `SELECT id,at,actor_sub,actor_name,ip,app,action,target,detail,ok FROM audit WHERE `+where+` ORDER BY id DESC LIMIT ?`, append(args, q.Limit)...)
 	if err != nil {
 		return nil, err
 	}

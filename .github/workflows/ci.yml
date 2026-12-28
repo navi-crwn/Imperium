@@ -18,6 +18,16 @@ jobs:
         run: python3 -I tests/test_hop_backup_latest.py
       - name: Check backup script syntax
         run: bash -n scripts/hop-backup.sh
+      - name: Test what the backup retention keeps
+        run: bash tests/test_hop_backup_retention.sh
+      - name: Back up and restore every app with invented data
+        run: bash tests/test_hop_backup_restore.sh
+      - name: An update without a database copy must stop
+        run: bash tests/test_update_backup.sh
+      - name: Installing again keeps the port and address
+        run: bash tests/test_install_again.sh
+      - name: The one-time server steps, one by one
+        run: bash tests/test_tahap0_steps.sh
       - run: make build GO=go && ./bin/imperium version
       - name: A mistyped command must not start the server
         run: scripts/check-cli-unknown-arg.sh ./bin/imperium IMPERIUM_ADDR 8791 IMPERIUM_DB

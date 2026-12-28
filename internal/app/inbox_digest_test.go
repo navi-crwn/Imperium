@@ -226,7 +226,7 @@ func TestGuestDigestPagesRender(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("list: %d", code)
 	}
-	for _, want := range []string{"Guest link digest", day, `Guest links: <span class="mono">42</span>`, `Spikes: <span class="mono">2</span>`, `href="/notifications/` + id + `"`, ">linkhop</b>"} {
+	for _, want := range []string{"Guest link digest", day, `Guest links: <span class="mono">42</span>`, `Spikes: <span class="mono">2</span>`, `href="/notifications/` + id + `"`, ">LinkHop</b>"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("list lacks %q", want)
 		}
@@ -338,7 +338,7 @@ func TestLinkHopDashboardShowsTheGuestDigest(t *testing.T) {
 		}
 	}
 	_, b = get(t, c, srv.URL+"/apps/linkhop/x/guest_digest")
-	for _, want := range []string{"site-00.example", "site-11.example", ">99<", "Guest link digest", "Spike threshold", "<th>Spikes</th>", "<th>Domain</th>"} {
+	for _, want := range []string{"site-00.example", "site-11.example", ">99<", "Guest link digest", "A sudden rise starts at (links)", "<th>Domains with a sudden rise</th>", "<th>Domain</th>"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("extension page lacks %q", want)
 		}

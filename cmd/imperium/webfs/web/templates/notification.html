@@ -9,7 +9,7 @@
     {{if $dg}}
     <p class="muted small">{{t "notif.digest.hint"}}</p>
     <table>
-      <tr><th class="w30">{{t "notif.app"}}</th><td><b>{{$n.App}}</b>{{if $n.Env}} <span class="muted small">{{$n.Env}}</span>{{end}}</td></tr>
+      <tr><th class="w30">{{t "notif.app"}}</th><td><b>{{appName $n.App}}</b>{{if $n.Env}} <span class="muted small">{{$n.Env}}</span>{{end}}</td></tr>
       <tr><th>{{t "notif.digest.date"}}</th><td class="mono small">{{$dg.Date}}</td></tr>
       <tr><th>{{t "notif.digest.guest_links"}}</th><td class="mono">{{n $dg.GuestLinks}}</td></tr>
       <tr><th>{{t "notif.digest.pending"}}</th><td class="mono">{{n $dg.Pending}}</td></tr>
@@ -22,7 +22,7 @@
     </table>
     {{else}}
     <table>
-      <tr><th class="w30">{{t "notif.app"}}</th><td><b>{{$n.App}}</b>{{if $n.Env}} <span class="muted small">{{$n.Env}}</span>{{end}}</td></tr>
+      <tr><th class="w30">{{t "notif.app"}}</th><td><b>{{appName $n.App}}</b>{{if $n.Env}} <span class="muted small">{{$n.Env}}</span>{{end}}</td></tr>
       <tr><th>{{t "notif.route"}}</th><td class="mono small nwrap">{{$n.Sample.Route}}</td></tr>
       <tr><th>{{t "notif.method"}}</th><td class="mono small">{{$n.Sample.Method}}</td></tr>
       <tr><th>{{t "notif.origin"}}</th><td class="mono small nwrap">{{$n.Sample.Origin}}</td></tr>

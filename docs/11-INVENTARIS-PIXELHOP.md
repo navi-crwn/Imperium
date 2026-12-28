@@ -1,5 +1,7 @@
 # Inventaris admin PixelHop
 
+> Potret panel admin lama pada 27 Oktober 2026, sebelum pindah ke Imperium. Isinya tidak diperbarui lagi.
+
 Read-only, 2026-10-27. **Perhatian versi:** checkout `~/pixelhop` di `main` = v3.5.1, binary live = v3.6.0 yang saat itu belum digabung ke main. Inventaris ini menggambarkan v3.6.0.
 
 ## Penjaga akses

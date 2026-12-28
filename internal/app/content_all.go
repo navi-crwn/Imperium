@@ -5,6 +5,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -19,11 +20,6 @@ const contentStep = 25 // rows per step of "Show more" on the merged list
 // GET /content?q=&type=&app=&sort=&n=
 func (a *App) contentHub(w http.ResponseWriter, r *http.Request) {
 	l, s, q := a.langOf(r), current(r), r.URL.Query()
-	apps := a.moduleApps(r, "content")
-	if len(apps) == 0 {
-		a.emptyPage(w, r, a.Tr(r, "nav.content"), a.Tr(r, "content.none"))
-		return
-	}
 	typ, app, order := q.Get("type"), q.Get("app"), q.Get("sort")
 	if order != "old" {
 		order = "new"
@@ -31,6 +27,12 @@ func (a *App) contentHub(w http.ResponseWriter, r *http.Request) {
 	n := contentStep
 	if v, err := strconv.Atoi(q.Get("n")); err == nil && v >= contentStep && v <= maxBulk {
 		n = v / contentStep * contentStep
+	}
+	fan := a.fanContent(r, typ, app, q.Get("q"), n)
+	apps := fan.Apps
+	if len(apps) == 0 {
+		a.emptyPage(w, r, a.Tr(r, "nav.content"), a.Tr(r, "content.none"), fan.Failed)
+		return
 	}
 	// The choices: every content type any app declares (in typeOrder) and every app with content.
 	var types, appSlugs []string
@@ -48,29 +50,39 @@ func (a *App) contentHub(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	sort.SliceStable(types, func(i, j int) bool { return typeRank(types[i]) < typeRank(types[j]) })
+	// A kind or an app nobody offers (an old link) shows everything. When an app gave no answer the kind may be its,
+	// so the choice stays.
+	askType, askApp := typ, app
 	if typ != "" && typeNames[typ] == "" {
-		typ = ""
+		if len(fan.Failed) == 0 {
+			typ = ""
+		} else {
+			types, typeNames[typ] = append(types, typ), typeLabel(l, typ, nil)
+		}
 	}
 	if app != "" && appNames[app] == "" {
-		app = ""
-	}
-	fan := a.fanContent(r, apps, typ, app, q.Get("q"), n)
-	rows := fan.Rows
-	sort.SliceStable(rows, func(i, j int) bool {
-		if order == "old" {
-			return rows[i].When.Before(rows[j].When)
+		if len(fan.Failed) == 0 {
+			app = ""
+		} else {
+			appSlugs, appNames[app] = append(appSlugs, app), appName(app)
 		}
-		return rows[i].When.After(rows[j].When)
-	})
+	}
+	if typ != askType || app != askApp {
+		fan = a.fanContent(r, typ, app, q.Get("q"), n)
+	}
+	rows := fan.Rows
+	// The apps give their newest items first and nothing else, so "oldest first" turns the newest n around.
+	sort.SliceStable(rows, func(i, j int) bool { return rows[i].When.After(rows[j].When) })
 	more := fan.More || len(rows) > n
 	if len(rows) > n {
 		rows = rows[:n]
 	}
+	if order == "old" {
+		slices.Reverse(rows)
+	}
 
 	p := listPage{Title: tl(l, "nav.content"), Path: "/content", Empty: tl(l, "content.none")}
-	if len(fan.Failed) > 0 {
-		p.Err = fmt.Sprintf(tl(l, "rep.app_failed"), strings.Join(fan.Failed, ", "))
-	}
+	p.Err = missingLine(l, fan.Failed)
 	p.Filters = []uiFilter{
 		{Kind: "search", Name: "q", Label: tl(l, "f.q"), Value: q.Get("q"), Class: "grow"},
 		{Kind: "select", Name: "type", Label: tl(l, "cnt.type"), Value: typ, Options: types, Labels: typeNames, Blank: tl(l, "cnt.all_types")},
@@ -84,11 +96,7 @@ func (a *App) contentHub(w http.ResponseWriter, r *http.Request) {
 		if name == "" {
 			name = it.ID
 		}
-		item := ""
-		if it.Preview != "" {
-			item = `<img class="thumb sm" src="` + esc(it.Preview) + `" alt=""> `
-		}
-		item += `<a href="` + esc("/apps/"+ap.Slug+"/content/"+url.PathEscape(it.Type)+"/"+url.PathEscape(it.ID)) + `" title="` + esc(name) + `">` + esc(name) + `</a>`
+		item := it.thumb() + `<a href="` + esc("/apps/"+ap.Slug+"/content/"+url.PathEscape(it.Type)+"/"+url.PathEscape(it.ID)) + `" title="` + esc(name) + `">` + esc(name) + `</a>`
 		where := `<img class="app-mark sm" src="` + esc(appMark(ap.Slug)) + `" alt="" width="18" height="18"> ` + esc(ap.Name) + ` · ` + esc(typeLabel(l, fr.CT.Type, fr.CT))
 		status := stChip(l, it.Status)
 		for _, f := range it.Flags {
@@ -98,21 +106,35 @@ func (a *App) contentHub(w http.ResponseWriter, r *http.Request) {
 		if fr.When.IsZero() {
 			when = txt(dayOf(it.Created))
 		}
-		ur := uiRow{Cells: []uiCell{{template.HTML(item), "cut"}, {template.HTML(where), "small nw"}, {ownerCell(l, it, globalRole(current(r))), "nw"}, {template.HTML(status), "nw"}, {when, "small muted nw"}, {visitButtons(l, it.URL), "nw w-visit"}}}
+		ur := uiRow{Cells: []uiCell{{template.HTML(item), "cut"}, {template.HTML(where), "small nw"}, {a.ownerCell(r, ap.Slug, it), "who"}, {template.HTML(status), "st"}, {when, "small muted nw"}, {visitButtons(l, it.openURL()), "nw w-visit"}}}
 		if canActIn(s, ap.Slug) {
-			ur.Actions = a.itemActions(l, ap.Slug, it.Type, it.ID, name, i, fr.CT.Actions, it.Status, it.Flags, false)
+			ur.Actions = a.itemActions(l, ap.Slug, it.Type, it.ID, name, i, fr.CT.Actions, it.Status, it.Flags, it.Extra, false)
 			if len(ur.Actions) > 0 {
 				p.HasMenu = true
 			}
 		}
 		p.Rows = append(p.Rows, ur)
 	}
+	if more && n >= maxBulk { // the pages of one app go on past this
+		var links []string
+		for _, x := range apps {
+			if app == "" || app == x.App.Slug {
+				links = append(links, string(hLink("/apps/"+x.App.Slug+"/content", x.App.Name)))
+			}
+		}
+		p.Note = template.HTML(esc(fmt.Sprintf(tl(l, "cnt.cut"), maxBulk)) + " " + strings.Join(links, " · "))
+	}
 	if more && n < maxBulk {
 		mv := url.Values{}
 		for k, v := range q {
-			mv[k] = v
+			if k != "refresh" {
+				mv[k] = v
+			}
 		}
 		mv.Set("n", strconv.Itoa(n+contentStep))
+		if order == "old" {
+			p.Note = txt(fmt.Sprintf(tl(l, "cnt.old_part"), len(rows)))
+		}
 		p.More = "/content?" + mv.Encode()
 	}
 	a.render(w, r, "list.html", tl(l, "nav.content"), map[string]any{"P": p, "Switch": a.appSwitch(r, "content", "")})
