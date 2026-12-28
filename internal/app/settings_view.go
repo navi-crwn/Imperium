@@ -192,7 +192,7 @@ func (a *App) settingsHub(w http.ResponseWriter, r *http.Request) {
 	}
 	apps := a.moduleApps(r, "settings")
 	if len(apps) == 0 {
-		a.failPage(w, r, http.StatusNotFound, a.Tr(r, "mod.settings"), a.Tr(r, "set.none"), "", "/")
+		a.emptyPage(w, r, a.Tr(r, "mod.settings"), a.Tr(r, "set.none"))
 		return
 	}
 	to := "/apps/" + apps[0].App.Slug + "/settings"

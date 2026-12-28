@@ -14,8 +14,12 @@ import (
 
 func txt(s string) template.HTML { return template.HTML(esc(s)) }
 
-func ownerCell(l string, r row) template.HTML {
+// ownerCell links the owner to their page when the reader may open it (link), and shows the plain name otherwise.
+func ownerCell(l string, r row, link bool) template.HTML {
 	if r.OwnerSub() != "" {
+		if !link {
+			return txt(r.OwnerName())
+		}
 		return hLink("/users/"+url.PathEscape(r.OwnerSub()), r.OwnerName())
 	}
 	return template.HTML(`<span class="muted">` + esc(tl(l, "table.guest")) + `</span>`)
@@ -185,7 +189,7 @@ func (a *App) contentPage(r *http.Request, ap *db.App, m *Manifest, typ string, 
 		for _, f := range it.Flags {
 			status += hChip("", keyLabel(l, f))
 		}
-		row := uiRow{Pick: it.ID, PickLabel: tl(l, "bulk.pick_item") + " " + name, Cells: []uiCell{{template.HTML(item), "cut"}, {ownerCell(l, it), "nw"}, {template.HTML(status), "nw"}, {txt(metricCell(l, it)), "small nw num"}, {txt(dayOf(it.Created)), "small muted nw"}, {visitButtons(l, it.URL), "nw w-visit"}}}
+		row := uiRow{Pick: it.ID, PickLabel: tl(l, "bulk.pick_item") + " " + name, Cells: []uiCell{{template.HTML(item), "cut"}, {ownerCell(l, it, globalRole(current(r))), "nw"}, {template.HTML(status), "nw"}, {txt(metricCell(l, it)), "small nw num"}, {txt(dayOf(it.Created)), "small muted nw"}, {visitButtons(l, it.URL), "nw w-visit"}}}
 		if can && ct != nil {
 			row.Actions = a.itemActions(l, ap.Slug, it.Type, it.ID, name, len(p.Rows), ct.Actions, it.Status, it.Flags, false)
 		}
@@ -502,7 +506,7 @@ func (a *App) itemDetailPage(r *http.Request, ap *db.App, m *Manifest, typ, id s
 		}
 		kv = append(kv, e)
 	}
-	kv = append(kv, uiKV{tl(l, "col.owner"), ownerCell(l, it)}, uiKV{tl(l, "col.created"), datesz(l, it.Created)})
+	kv = append(kv, uiKV{tl(l, "col.owner"), ownerCell(l, it, globalRole(current(r)))}, uiKV{tl(l, "col.created"), datesz(l, it.Created)})
 	sess := current(r)
 	admin := sess != nil && isAdmin(sess)
 	for _, k := range sortedAnyKeys(it.Extra) {
