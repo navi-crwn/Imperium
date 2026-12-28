@@ -195,7 +195,7 @@ func (a *App) annShow(w http.ResponseWriter, r *http.Request) {
 	}
 	kv := []uiKV{{tl(l, "ann.col.app"), txt(annAppLabel(l, n.AppSlug))}, {tl(l, "ann.col.published"), datesz(l, n.PublishedAt)}, {tl(l, "ann.col.expires"), datesz(l, n.ExpiresAt)}}
 	if n.Author != "" {
-		kv = append(kv, uiKV{tl(l, "ann.author"), txt(n.Author)})
+		kv = append(kv, uiKV{tl(l, "ann.author"), txt(a.cfg.Who(n.Author))})
 	}
 	if n.CreatedAt != "" {
 		kv = append(kv, uiKV{tl(l, "lbl.created_at"), datesz(l, n.CreatedAt)})

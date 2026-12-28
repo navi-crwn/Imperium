@@ -3,6 +3,7 @@ package app
 import (
 	"log"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -50,6 +51,36 @@ func (c Config) Alias(username, email string) string {
 	}
 	return c.Aliases[strings.ToLower(email)]
 }
+
+// Hide puts the alias in a text that names an aliased person by username or email, as whole words only.
+func (c Config) Hide(text string) string {
+	for key, alias := range c.Aliases {
+		if strings.Contains(strings.ToLower(text), key) {
+			re := regexp.MustCompile(`(?i)(^|[^\pL\pN._-])` + regexp.QuoteMeta(key) + `($|[^\pL\pN_@-])`)
+			for range 2 { // twice: two hits next to each other share the character between them
+				text = re.ReplaceAllString(text, "${1}"+strings.ReplaceAll(alias, "$", "$$")+"${2}")
+			}
+		}
+	}
+	return text
+}
+
+// Who is the name to show for the actor of a line from HOP ID, "26:rani": @rani, or the alias.
+func (c Config) Who(actor string) string {
+	id, name, ok := strings.Cut(actor, ":")
+	if !ok || !allDigits(id) {
+		return c.Hide(actor)
+	}
+	if name == "" {
+		return "#" + id
+	}
+	if alias := c.Alias(name, ""); alias != "" {
+		name = alias
+	}
+	return "@" + name
+}
+
+func allDigits(s string) bool { return s != "" && strings.Trim(s, "0123456789") == "" }
 
 func envAliases(k string) map[string]string {
 	m := map[string]string{}

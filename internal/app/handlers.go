@@ -342,15 +342,21 @@ func (a *App) user(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	raw = env.Data
+	for _, n := range u.Notes {
+		n["author"], n["text"] = a.cfg.Who(str(n["author"])), a.cfg.Hide(str(n["text"]))
+	}
 	if alias := a.cfg.Alias(str(u.Profile["username"]), str(u.Profile["email"])); alias != "" {
 		u.Profile["username"], u.Profile["name"], u.Profile["email"] = alias, alias, ""
+		for _, row := range u.Activity { // the hub writes the name in some of these lines
+			row["description"] = a.cfg.Hide(str(row["description"]))
+		}
 		raw = nil
 	}
 
 	wg.Wait()
 
 	apps, _ := a.db.Apps(r.Context())
-	in := userDetailIn{ID: id, Raw: string(raw), Tab: tab, U: u, Protected: u.protected(), Admin: isAdmin(current(r)), Owner: isOwner(current(r)), Note: canNote(current(r)), Options: roleOptions(apps, u.Roles),
+	in := userDetailIn{ID: id, Raw: a.cfg.Hide(string(raw)), Tab: tab, U: u, Protected: u.protected(), Admin: isAdmin(current(r)), Owner: isOwner(current(r)), Note: canNote(current(r)), Options: roleOptions(apps, u.Roles),
 		Pixel: summaries["pixelhop"].User, PixelErr: summaries["pixelhop"].Err, NoteU: summaries["notehop"].User, NoteErr: summaries["notehop"].Err,
 		File: summaries["filehop"].User, FileErr: summaries["filehop"].Err, Pay: summaries["payhop"].User, PayErr: summaries["payhop"].Err}
 	a.render(w, r, "detail.html", "@"+str(u.Profile["username"]), map[string]any{"P": a.userDetailPage(r, in)})
@@ -463,7 +469,9 @@ func (a *App) userAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The delete dialog asks to type "@username": the browser's pattern= is only a hint, so it is checked here too.
-	if action == "delete" && params["confirm"] != "@"+str(target.Profile["username"]) {
+	name := str(target.Profile["username"])
+	alias := a.cfg.Alias(name, str(target.Profile["email"]))
+	if action == "delete" && params["confirm"] != "@"+name && (alias == "" || params["confirm"] != "@"+alias) {
 		a.flashError(w, a.Tr(r, "err.confirm_typed"))
 		http.Redirect(w, r, "/users/"+url.PathEscape(id), http.StatusFound)
 		return
@@ -473,6 +481,12 @@ func (a *App) userAction(w http.ResponseWriter, r *http.Request) {
 		a.flashError(w, a.Tr(r, "err.self"))
 		http.Redirect(w, r, "/users/"+url.PathEscape(id), http.StatusFound)
 		return
+	}
+	if action == "delete" { // the page shows the alias; HOP ID wants the real name, which the log here does not get
+		body["params"] = map[string]any{"confirm": "@" + name}
+		if alias != "" {
+			params["confirm"] = "@" + alias
+		}
 	}
 	_, err := a.callHop(r.Context(), s, "POST", "/users/"+url.PathEscape(id)+"/actions", body, nil)
 	a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: "hub", Action: "user." + action, Target: id,
@@ -732,6 +746,9 @@ func (a *App) audit(w http.ResponseWriter, r *http.Request) {
 			p.Err = failLine(l, "HOP ID", err)
 		} else if env.Page != nil {
 			next = env.Page.Next
+		}
+		for _, row := range remote {
+			row["actor"], row["reason"] = a.cfg.Who(str(row["actor"])), a.cfg.Hide(str(row["reason"]))
 		}
 	}
 	p.PageNo = pageNumber(q)
