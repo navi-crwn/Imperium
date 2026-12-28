@@ -289,6 +289,10 @@ func (a *App) withSource(w http.ResponseWriter, r *http.Request) (*db.App, *Mani
 		a.failPage(w, r, st, ap.Name, msg, tech, "/apps/"+ap.Slug)
 		return nil, nil, false
 	}
+	if err != nil && failKind(err) == "not_found" { // an app from before the manifest
+		a.failPage(w, r, http.StatusNotFound, ap.Name, failLine(a.langOf(r), ap.Name, err), err.Error(), "/apps")
+		return nil, nil, false
+	}
 	if err != nil {
 		a.failApp(w, r, ap.Name, ap.Name, err, "/apps")
 		return nil, nil, false

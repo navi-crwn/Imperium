@@ -46,7 +46,7 @@ type App struct {
 	// What the watcher saw last time, for its alerts; only the watcher uses these.
 	watched map[string]bool // true: the app was working
 	stuck   map[string]int  // checks in a row in which the app's background jobs stood still
-	early   map[string]int  // failed checks of an app that has not worked since Imperium started
+	failed  map[string]int  // failed checks in a row, by app
 
 	checkMu sync.Mutex
 	checked map[string]time.Time // session token hash -> when HOP ID is asked about it next
@@ -54,7 +54,7 @@ type App struct {
 
 // New wires the app. templates and static come from the embedded web/ folder.
 func New(cfg Config, d *db.DB, web embed.FS) (*App, error) {
-	a := &App{cfg: cfg, db: d, wait: defaultWaits, watched: map[string]bool{}, stuck: map[string]int{}, early: map[string]int{}, health: map[string]Health{}, start: time.Now(), manifests: manifestCache{m: map[string]*Manifest{}}, inbox: newNotifyInbox(), checked: map[string]time.Time{}}
+	a := &App{cfg: cfg, db: d, wait: defaultWaits, watched: map[string]bool{}, stuck: map[string]int{}, failed: map[string]int{}, health: map[string]Health{}, start: time.Now(), manifests: manifestCache{m: map[string]*Manifest{}}, inbox: newNotifyInbox(), checked: map[string]time.Time{}}
 	a.hop = &hopproto.Client{As: cfg.HopClient, HTTP: a.httpClient()}
 	a.tpls = map[string]*template.Template{}
 	for _, l := range langOrder {

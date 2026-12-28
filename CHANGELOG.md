@@ -34,6 +34,7 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - **Sign-in page.** It says who can sign in: accounts with an admin, moderator or support role. It used to say owners and admins only. It asks for 2FA only when your install requires it, says "Tailscale" only on an install with two addresses, and no longer shows the version to people who are not signed in.
 - **README and docs.** The README in all nine languages now covers the installer, the search, the announcements, the alerts and the backup, with how long copies are kept. It no longer says that the operator picks the language or that the fonts come from hel.ink: each reader picks a language in the top bar, and the fonts are part of Imperium. The feature list in docs is marked as ideas from the planning stage, and the LinkHop SEO settings it named do not exist. The protocol document matches what the apps do today.
 - **update.sh.** The script stops before it changes anything when the database could not be copied. It used to go on and rebuild. Without sqlite3 the copy now includes the -wal file, which holds the newest changes. Run ./update.sh --no-backup to update without a copy.
+- **Telegram messages.** They come in the language of IMPERIUM_LANG. Messages about apps and sign-ins were always in Indonesian; set IMPERIUM_LANG=id to keep that. An app is reported as down after two failed checks in a row, so one slow answer no longer sends two messages. After ten messages about errors within an hour the rest wait, and Problems lists them all.
 
 ### Fixed
 - **Activity log, old lines.** Lines older than the newest 200 could not be reached: Show more jumped back to the first 25. Long lists under More had the same fault past 1,000 rows.
@@ -76,6 +77,7 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - **Menu for an admin of one app.** Content and Reports are left out of the menu when the app has neither, as with FileHop and PayHop. The links led to a page that was not found.
 - **A person, on a phone.** Sign-ins and API keys show as cards with the full text. The names and dates used to be cut off.
 - **Foot of the page.** The version reads v1.4.0. It used to read vv1.4.0.
+- **Pages an older app does not have.** Content, Reports, Settings and the pages under More say that the app does not offer them. They used to say that an item had been deleted.
 - **Failed actions.** The message says in your language what happened and names the app. It used to end in a code such as not_found or bad_value. When an app fails halfway, the message links to the page where you can check. The code stays in the activity log.
 - **Error messages.** Pages say in your language what went wrong with an app. Announcements, Feedback, an app's page and a person's page used to show the raw error, and an app's page said "HOP ID could not be reached" when it was the app.
 - **Backup, nginx sites.** The archive holds the contents of the nginx sites. It used to hold only links to them when sites-enabled contains links, so a new server got no sites and the check of the archive failed there.

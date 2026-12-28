@@ -78,7 +78,7 @@ Die Skripte verwenden die Ordner des hel.ink-Servers; passe die Pfade an deine a
 
 ## Sprachen
 
-Jede Seite gibt es in allen neun Sprachen der HOP-Familie (`en`, `zh-CN`, `de`, `id`, `ja`, `pt-BR`, `es`, `fr`, `ru`). Jeder wählt seine Sprache im Sprachmenü der oberen Leiste, und der Browser merkt sie sich. `IMPERIUM_LANG` (siehe `deploy/imperium.env.example`) legt die Sprache für alle fest, die noch keine gewählt haben; Standard ist `en`. Unbekannte Werte fallen auf Englisch zurück, und `<html lang>` der Seite passt immer zur verwendeten Sprache.
+Jede Seite gibt es in allen neun Sprachen der HOP-Familie (`en`, `zh-CN`, `de`, `id`, `ja`, `pt-BR`, `es`, `fr`, `ru`). Jeder wählt seine Sprache im Sprachmenü der oberen Leiste, und der Browser merkt sie sich. `IMPERIUM_LANG` (siehe `deploy/imperium.env.example`) legt die Sprache für alle fest, die noch keine gewählt haben, und für die Telegram-Nachrichten; Standard ist `en`. Unbekannte Werte fallen auf Englisch zurück, und `<html lang>` der Seite passt immer zur verwendeten Sprache.
 
 Ein Test prüft, dass jede Sprache alle Texte hat. Produktnamen, HOP ID, 2FA, IP, JSON, Slug und ISO werden nicht übersetzt.
 

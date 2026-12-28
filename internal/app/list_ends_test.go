@@ -45,3 +45,19 @@ func TestListsSayWhereTheyEnd(t *testing.T) {
 		}
 	}
 }
+
+// An app from before a list existed answers 404 for it. Nothing was deleted, so the page does not say so.
+func TestAListAnOldAppDoesNotHave(t *testing.T) {
+	e := newAnnEnv(t, "owner")
+	pixelAnswers(t, e, map[string]string{
+		"/hop/manifest": `{"app":"pixelhop","capabilities":["admin_api","reports","settings"],"extensions":["ip"],"content_types":[{"type":"image","label":"Images","actions":["hide"]}],"settings_schema":[{"key":"read_only","type":"bool"}],"actions":{"report":["dismiss"]}}`,
+	})
+	for _, path := range []string{"content", "reports", "settings", "x/ip"} {
+		if _, page := e.get(t, "/apps/pixelhop/"+path); !strings.Contains(page, "PixelHop doesn&#39;t offer this page.") || strings.Contains(page, "exist any more") {
+			t.Errorf("/apps/pixelhop/%s does not say that the app has no such page", path)
+		}
+	}
+	if code, page := e.get(t, "/apps/pixelhop/content/image/gone"); code != 404 || !strings.Contains(page, "exist any more") {
+		t.Error("a deleted picture is called a missing page")
+	}
+}

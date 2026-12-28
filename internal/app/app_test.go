@@ -745,8 +745,9 @@ func TestHealthFlipsSendTelegram(t *testing.T) {
 	a.cfg.TelegramToken, a.cfg.TelegramChat, a.cfg.TelegramAPI = "tok", "42", tg.URL
 	// first probe: nothing known yet, no alert
 	a.probeAndAlert(t.Context())
-	// HOP ID goes away: alert
+	// HOP ID goes away: alert after the second check
 	hop.srv.Close()
+	a.probeAndAlert(t.Context())
 	a.probeAndAlert(t.Context())
 	deadline := time.Now().Add(3 * time.Second)
 	for len(got()) == 0 && time.Now().Before(deadline) {

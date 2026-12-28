@@ -78,7 +78,7 @@ Skrip ini memakai folder server hel.ink, jadi ganti path-nya dengan milikmu. Ber
 
 ## Bahasa
 
-Semua halaman tersedia dalam sembilan bahasa keluarga HOP (`en`, `zh-CN`, `de`, `id`, `ja`, `pt-BR`, `es`, `fr`, `ru`). Setiap pembaca memilih bahasanya di menu bahasa pada bilah atas, dan browser mengingatnya. `IMPERIUM_LANG` (lihat `deploy/imperium.env.example`) menentukan bahasa bagi pembaca yang belum memilih; bawaannya `en`. Nilai yang tidak dikenal jatuh ke bahasa Inggris, dan `<html lang>` pada halaman selalu sesuai dengan bahasa yang dipakai.
+Semua halaman tersedia dalam sembilan bahasa keluarga HOP (`en`, `zh-CN`, `de`, `id`, `ja`, `pt-BR`, `es`, `fr`, `ru`). Setiap pembaca memilih bahasanya di menu bahasa pada bilah atas, dan browser mengingatnya. `IMPERIUM_LANG` (lihat `deploy/imperium.env.example`) menentukan bahasa bagi pembaca yang belum memilih dan bahasa pesan Telegram; bawaannya `en`. Nilai yang tidak dikenal jatuh ke bahasa Inggris, dan `<html lang>` pada halaman selalu sesuai dengan bahasa yang dipakai.
 
 Sebuah tes memeriksa bahwa setiap bahasa punya semua teks. Nama produk, HOP ID, 2FA, IP, JSON, slug, dan ISO tidak diterjemahkan.
 

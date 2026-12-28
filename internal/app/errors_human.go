@@ -64,8 +64,12 @@ func failText(l, app string, err error) (int, string, string) {
 	}
 }
 
-// failLine is failText's sentence alone, for an error shown inside a page that did load (a list, a card).
+// failLine is failText's sentence alone, for an error shown inside a page that did load (a list, a card). A list that is
+// not found is one the app does not have, usually because it is an older version; nothing was deleted.
 func failLine(l, app string, err error) string {
+	if failKind(err) == "not_found" {
+		return fmt.Sprintf(tl(l, "err.h.no_page"), app)
+	}
 	_, msg, _ := failText(l, app, err)
 	return msg
 }

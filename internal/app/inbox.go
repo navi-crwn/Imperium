@@ -86,6 +86,7 @@ type notifyInbox struct {
 	global  *rateLimiter
 	logMu   sync.Mutex
 	lastLog map[string]time.Time
+	alerts  alertQuota
 }
 
 func newNotifyInbox() *notifyInbox {
@@ -270,13 +271,17 @@ func (a *App) alertGroup(rep db.Report, res db.RecordResult) {
 	if !res.NewGroup && !res.Regression && !crossed {
 		return
 	}
+	now := time.Now()
+	if a.inbox.alerts.full(now) { // the problem is in the list of problems, and its next message may still go out later
+		return
+	}
 	cool := a.cfg.NotifyCooldown
 	if cool <= 0 {
 		cool = defaultNotifyCooldown
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	ok, err := a.db.ClaimAlert(ctx, res.GroupID, time.Now(), cool)
+	ok, err := a.db.ClaimAlert(ctx, res.GroupID, now, cool)
 	if err != nil {
 		log.Printf("notify: alert claim: %v", err)
 		return
@@ -288,11 +293,42 @@ func (a *App) alertGroup(rep db.Report, res db.RecordResult) {
 	if res.Regression {
 		title = a.T("notif.tg.regression")
 	}
-	msg := fmt.Sprintf("%s\n%s · %s\n%s\n%s: %d", title, rep.App, rep.Class, rep.Route, a.T("notif.count"), res.Count)
+	msg := fmt.Sprintf("%s\n%s · %s\n%s\n%s: %d", title, appName(rep.App), rep.Class, rep.Route, a.T("notif.count"), res.Count)
 	if a.cfg.BaseURL != "" {
 		msg += "\n" + a.cfg.BaseURL + "/notifications/" + strconv.FormatInt(res.GroupID, 10)
 	}
+	if until, last := a.inbox.alerts.count(now); last {
+		msg += "\n\n" + fmt.Sprintf(a.T("tg.pause"), clockOf(until))
+	}
 	a.notify(msg)
+}
+
+// alertsPerHour is how many messages about problems go to Telegram in one hour. An app that breaks in a hundred places at
+// once would otherwise send a hundred messages, and the one about another app would be lost between them.
+const alertsPerHour = 10
+
+// alertQuota counts the messages of the hour that began with the first one.
+type alertQuota struct {
+	mu    sync.Mutex
+	since time.Time
+	n     int
+}
+
+func (q *alertQuota) full(now time.Time) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.n >= alertsPerHour && now.Sub(q.since) < time.Hour
+}
+
+// count adds one message and says until when the next ones wait, when this was the last of the hour.
+func (q *alertQuota) count(now time.Time) (time.Time, bool) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if now.Sub(q.since) >= time.Hour {
+		q.since, q.n = now, 0
+	}
+	q.n++
+	return q.since.Add(time.Hour), q.n == alertsPerHour
 }
 
 // pruneNotifications applies the retention policy; called from Sweep.

@@ -78,7 +78,7 @@ Imperium 所需的一切都在公开仓库中：不需要私有仓库、令牌�
 
 ## 语言
 
-所有页面都提供 HOP 家族的全部九种语言（`en`、`zh-CN`、`de`、`id`、`ja`、`pt-BR`、`es`、`fr`、`ru`）。每位读者在顶部栏的语言菜单中选择自己的语言，浏览器会记住。`IMPERIUM_LANG`（见 `deploy/imperium.env.example`）决定尚未选择语言的读者看到的语言，默认值为 `en`。未知的值会回退到英语，页面的 `<html lang>` 始终与正在使用的语言一致。
+所有页面都提供 HOP 家族的全部九种语言（`en`、`zh-CN`、`de`、`id`、`ja`、`pt-BR`、`es`、`fr`、`ru`）。每位读者在顶部栏的语言菜单中选择自己的语言，浏览器会记住。`IMPERIUM_LANG`（见 `deploy/imperium.env.example`）决定尚未选择语言的读者看到的语言，也决定 Telegram 消息的语言，默认值为 `en`。未知的值会回退到英语，页面的 `<html lang>` 始终与正在使用的语言一致。
 
 有一项测试会检查每种语言是否都有全部文本。产品名称、HOP ID、2FA、IP、JSON、slug 和 ISO 不翻译。
 

@@ -403,7 +403,7 @@ func TestWatcherTellsWhatWasDownBeforeItStarted(t *testing.T) {
 	e := waitEnv(t, "owner")
 	sent := telegram(t, e.a)
 	e.hop.hangOn(func(r *http.Request) bool { return onPixelHop(e.hop, r) })
-	restart := func() { e.a.watched, e.a.early = map[string]bool{}, map[string]int{} }
+	restart := func() { e.a.watched, e.a.failed = map[string]bool{}, map[string]int{} }
 	e.a.probeAndAlert(t.Context())
 	if s := sent(0); len(s) != 0 {
 		t.Fatalf("told while the app may still be starting: %q", s)
@@ -426,5 +426,35 @@ func TestWatcherTellsWhatWasDownBeforeItStarted(t *testing.T) {
 	e.a.probeAndAlert(t.Context())
 	if s := sent(2); len(s) != 2 || !strings.Contains(s[1], "🟢 PixelHop") {
 		t.Fatalf("the end: %q", s)
+	}
+}
+
+// One check without an answer is no outage: nothing is told, neither the fault nor its end. The messages are in the
+// language of the installation.
+func TestWatcherWaitsForASecondFailedCheck(t *testing.T) {
+	e := waitEnv(t, "owner")
+	e.a.cfg.Lang = "de"
+	sent := telegram(t, e.a)
+	down := func(yes bool) {
+		if yes {
+			e.hop.hangOn(func(r *http.Request) bool { return onPixelHop(e.hop, r) })
+		} else {
+			e.hop.hangOn(nil)
+		}
+		e.a.probeAndAlert(t.Context())
+	}
+	for range 3 { // up, one failed check, up again
+		down(false)
+		down(true)
+	}
+	down(false)
+	if s := sent(0); len(s) != 0 {
+		t.Fatalf("told about single failed checks: %q", s)
+	}
+	down(true)
+	down(true)
+	down(false)
+	if s := sent(2); len(s) != 2 || !strings.Contains(s[0], "🔴 PixelHop funktioniert nicht") || !strings.Contains(s[1], "🟢 PixelHop funktioniert wieder") {
+		t.Fatalf("alerts: %q", s)
 	}
 }

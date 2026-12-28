@@ -92,6 +92,9 @@ func (a *App) Watch(ctx context.Context) {
 // after a reboot they have not run yet.
 const stuckChecks = 2
 
+// downChecks is how many checks in a row an app has to fail before anybody is told that it is down.
+const downChecks = 2
+
 // alertStuck reports once that an app's background jobs have stopped, and once that they run again. An app that is down
 // says nothing about its jobs, so the count stays as it is.
 func (a *App) alertStuck(ctx context.Context, h Health) {
@@ -102,14 +105,14 @@ func (a *App) alertStuck(ctx context.Context, h Health) {
 	if !h.Stuck {
 		delete(a.stuck, h.Slug)
 		if was >= stuckChecks {
-			a.notify(fmt.Sprintf("🟢 %s: pekerjaan latar jalan lagi\n%s", h.Name, h.URL))
+			a.notify(fmt.Sprintf(a.T("tg.queue_up"), h.Name, h.URL))
 			a.db.AddAudit(ctx, &dbAudit{ActorSub: "system", ActorName: "watch", App: h.Slug, Action: "health.queue_up", OK: true})
 		}
 		return
 	}
 	a.stuck[h.Slug] = was + 1
 	if was+1 == stuckChecks {
-		a.notify(fmt.Sprintf("🟠 %s: pekerjaan latar berhenti. Aplikasinya masih menjawab, tetapi email, kabar ke aplikasi lain dan penghapusan akun menunggu. Periksa layanan antreannya di server.\n%s", h.Name, h.URL))
+		a.notify(fmt.Sprintf(a.T("tg.queue_down"), h.Name, h.URL))
 		a.db.AddAudit(ctx, &dbAudit{ActorSub: "system", ActorName: "watch", App: h.Slug, Action: "health.queue_down", Detail: map[string]any{"detail": "queue: stale"}, OK: false})
 	}
 }
@@ -127,19 +130,19 @@ func (a *App) probeAndAlert(ctx context.Context) {
 		wasOK, known := a.watched[h.Slug]
 		if !known { // since Imperium started: go on from what was told last
 			wasOK = a.db.LastAudit(ctx, h.Slug, "health.up", "health.down") != "health.down"
-			if wasOK && !h.OK { // after a reboot the app may still be starting, so a second check decides
-				if a.early[h.Slug]++; a.early[h.Slug] < stuckChecks {
-					continue
-				}
-			}
+		}
+		if h.OK {
+			delete(a.failed, h.Slug)
+		} else if a.failed[h.Slug]++; wasOK && a.failed[h.Slug] < downChecks {
+			continue // one slow answer, or an app that is still starting after a reboot: the next check decides
 		}
 		a.watched[h.Slug] = h.OK
 		switch {
 		case wasOK && !h.OK:
-			a.notify(fmt.Sprintf("🔴 %s bermasalah: %s\n%s", h.Name, h.Detail, h.URL))
+			a.notify(fmt.Sprintf(a.T("tg.down"), h.Name, h.Detail, h.URL))
 			a.db.AddAudit(ctx, &dbAudit{ActorSub: "system", ActorName: "watch", App: h.Slug, Action: "health.down", Detail: map[string]any{"detail": h.Detail}, OK: false})
 		case !wasOK && h.OK:
-			a.notify(fmt.Sprintf("🟢 %s pulih (%d ms)\n%s", h.Name, h.Latency.Milliseconds(), h.URL))
+			a.notify(fmt.Sprintf(a.T("tg.up"), h.Name, h.Latency.Milliseconds(), h.URL))
 			a.db.AddAudit(ctx, &dbAudit{ActorSub: "system", ActorName: "watch", App: h.Slug, Action: "health.up", OK: true})
 		}
 	}

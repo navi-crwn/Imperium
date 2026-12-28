@@ -78,7 +78,7 @@ Les scripts utilisent les dossiers du serveur hel.ink ; remplacez les chemins pa
 
 ## Langues
 
-Chaque page existe dans les neuf langues de la famille HOP (`en`, `zh-CN`, `de`, `id`, `ja`, `pt-BR`, `es`, `fr`, `ru`). Chacun choisit la sienne dans le menu des langues de la barre du haut, et le navigateur s'en souvient. `IMPERIUM_LANG` (voir `deploy/imperium.env.example`) fixe la langue de ceux qui n'ont pas encore choisi ; la valeur par défaut est `en`. Les valeurs inconnues reviennent à l'anglais, et le `<html lang>` de la page correspond toujours à la langue utilisée.
+Chaque page existe dans les neuf langues de la famille HOP (`en`, `zh-CN`, `de`, `id`, `ja`, `pt-BR`, `es`, `fr`, `ru`). Chacun choisit la sienne dans le menu des langues de la barre du haut, et le navigateur s'en souvient. `IMPERIUM_LANG` (voir `deploy/imperium.env.example`) fixe la langue de ceux qui n'ont pas encore choisi et celle des messages Telegram ; la valeur par défaut est `en`. Les valeurs inconnues reviennent à l'anglais, et le `<html lang>` de la page correspond toujours à la langue utilisée.
 
 Un test vérifie que chaque langue a tous les textes. Les noms de produits, HOP ID, 2FA, IP, JSON, slug et ISO ne sont pas traduits.
 
