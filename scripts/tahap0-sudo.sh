@@ -16,7 +16,7 @@ ask() { read -r -p "$1 (y/t) " a; [ "${a:-t}" = y ]; }
 say() { printf '\n== %s\n' "$*"; }
 
 # ---------- 1. sudoers untuk backup NoteHop ----------
-if ask "1) Pasang sudoers agar carawin boleh menjalankan 'notehop backup' sebagai notehop, membaca env NoteHop, FileHop dan PayHop, dan menyalin database FileHop dan PayHop?"; then
+if ask "1) Pasang sudoers agar carawin boleh menjalankan 'notehop backup' sebagai notehop, membaca env NoteHop, FileHop, PayHop dan Imperium, menyalin database FileHop, PayHop dan Imperium, dan membaca berkas pribadi hub dan BioHop?"; then
   SUDOERS_TMP=$(mktemp) && chmod 600 "$SUDOERS_TMP"
   cat > "$SUDOERS_TMP" <<'EOF'
 # hop-backup: hanya perintah ini, tanpa password
@@ -26,13 +26,20 @@ carawin ALL=(root) NOPASSWD: /usr/bin/chown carawin /home/carawin/backups/hop/*/
 carawin ALL=(root) NOPASSWD: /usr/bin/cat /etc/notehop/notehop.env
 carawin ALL=(root) NOPASSWD: /usr/bin/cat /etc/filehop/filehop.env
 carawin ALL=(root) NOPASSWD: /usr/bin/cat /etc/payhop/payhop.env
-# Salinan SQLite FileHop dan PayHop: sqlite3 .backup sebagai user layanan ke berkas di folder datanya, dibaca lalu dihapus
+carawin ALL=(root) NOPASSWD: /usr/bin/cat /etc/imperium/imperium.env
+# Berkas pribadi (gambar masukan) milik www-data, dibaca sebagai arsip tar
+carawin ALL=(www-data) NOPASSWD: /usr/bin/tar -czf - -C /var/www/helink/hub/storage/app private
+carawin ALL=(www-data) NOPASSWD: /usr/bin/tar -czf - -C /var/www/helink/biohop/storage/app private
+# Salinan SQLite FileHop, PayHop dan Imperium: sqlite3 .backup sebagai user layanan ke berkas di folder datanya, dibaca lalu dihapus
 carawin ALL=(filehop) NOPASSWD: /usr/bin/sqlite3 /var/lib/filehop/filehop.db .backup\ /var/lib/filehop/hop-backup.db
 carawin ALL=(filehop) NOPASSWD: /usr/bin/rm -f /var/lib/filehop/hop-backup.db
 carawin ALL=(filehop) NOPASSWD: /usr/bin/cat /var/lib/filehop/hop-backup.db
 carawin ALL=(payhop) NOPASSWD: /usr/bin/sqlite3 /var/lib/payhop/payhop.db .backup\ /var/lib/payhop/hop-backup.db
 carawin ALL=(payhop) NOPASSWD: /usr/bin/rm -f /var/lib/payhop/hop-backup.db
 carawin ALL=(payhop) NOPASSWD: /usr/bin/cat /var/lib/payhop/hop-backup.db
+carawin ALL=(imperium) NOPASSWD: /usr/bin/sqlite3 /var/lib/imperium/imperium.db .backup\ /var/lib/imperium/hop-backup.db
+carawin ALL=(imperium) NOPASSWD: /usr/bin/rm -f /var/lib/imperium/hop-backup.db
+carawin ALL=(imperium) NOPASSWD: /usr/bin/cat /var/lib/imperium/hop-backup.db
 EOF
   # Validasi berkas sementara DULU; hanya yang lolos dipasang. Berkas lama tidak disentuh bila gagal.
   if visudo -cf "$SUDOERS_TMP" >/dev/null; then
