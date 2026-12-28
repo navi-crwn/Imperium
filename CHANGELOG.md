@@ -4,7 +4,26 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Added
+- **A person, API keys.** The Profile tab counts the person's API keys, and the Sessions tab lists them with what each may do, when it was last used and when it expires, as far as HOP ID sends it. Keys an app made for itself, such as BioHop's key for shortening links, have their own list and are not counted with the person's.
+- **Today and Apps, stopped background jobs.** When an app answers but its queue has stopped, its tile says so and Today lists it. E-mail, messages between apps and account deletions wait in that queue. Telegram gets one message after two checks in a row and one when the jobs run again. Apps that do not report a queue are left out.
+- **Error pages.** A page that could not reach an app has a Try again button.
+
+- **Backup, all apps.** The nightly backup now also holds the hub's and BioHop's uploaded files and .env (profile photos, feedback pictures, page pictures, audio, PDFs) and Imperium's database and settings. hop-restore.sh puts them back; older archives without them still restore. Run step 1 of scripts/tahap0-sudo.sh once: it adds the permissions to read these parts, and until then the backup names them as missing. Backups get larger by the size of those uploads.
+- **Backup, Telegram message.** When the nightly backup stops, or finishes with something missing, one message goes to the Telegram chat that Imperium already uses.
+
+### Changed
+- **All pages, waiting time.** A page waits about 5 seconds for all apps together, then shows what it has and names the app that could not be read. This used to be up to 15 seconds for each app. An app that did not answer is not asked again for 30 seconds, so the next click does not wait too; Try again asks at once.
+- **Actions, no answer.** When an app does not answer an action in time, the message says that it may have been carried out and links to the page where you can check. The activity log shows "No answer" for it. If nothing was sent, the message says that nothing was changed.
+- **Bulk actions.** A bulk action stops at the first item without an answer and after one minute. The message says how many were done and how many were not sent, and the activity log lists the ones that were not sent.
+- **Revoke API keys.** The dialog says what stops working: scripts, ShareX and other tools that use the keys. BioHop's own key goes too, and BioHop makes a new one when it needs it. The pages now say "API keys" instead of "API tokens".
+- **update.sh.** The script stops before it changes anything when the database could not be copied. It used to go on and rebuild. Without sqlite3 the copy now includes the -wal file, which holds the newest changes. Run ./update.sh --no-backup to update without a copy.
+
 ### Fixed
+- **Backup, nginx sites.** The archive holds the contents of the nginx sites. It used to hold only links to them when sites-enabled contains links, so a new server got no sites and the check of the archive failed there.
+- **Activity log.** An action is written to the activity log also when the browser was closed before the app answered, and a bulk action goes on to its end. A line that cannot be written goes to the server's log.
+- **Restarting Imperium.** A restart waits for the action that is being carried out, so its line reaches the activity log.
+- **Telegram alerts.** An alert about an app going down or coming back is also sent when somebody opened Today just before the check.
 - **Backup, off-site copies.** The nightly backup now removes old off-site snapshots by its own rule: 14 daily, 8 weekly and 12 monthly ones stay. Until now none was ever removed, because each night's folder has a new name and restic counted every folder on its own. The first run after this update deletes all snapshots outside that rule from the off-site storage for good. To see which ones, first run the restic forget line of scripts/hop-backup.sh with --dry-run in place of --prune.
 - **Backup, local folders.** Local backup folders older than 14 days are also cleared when the off-site copy fails. The script used to stop at that point, so old folders piled up for as long as the off-site storage was out of reach. A failed off-site copy is now a warning in the log and the script still ends with code 3.
 
