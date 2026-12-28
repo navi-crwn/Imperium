@@ -294,7 +294,7 @@ small { font-size:13px; }
 td .time-zone { display:none; }
 table.fit th, table.fit td { white-space:nowrap; }
 table.fit td.cut { max-width:0; overflow:hidden; text-overflow:ellipsis; }
-table.fit td.wrap { white-space:normal; min-width:160px; max-width:440px; overflow-wrap:anywhere; } /* free text: shown in full */
+table.fit td.txt-wrap { white-space:normal; min-width:160px; max-width:440px; overflow-wrap:anywhere; } /* free text: shown in full */
 table.fit th.w-chk, table.fit td.w-chk { width:44px; }
 .w-chk input[type=checkbox] { margin:0; }
 .filters { align-items:end; }
@@ -325,7 +325,6 @@ pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:320px; }
   .side { position:static; height:auto; overflow:visible; align-self:stretch; }
   .side > .tree { position:sticky; top:calc(var(--top) + 10px); max-height:calc(100vh - var(--top) - 20px); overflow:auto; }
 }
-table.fit td.wrapok { white-space:normal; min-width:12rem; }
 table.fit th.w22 { width:22%; }
 .filters .grow { flex:0 1 22rem; }
 .filters { justify-content:flex-start; }
@@ -617,7 +616,7 @@ dialog .target { font-weight:500; color:var(--muted); font-size:.8em; }
   table.cards, table.cards tbody, table.cards tr, table.cards td { display:block; width:100%; }
   table.cards tr:first-child { display:none; }
   table.cards tr { border:1px solid var(--glass-line); border-radius:12px; margin:0 0 10px; padding:8px 10px; background:var(--glass); position:relative; }
-  table.cards td, table.fit.cards td.wrap, table.fit.cards td.cut, table.fit.cards td.num { border:0; padding:3px 0; white-space:normal; max-width:none; min-width:0; overflow:visible; overflow-wrap:anywhere; text-align:start; }
+  table.cards td, table.fit.cards td.txt-wrap, table.fit.cards td.cut, table.fit.cards td.num { border:0; padding:3px 0; white-space:normal; max-width:none; min-width:0; overflow:visible; overflow-wrap:anywhere; text-align:start; }
   table.cards td:empty, table.cards td.w-chk:not(:has(input)) { display:none; }
   .filters { display:grid; grid-template-columns:1fr 1fr; gap:8px; } .filters > .grow { grid-column:1 / -1; } .filters > div { min-width:0; }
   .filters .grow label { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }

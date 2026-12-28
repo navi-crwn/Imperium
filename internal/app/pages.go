@@ -249,7 +249,7 @@ func (a *App) reportsPage(r *http.Request, ap *db.App, m *Manifest, rows []map[s
 			}
 		}
 		summary := strings.TrimSpace(str(row["reason"]) + " " + str(row["summary"]) + " " + str(row["note"]))
-		ur := uiRow{Pick: id + "|" + ks, PickLabel: tl(l, "bulk.pick") + " " + name, Cells: []uiCell{{when, "small nw"}, {template.HTML(kindCell), "nw"}, {subject, "small wrap"}, {txt(summary), "small wrap"}, {template.HTML(stChip(l, str(row["status"]))), "nw"}}}
+		ur := uiRow{Pick: id + "|" + ks, PickLabel: tl(l, "bulk.pick") + " " + name, Cells: []uiCell{{when, "small nw"}, {template.HTML(kindCell), "nw"}, {subject, "small txt-wrap"}, {txt(summary), "small txt-wrap"}, {template.HTML(stChip(l, str(row["status"]))), "nw"}}}
 		if can {
 			for _, act := range m.ReportActions(kind) {
 				ur.Actions = append(ur.Actions, uiAction{Label: actionLabel(l, act), Action: act, URL: base + "/" + url.PathEscape(id) + "/actions", Fields: [][2]string{{"kind", ks}},

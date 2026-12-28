@@ -127,7 +127,7 @@ func (a *App) annList(w http.ResponseWriter, r *http.Request) {
 	for _, n := range rows {
 		st := n.state()
 		row := uiRow{Cells: []uiCell{
-			{hLink("/announcements/"+url.PathEscape(n.ID), n.Title), "ann-title wrap"},
+			{hLink("/announcements/"+url.PathEscape(n.ID), n.Title), "ann-title txt-wrap"},
 			{template.HTML(stateChip(l, st)), "nw"}, {template.HTML(levelChip(l, n.Level)), "nw"},
 			{txt(annAppLabel(l, n.AppSlug)), "nw"}, {datesz(l, n.PublishedAt), "small muted nw"}, {datesz(l, n.ExpiresAt), "small muted nw"}}}
 		if annCanWrite(s) {

@@ -12,8 +12,8 @@
 {{json .Detail}}</pre></details>{{end}}</td><td class="nw" data-label="{{t "col.result"}}">{{if .OK}}<span class="chip active">{{t "audit.done"}}</span>{{else if auditUnsure .}}<span class="chip warn">{{t "audit.unsure"}}</span>{{else}}<span class="chip suspended">{{t "audit.failed"}}</span>{{end}}</td></tr>{{else}}<tr><td colspan="4" class="muted">{{t "none"}}</td></tr>{{end}}
 </table></div>
 {{else}}
-<div class="scroll-x"><table class="fit"><tr><th>{{t "col.when"}}</th><th>{{t "col.actor"}}</th><th>{{t "col.app"}}</th><th>{{t "col.action"}}</th><th>{{t "col.target"}}</th><th>{{t "col.reason"}}</th></tr>
-{{range .Data.Remote}}<tr><td class="small nw">{{datesz (index . "created_at")}}</td><td class="nw">{{index . "actor"}}</td><td class="nw">{{appName (index . "app_slug")}}</td><td class="nw">{{actionLabel (lastPart (index . "action"))}}</td><td class="mono nw">{{index . "target_type"}} {{index . "target_id"}}</td><td class="small cut" title="{{index . "reason"}}">{{index . "reason"}}</td></tr>{{else}}<tr><td colspan="6" class="muted">{{if $p.Err}}–{{else}}{{t "none"}}{{end}}</td></tr>{{end}}
+<div class="scroll-x"><table class="fit list cards"><tr><th>{{t "col.when"}}</th><th>{{t "col.actor"}}</th><th>{{t "col.app"}}</th><th>{{t "col.action"}}</th><th>{{t "col.target"}}</th><th>{{t "col.reason"}}</th></tr>
+{{range .Data.Remote}}<tr><td class="small nw">{{datesz (index . "created_at")}}</td><td class="nw" data-label="{{t "col.actor"}}">{{index . "actor"}}</td><td class="nw" data-label="{{t "col.app"}}">{{appName (index . "app_slug")}}</td><td class="nw" data-label="{{t "col.action"}}">{{actionLabel (lastPart (index . "action"))}}</td><td class="mono nw" data-label="{{t "col.target"}}">{{index . "target_type"}} {{index . "target_id"}}</td><td class="small cut" title="{{index . "reason"}}" data-label="{{t "col.reason"}}">{{index . "reason"}}</td></tr>{{else}}<tr><td colspan="6" class="muted">{{if $p.Err}}–{{else}}{{t "none"}}{{end}}</td></tr>{{end}}
 </table></div>
 {{end}}
 {{if or $p.First $p.Next}}<nav class="pager pager-end" aria-label="{{t "page.navigation"}}">{{template "pagelinks" $p}}</nav>{{end}}

@@ -1,13 +1,13 @@
 {{template "head" .}}{{template "top" .}}
 <div class="page-head"><h1>{{t "apps.title"}}</h1>{{if .Data.CanSync}}<form method="post" action="/apps/sync" class="head-actions"><button class="btn" type="submit">{{t "apps.sync"}}</button></form>{{end}}</div>
 {{if .Data.Err}}<p class="flash err">{{.Data.Err}}</p>{{end}}
-<div class="scroll-x"><table class="fit apps-table"><tr><th class="w-chk"></th><th>{{t "col.app"}}</th><th>{{t "col.health"}}</th><th>{{t "col.synced"}}</th></tr>
+<div class="scroll-x"><table class="fit apps-table cards"><tr><th class="w-chk"></th><th>{{t "col.app"}}</th><th>{{t "col.health"}}</th><th>{{t "col.synced"}}</th></tr>
 {{range .Data.Rows}}{{$h := .Health}}<tr>
   <td class="w-chk"><span class="dot {{healthDot $h}}"></span></td>
   <td><div class="app-cell"><img class="app-mark" src="{{appMark .App.Slug}}" alt="" width="28" height="28"><div><b><a href="/apps/{{.App.Slug}}">{{if .Account}}{{t "apps.hub_name"}}{{else}}{{.App.Name}}{{end}}</a></b>{{if .App.Hidden}} <span class="chip">{{t "apps.hidden"}}</span>{{end}}{{if not .Admin}} <span class="chip">{{t "apps.no_admin"}}</span>{{end}}
     <div class="small app-links">{{if .Admin}}{{range $i, $l := tabsMain .Links}}{{if $i}} · {{end}}<a href="{{$l.Href}}">{{$l.Label}}</a>{{end}}{{end}}{{if webURL .App.URL}}{{if .Admin}} · {{end}}<a href="{{.App.URL}}" target="_blank" rel="noopener noreferrer">{{t "appinfo.open_site"}} ↗</a>{{end}}</div></div></div></td>
-  <td class="small"{{if $.Owner}} title="{{healthTip $h}}"{{end}}>{{healthLine $h}}{{if and $h.OK $h.Version}} · {{versionLabel $h.Version}}{{end}}</td>
-  <td class="small muted">{{if .Account}}–{{else}}{{since .App.SyncedAt}}{{end}}</td>
+  <td class="small" data-label="{{t "col.health"}}"{{if $.Owner}} title="{{healthTip $h}}"{{end}}>{{healthLine $h}}{{if and $h.OK $h.Version}} · {{versionLabel $h.Version}}{{end}}</td>
+  <td class="small muted" data-label="{{t "col.synced"}}">{{if .Account}}–{{else}}{{since .App.SyncedAt}}{{end}}</td>
 </tr>{{end}}
 </table></div>
 {{template "foot" .}}

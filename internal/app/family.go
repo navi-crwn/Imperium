@@ -214,7 +214,7 @@ func (a *App) reportsQueue(w http.ResponseWriter, r *http.Request) {
 		if sc := row["score"]; sc != nil {
 			kind += ` <span class="chip warn" title="` + esc(fmt.Sprintf(tl(l, "rep.score"), sc)) + `">` + esc(plainText(sc)) + `/100</span>`
 		}
-		ur := uiRow{Cells: []uiCell{{subject, "wrap"}, {txt(summary), "small wrap"}, {template.HTML(kind), "small nw"}, {relTime(l, q.When), "small nw"}}}
+		ur := uiRow{Cells: []uiCell{{subject, "txt-wrap"}, {txt(summary), "small txt-wrap"}, {template.HTML(kind), "small nw"}, {relTime(l, q.When), "small nw"}}}
 		if canActIn(s, ap.Slug) {
 			p.HasMenu = true
 			for _, act := range m.ReportActions(row["kind"]) {
