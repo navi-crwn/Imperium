@@ -7,11 +7,12 @@
 #  2. kosongkan NOTEHOP_ADMINS (celah: siapa pun yang daftar duluan dengan nama itu jadi admin)
 #  3. placeholder Imperium di 127.0.0.1:8100 (systemd)
 #  4. pintu utama: DNS imperium.hel.ink -> IP Tailscale, sertifikat Let's Encrypt (DNS-01), vhost nginx
+#     E-mail untuk Let's Encrypt: dari CERT_EMAIL (sudo CERT_EMAIL=... bash ...), atau ditanya di langkah itu
 #  5. pintu cadangan: cloudflared tunnel "imperium" untuk citadel.hel.ink (+ Access policy manual di dashboard)
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "jalankan dengan sudo"; exit 1; }
 REPO=/home/carawin/imperium
-TS_IP=$(tailscale ip -4 | head -1)
+TS_IP=$(tailscale ip -4 2>/dev/null | head -1) || true  # hanya langkah 4 yang memerlukannya
 ask() { read -r -p "$1 (y/t) " a; [ "${a:-t}" = y ]; }
 say() { printf '\n== %s\n' "$*"; }
 
@@ -86,6 +87,9 @@ fi
 
 # ---------- 4. pintu utama: Tailscale ----------
 if ask "4) Siapkan imperium.hel.ink lewat Tailscale ($TS_IP): DNS, sertifikat, vhost?"; then
+  [ -n "$TS_IP" ] || { echo "   GAGAL: tailscale tidak memberi alamat IPv4; langkah ini belum mengubah apa pun." >&2; exit 1; }
+  [ -n "${CERT_EMAIL:-}" ] || read -r -p "   E-mail untuk Let's Encrypt (kabar soal sertifikat): " CERT_EMAIL || true
+  [ -n "${CERT_EMAIL:-}" ] || { echo "   GAGAL: butuh e-mail (atau isi CERT_EMAIL); langkah ini belum mengubah apa pun." >&2; exit 1; }
   CF=/root/.secrets/cloudflare.ini
   if [ ! -s "$CF" ]; then
     echo "   Butuh Cloudflare API Token dengan izin Zone:DNS:Edit untuk zona hel.ink."
@@ -112,10 +116,10 @@ if ask "4) Siapkan imperium.hel.ink lewat Tailscale ($TS_IP): DNS, sertifikat, v
     curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' "https://api.cloudflare.com/client/v4/zones/$ZONE/dns_records" --data "$BODY" >/dev/null && echo "   DNS A imperium.hel.ink dibuat -> $TS_IP"
   fi
   apt-get install -y -qq python3-certbot-dns-cloudflare >/dev/null
-  certbot certonly --non-interactive --agree-tos -m "ivan.smb787@gmail.com" \
+  certbot certonly --non-interactive --agree-tos -m "$CERT_EMAIL" \
     --dns-cloudflare --dns-cloudflare-credentials "$CF" --dns-cloudflare-propagation-seconds 30 \
     -d imperium.hel.ink && echo "   sertifikat OK"
-  sed "s/100\.80\.122\.59/$TS_IP/g" "$REPO/deploy/nginx-imperium.hel.ink.conf" > /etc/nginx/sites-available/imperium.hel.ink
+  sed "s/__TAILSCALE_IP__/$TS_IP/g" "$REPO/deploy/nginx-imperium.hel.ink.conf" > /etc/nginx/sites-available/imperium.hel.ink
   ln -sf /etc/nginx/sites-available/imperium.hel.ink /etc/nginx/sites-enabled/imperium.hel.ink
   nginx -t && systemctl reload nginx && echo "   nginx OK. Uji dari perangkat Tailscale: https://imperium.hel.ink"
 fi
