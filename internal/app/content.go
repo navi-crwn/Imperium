@@ -77,8 +77,6 @@ func (m *Manifest) ReportActions(kind any) []string {
 	return []string{"dismiss", "resolve"}
 }
 
-// extActions are the actions an extension understands, when Imperium knows
-// them; the form offers a free action field otherwise.
 // maxBulk bounds one bulk request, so a mis-click cannot walk thousands of rows.
 const maxBulk = 200
 
@@ -86,6 +84,26 @@ var extActions = map[string][]string{
 	"ip":      {"ban", "unban", "unwatch"},
 	"domains": {"add", "remove"},
 	"names":   {"release"},
+}
+
+// extActionsOf are the actions Imperium offers for an extension of an app: of those it knows, the ones the app's manifest
+// names (actions.ip). LinkHop names none and takes them all. PixelHop up to 3.15 names none either; it has no watch list
+// and blocks an address for good, whatever end date it is sent, so until is only offered when the manifest has "ban_until".
+func extActionsOf(slug string, m *Manifest, ext string) (acts []string, until bool) {
+	named, told := m.Actions[ext]
+	switch {
+	case told:
+	case slug == "pixelhop" && ext == "ip":
+		named = []string{"ban", "unban"}
+	default:
+		return extActions[ext], true
+	}
+	for _, act := range extActions[ext] {
+		if contains(named, act) {
+			acts = append(acts, act)
+		}
+	}
+	return acts, contains(named, "ban_until")
 }
 
 func (m *Manifest) ContentType(t string) *ContentType {
@@ -841,7 +859,7 @@ func (a *App) extension(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	a.render(w, r, "extension.html", ap.Name+" · "+extLabel(a.langOf(r), ext), map[string]any{"App": ap, "M": m, "Ext": ext, "Data": data, "Tables": tbls, "Active": active, "N": n, "NextN": n + extStep, "Raw": jsonPretty(data), "Err": errMsg, "Q": q,
-		"IsAdmin": isAdmin(current(r)), "Actions": extPlainActions(extActions[ext]), "Dialogs": a.extDialogs(a.langOf(r), ap.Slug, ext), "KV": kvRows(a.langOf(r), data)})
+		"IsAdmin": isAdmin(current(r)), "Dialogs": a.extDialogs(a.langOf(r), ap.Slug, m, ext), "KV": kvRows(a.langOf(r), data)})
 }
 
 // POST /apps/{app}/x/{ext}/actions: free-form action with p_* params.
@@ -860,12 +878,17 @@ func (a *App) extensionAction(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = r.ParseForm()
 	action := r.FormValue("action")
+	if acts, until := extActionsOf(ap.Slug, m, ext); !contains(acts, action) || (r.FormValue("p_expires_at") != "" && !until) {
+		a.flashError(w, fmt.Sprintf(a.Tr(r, "act.unknown"), ap.Name))
+		http.Redirect(w, r, back, http.StatusFound)
+		return
+	}
 	if needExtAck(action, r.FormValue("ack")) {
 		a.flashError(w, a.Tr(r, "err.need_ack"))
 		http.Redirect(w, r, back, http.StatusFound)
 		return
 	}
-	if extDestructive(action) && a.refuseNoReason(w, r, back, r.FormValue("reason")) {
+	if a.refuseNoReason(w, r, back, r.FormValue("reason")) {
 		return
 	}
 	params := map[string]any{}

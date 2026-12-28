@@ -70,6 +70,8 @@ Wajib untuk setiap aplikasi: `health`, `manifest`, `stats`, `users/{hop_id}` dan
 
 Dideklarasikan di `manifest.capabilities`, dengan endpoint di bawah `/hop/x/<nama>/…`. Contoh: `storage` (PixelHop), `ai_tools` (PixelHop), `names` (NoteHop: reserved, blocked, slug holds), `files` (NoteHop), `realtime`, `integrations`, `queue` (LinkHop), `guest_digest` (LinkHop: ringkasan harian link tamu per domain, disajikan di `/hop/x/guest-digest`; Imperium memetakan nama manifest ke path itu dan menampilkannya di dashboard LinkHop di samping `queue`), `abuse_rules` (LinkHop), `kill_switch` (semua: `guest_create`, `registration`, `explore`, `captcha_force`).
 
+Aksi sebuah ekstensi boleh disebut di `manifest.actions` dengan nama ekstensinya, misalnya `"ip": ["ban", "unban", "ban_until"]`; Imperium lalu hanya menawarkan yang disebut di sana. `ban_until` berarti `ban` menghormati `params.expires_at`. Tanpa daftar itu Imperium menawarkan semua aksi yang dikenalnya, kecuali di PixelHop: di sana hanya `ban` dan `unban`, tanpa tanggal akhir.
+
 
 ## 6. Webhook dari HOP ID ke aplikasi
 

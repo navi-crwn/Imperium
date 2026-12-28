@@ -43,6 +43,7 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - **Reports, NoteHop.** Each report names the note and links to it, and the takedown dialog says what is deleted with it. The column was empty before.
 - **update.sh, database not found.** When the folder of the database could not be reached, or IMPERIUM_DB was missing from .env, the script said there was no database yet and went on without a copy. It now says so only when that is certain and stops otherwise. Without IMPERIUM_DB it copies imperium.db, which is what the program uses.
 - **uninstall.sh --purge.** Without IMPERIUM_DB in .env it left the database behind. It now deletes imperium.db, and names the path when the database is not found there.
+- **More, blocked addresses.** For PixelHop the page no longer offers an end date or "Stop watching": PixelHop blocks an address for good and has no watch list. Every action there now needs a reason, and an action the app does not have is not sent.
 - **Content, NoteHop.** The first words of a public note were used as the address of a picture, which gave a broken picture and put those words in the server's log. A note no longer links to a page that is gone because it has expired or was read as often as allowed.
 - **Reports, people and bio blocks.** A finding about a person links to that person. A finding about one block of a bio page has no link. Both used to lead to a page that was not found.
 - **Content, owner without a HOP ID.** The owner's name is shown. It used to say "guest".

@@ -270,21 +270,9 @@ func (a *App) refuseNoReason(w http.ResponseWriter, r *http.Request, back, reaso
 	return true
 }
 
-// extPlainActions are the actions of an extension that run from the plain form; the irreversible ones
-// (ban, remove, release) have a button and a dialog of their own.
-func extPlainActions(all []string) []string {
-	var out []string
-	for _, a := range all {
-		if !extDestructive(a) {
-			out = append(out, a)
-		}
-	}
-	return out
-}
-
 // extDialogs are the actions of one extension, one button and one dialog each: the dialog asks only for what that
 // action needs (the address, the domain, the name), says what will happen, and asks for a reason.
-func (a *App) extDialogs(l, slug, ext string) []uiAction {
+func (a *App) extDialogs(l, slug string, m *Manifest, ext string) []uiAction {
 	ip := uiInput{Name: "p_ip", Label: tl(l, "lbl.ip"), Required: true}
 	domain := uiInput{Name: "p_domain", Label: tl(l, "lbl.domain"), Required: true}
 	inputs := map[string][]uiInput{
@@ -295,8 +283,12 @@ func (a *App) extDialogs(l, slug, ext string) []uiAction {
 		"remove":  {domain},
 		"release": {{Name: "p_slug", Label: tl(l, "ext.name"), Required: true}},
 	}
+	acts, until := extActionsOf(slug, m, ext)
+	if !until {
+		inputs["ban"] = []uiInput{ip}
+	}
 	var out []uiAction
-	for _, act := range extActions[ext] {
+	for _, act := range acts {
 		in, ok := inputs[act]
 		if !ok {
 			continue

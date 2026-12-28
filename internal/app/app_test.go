@@ -709,7 +709,7 @@ func TestContentModulesFollowTheManifest(t *testing.T) {
 	if b := body(res); !strings.Contains(b, "203.0.113.9") || !strings.Contains(b, "<th>Reason</th>") {
 		t.Fatal("extension table")
 	}
-	res, _ = c.PostForm(srv.URL+"/apps/linkhop/x/ip/actions", url.Values{"action": {"unban"}, "p_ip": {"203.0.113.9"}})
+	res, _ = c.PostForm(srv.URL+"/apps/linkhop/x/ip/actions", url.Values{"action": {"unban"}, "p_ip": {"203.0.113.9"}, "reason": {"typo"}})
 	body(res)
 	if len(extActions) != 1 || extActions[0]["params"].(map[string]any)["ip"] != "203.0.113.9" {
 		t.Fatalf("ext action: %+v", extActions)

@@ -273,11 +273,18 @@ func TestExtensionIrreversibleActionsNeedTheDialogAndAReason(t *testing.T) {
 	if len(*calls) != 1 {
 		t.Fatalf("ban without ack reached the app: %+v", *calls)
 	}
-	// the plain actions stay one form
-	res, _ = c.PostForm(srv.URL+"/apps/linkhop/x/ip/actions", url.Values{"action": {"unban"}, "p_ip": {"203.0.113.9"}})
+	// every action asks for a reason, and one the app does not have stays here
+	for _, v := range []url.Values{{"action": {"unban"}, "p_ip": {"203.0.113.9"}}, {"action": {"wipe"}, "reason": {"x"}, "ack": {"yes"}}, {"reason": {"x"}}} {
+		res, _ = c.PostForm(srv.URL+"/apps/linkhop/x/ip/actions", v)
+		body(res)
+	}
+	if len(*calls) != 1 {
+		t.Fatalf("an action without a reason, or an unknown one, reached the app: %+v", *calls)
+	}
+	res, _ = c.PostForm(srv.URL+"/apps/linkhop/x/ip/actions", url.Values{"action": {"unban"}, "p_ip": {"203.0.113.9"}, "reason": {"typo"}})
 	body(res)
 	if len(*calls) != 2 {
-		t.Fatalf("unban should still run from the plain form: %+v", *calls)
+		t.Fatalf("unban did not run: %+v", *calls)
 	}
 }
 
