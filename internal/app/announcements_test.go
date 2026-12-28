@@ -95,7 +95,7 @@ func TestAnnouncementsListShowsStatesAndMenus(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("status %d", code)
 	}
-	for _, want := range []string{"Draft notice", "Live notice", "Scheduled notice", "Expired notice", "ann-draft", "ann-live", "ann-scheduled", "ann-expired", "ann-critical", `href="/announcements/new"`, "pixelhop"} {
+	for _, want := range []string{"Draft notice", "Live notice", "Scheduled notice", "Expired notice", "ann-draft", "ann-live", "ann-scheduled", "ann-expired", "ann-critical", `href="/announcements/new"`, "PixelHop"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("list lacks %q", want)
 		}

@@ -226,7 +226,7 @@ func TestGuestDigestPagesRender(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("list: %d", code)
 	}
-	for _, want := range []string{"Guest link digest", day, `Guest links: <span class="mono">42</span>`, `Spikes: <span class="mono">2</span>`, `href="/notifications/` + id + `"`, ">linkhop</b>"} {
+	for _, want := range []string{"Guest link digest", day, `Guest links: <span class="mono">42</span>`, `Spikes: <span class="mono">2</span>`, `href="/notifications/` + id + `"`, ">LinkHop</b>"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("list lacks %q", want)
 		}

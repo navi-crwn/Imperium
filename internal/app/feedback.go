@@ -422,7 +422,7 @@ func (a *App) fbList(w http.ResponseWriter, r *http.Request) {
 		}
 		p.Rows = append(p.Rows, uiRow{Cells: []uiCell{
 			{template.HTML(fbKindChip(l, n.Kind)), "nw"}, {txt(fbAppLabel(n.App)), "nw"}, {template.HTML(msg), "txt-wrap"},
-			{from, "nw"}, {datesz(l, n.CreatedAt), "small muted nw"}, {template.HTML(fbStatusChip(l, n.Status)), "nw"}}})
+			{from, "who"}, {datesz(l, n.CreatedAt), "small muted nw"}, {template.HTML(fbStatusChip(l, n.Status)), "nw"}}})
 	}
 	a.render(w, r, "list.html", p.Title, map[string]any{"P": p})
 }

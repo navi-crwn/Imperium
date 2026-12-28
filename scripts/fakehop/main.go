@@ -352,6 +352,14 @@ func pixelhop() http.Handler {
 		ok(w, map[string]any{"kpi": map[string]any{"users": 212, "images": 8431, "videos": 120, "pdfs": 44, "content": 8595, "albums": 310, "bytes": 23_622_320_128, "views": 1_204_550, "uploads_today": 37, "open_reports": 2, "bans": 4, "guest_uploads": 1, "disk_free_bytes": 61_000_000_000, "disk_total_bytes": 160_000_000_000},
 			"series": map[string]any{"uploads": series(40, 52, 31, 60, 72, 48, 55, 61, 44, 39, 58, 70, 66, 37), "bytes": series(90e6, 120e6, 70e6, 150e6, 160e6, 110e6, 130e6, 140e6, 100e6, 95e6, 125e6, 170e6, 150e6, 80e6)}, "step": "day"})
 	})
+	m.HandleFunc("GET /t/{id}", func(w http.ResponseWriter, r *http.Request) { // PixelHop answers 451 for the pictures of a suspended account
+		if r.PathValue("id") != "k3f9a" {
+			w.WriteHeader(http.StatusUnavailableForLegalReasons)
+			return
+		}
+		w.Header().Set("Content-Type", "image/svg+xml")
+		_, _ = w.Write([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#e8875b"/></svg>`))
+	})
 	d := pixelDemo()
 	s("GET /hop/content", func(w http.ResponseWriter, r *http.Request) { d.list(w, r, 8431) })
 	s("GET /hop/content/{type}/{id}", d.item)

@@ -100,8 +100,8 @@ func (a *App) usersPage(r *http.Request, rows []userRow, errMsg, next string, ap
 			status += hChip("warn", tl(l, "chip.email_unconfirmed"))
 		}
 		row := uiRow{PickLabel: tl(l, "bulk.pick_user") + " @" + u.Username, Cells: []uiCell{
-			{template.HTML(`<a href="/users/` + esc(url.PathEscape(u.Sub)) + `">@` + esc(u.Username) + `</a>`), "nw"},
-			{txt(u.Name), "cut"}, {template.HTML(email), "cut"}, {template.HTML(status), "nw"},
+			{template.HTML(`<a href="/users/` + esc(url.PathEscape(u.Sub)) + `">@` + esc(u.Username) + `</a>`), "who"},
+			{txt(u.Name), "cut"}, {template.HTML(email), "cut"}, {template.HTML(status), "st"},
 			{txt(humanIntL(l, u.Links)), "num"}, {relText(l, u.CreatedAt), "small muted nw"}, {relText(l, u.LastLoginAt), "small muted nw"}}}
 		if admin && !locked {
 			row.Pick = u.Sub
@@ -178,7 +178,7 @@ func (a *App) contentPage(r *http.Request, ap *db.App, m *Manifest, typ string, 
 		for _, f := range it.Flags {
 			status += hChip("", keyLabel(l, f))
 		}
-		row := uiRow{Pick: it.ID, PickLabel: tl(l, "bulk.pick_item") + " " + name, Cells: []uiCell{{template.HTML(item), "cut"}, {a.ownerCell(r, ap.Slug, it), "nw"}, {template.HTML(status), "nw"}, {txt(metricCell(l, it)), "small nw num"}, {txt(dayOf(it.Created)), "small muted nw"}, {visitButtons(l, it.openURL()), "nw w-visit"}}}
+		row := uiRow{Pick: it.ID, PickLabel: tl(l, "bulk.pick_item") + " " + name, Cells: []uiCell{{template.HTML(item), "cut"}, {a.ownerCell(r, ap.Slug, it), "who"}, {template.HTML(status), "st"}, {txt(metricCell(l, it)), "small nw num"}, {txt(dayOf(it.Created)), "small muted nw"}, {visitButtons(l, it.openURL()), "nw w-visit"}}}
 		if can && ct != nil {
 			row.Actions = a.itemActions(l, ap.Slug, it.Type, it.ID, name, len(p.Rows), ct.Actions, it.Status, it.Flags, it.Extra, false)
 		}

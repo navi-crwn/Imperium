@@ -50,6 +50,11 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - **Keyboard and contrast.** Closing the window of an action puts you back on the Actions menu it came from. Chips and warning numbers have enough contrast in the light theme. A chart is one stop for screen readers, with its values in the table below it.
 - **App settings, Save.** Only the settings you changed are sent, and the activity log says what each one was and what it is now. A page opened earlier used to undo what another admin had changed in the meantime. If somebody changed the same setting, nothing is saved and you see their value.
 - **App settings, explanations.** Names and explanations are in your language for every app. BioHop's settings had no proper name, and the explanations came in English or Indonesian. The owner finds the app's own text under Technical details.
+- **Previews that cannot be loaded.** A neutral placeholder says so, for example when PixelHop does not hand out the pictures of a suspended account. You used to see the browser's broken picture.
+- **An app's dashboard, open reports.** The list names what was reported and links to it. For PixelHop and NoteHop the links were empty.
+- **Lists on a small laptop.** The name of an item or person stays readable. With long columns next to it, it shrank to two letters. Long user names, column headings and status chips take a second line.
+- **Browser tab and app names.** The tab names the item and the page in your language. Announcements and Problems write LinkHop where they used to say linkhop.
+- **Screen readers.** Every column, link and page has a name of its own, and a page has one main heading.
 - **Numbers of a million or more.** They are written in full in settings, reports and links. They used to read 1e+06, also when a setting was saved.
 - **People, roles.** The last role of a person can be taken away. With no role ticked HOP ID refused the change.
 - **App pages, unexpected answers.** When an app answers in a form Imperium does not know, the page still opens. If a page cannot be made at all, you see a message with the menu around it, where there used to be only the words "internal error".

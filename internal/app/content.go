@@ -380,7 +380,7 @@ func (a *App) content(w http.ResponseWriter, r *http.Request) {
 			next, total = env.Page.Next, env.Page.Total
 		}
 	}
-	a.render(w, r, "list.html", ap.Name+" · "+typ, map[string]any{"App": ap, "M": m, "Switch": a.appSwitch(r, "content", ap.Slug), "P": a.contentPage(r, ap, m, typ, ct, rows, errMsg, next, total, status, pixelHopStatuses, canActIn(current(r), ap.Slug))})
+	a.render(w, r, "list.html", ap.Name+" · "+typeLabel(a.langOf(r), typ, ct), map[string]any{"App": ap, "M": m, "Switch": a.appSwitch(r, "content", ap.Slug), "P": a.contentPage(r, ap, m, typ, ct, rows, errMsg, next, total, status, pixelHopStatuses, canActIn(current(r), ap.Slug))})
 }
 
 // GET /apps/{app}/content/{type}/{id}
@@ -405,7 +405,7 @@ func (a *App) item(w http.ResponseWriter, r *http.Request) {
 			a.aliasOwner(o)
 		}
 	}
-	a.render(w, r, "detail.html", ap.Name+" · "+typ+" "+id, map[string]any{"App": ap, "M": m, "P": a.itemDetailPage(r, ap, m, typ, id, it, jsonPretty(pretty), canActIn(current(r), ap.Slug))})
+	a.render(w, r, "detail.html", ap.Name+" · "+itemName(it, id), map[string]any{"App": ap, "M": m, "P": a.itemDetailPage(r, ap, m, typ, id, it, jsonPretty(pretty), canActIn(current(r), ap.Slug))})
 }
 
 // POST /apps/{app}/content/{type}/{id}/actions
@@ -488,7 +488,7 @@ func (a *App) reports(w http.ResponseWriter, r *http.Request) {
 	if err := a.call(r.Context(), current(r), ap, "GET", "/reports?status="+url.QueryEscape(status)+"&limit=100", nil, &rows); err != nil {
 		errMsg = failLine(a.langOf(r), ap.Name, err)
 	}
-	a.render(w, r, "list.html", ap.Name+" · reports", map[string]any{"App": ap, "M": m, "Switch": a.appSwitch(r, "reports", ap.Slug), "P": a.reportsPage(r, ap, m, rows, errMsg, status, canActIn(current(r), ap.Slug), reportActionChoices(m, rows))})
+	a.render(w, r, "list.html", ap.Name+" · "+a.Tr(r, "mod.reports"), map[string]any{"App": ap, "M": m, "Switch": a.appSwitch(r, "reports", ap.Slug), "P": a.reportsPage(r, ap, m, rows, errMsg, status, canActIn(current(r), ap.Slug), reportActionChoices(m, rows))})
 }
 
 // POST /apps/{app}/reports/{id}/actions  (form field kind = report|flag|"" picks the upstream path)

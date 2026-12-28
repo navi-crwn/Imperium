@@ -74,7 +74,7 @@ func TestRoleMatrix(t *testing.T) {
 			// server goroutines while this test goroutine snapshots them.
 			hop.actions = nil
 			hop.resetUpstreamCounters()
-			form := url.Values{"action": {row.action}, "reason": {"matrix"}, "text": {"matrix"}}
+			form := url.Values{"action": {row.action}, "reason": {"matrix"}, "text": {"matrix"}, "s_announcement": {"matrix"}}
 			res, err := c.PostForm(srv.URL+row.path, form)
 			if err != nil {
 				t.Fatal(err)

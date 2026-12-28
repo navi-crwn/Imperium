@@ -391,8 +391,8 @@ func (a *App) appPeople(w http.ResponseWriter, r *http.Request) {
 		if str(u["role"]) == "admin" {
 			status += stChip(l, "admin:"+ap.Slug)
 		}
-		p.Rows = append(p.Rows, uiRow{Cells: []uiCell{{hLink(accountPath(ap.Slug, x.ID), x.label()), "nw"}, {txt(x.name()), "cut"}, {template.HTML(signsIn), "nw"},
-			{template.HTML(status), "nw"}, {txt(humanAnyL(l, u["notes"])), "num"}, {txt(dayOf(u["created_at"])), "small muted nw"}}})
+		p.Rows = append(p.Rows, uiRow{Cells: []uiCell{{hLink(accountPath(ap.Slug, x.ID), x.label()), "who"}, {txt(x.name()), "cut"}, {template.HTML(signsIn), "nw"},
+			{template.HTML(status), "st"}, {txt(humanAnyL(l, u["notes"])), "num"}, {txt(dayOf(u["created_at"])), "small muted nw"}}})
 	}
 	a.render(w, r, "list.html", ap.Name+" · "+tl(l, "nav.users"), map[string]any{"App": ap, "M": m, "P": p})
 }

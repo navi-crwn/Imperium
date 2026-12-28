@@ -31,6 +31,38 @@
         if (z && zone) z.textContent = zone;
     });
 })();
+// A preview the app does not hand out (a suspended account, a deleted file, an app that is down) gets a neutral
+// placeholder instead of the browser's broken picture. Error events do not bubble, so the document listens on the way down.
+(function replaceBrokenPictures() {
+    const which = 'img.thumb, img.rep-thumb, img.preview, .acct img';
+    const icon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15V5a2 2 0 0 0-2-2H9M3 3l18 18M3 7v12a2 2 0 0 0 2 2h12M5 21l6-6"/></svg>';
+    const swap = (img) => {
+        if (!img.isConnected) return;
+        const text = document.body.dataset.noPic || '';
+        const box = document.createElement('span');
+        if (img.closest('.acct')) { // the menu of the account: its first letter, as without a picture
+            const name = document.querySelector('.acct-name');
+            box.className = 'avatar-letter';
+            box.setAttribute('aria-hidden', 'true');
+            box.textContent = [...(name ? name.textContent : '').replace('@', '')].slice(0, 1).join('').toUpperCase();
+        } else {
+            box.className = img.className + ' no-pic';
+            box.innerHTML = icon;
+            if (img.classList.contains('preview')) {
+                box.append(text);
+            } else {
+                box.setAttribute('role', 'img');
+                box.setAttribute('aria-label', text);
+                box.title = text;
+            }
+        }
+        img.replaceWith(box);
+    };
+    document.addEventListener('error', (e) => { if (e.target instanceof HTMLImageElement && e.target.matches(which)) swap(e.target); }, true);
+    document.querySelectorAll(which).forEach((img) => { // the ones that failed before this script ran
+        if (img.complete && !img.naturalWidth) img.decode().catch(() => swap(img));
+    });
+})();
 // The flat sidebar slides in on narrow screens and folds away on wide ones.
 // The wide-screen preference is remembered per browser.
 (function installSidebar() {

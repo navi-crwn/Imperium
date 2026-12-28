@@ -3,6 +3,7 @@ package app
 import (
 	"html/template"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -55,4 +56,19 @@ func subjectLink(app string, m *Manifest, people bool, typ, id, name string) tem
 		return hLink("/apps/"+app+"/content/"+url.PathEscape(typ)+"/"+url.PathEscape(id), name)
 	}
 	return txt(name)
+}
+
+// itemName is what to call an item in a title: its own title, else its id.
+func itemName(it row, id string) string {
+	if t := strings.TrimSpace(it.Title); t != "" {
+		return t
+	}
+	return id
+}
+
+// reportLine is one report in the short list of an app's page: what was reported, then why.
+func reportLine(l, app string, m *Manifest, people bool, row map[string]any) template.HTML {
+	what, _ := reportPreview(l, app, m, people, row)
+	why := strings.Join(strings.Fields(str(row["reason"])+" "+str(row["summary"])+" "+str(row["note"])), " ")
+	return what + template.HTML(` <span class="muted">`+esc(why)+`</span>`)
 }

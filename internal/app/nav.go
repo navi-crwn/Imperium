@@ -468,10 +468,10 @@ func (a *App) dashboard(w http.ResponseWriter, r *http.Request) {
 		seriesAll = seriesAll[:1]
 	}
 	a.render(w, r, "dashboard.html", ap.Name, map[string]any{
-		"App": ap, "M": m, "Health": health, "Items": a.appItems(r, ap.Slug, m, r.URL.Path, ""),
+		"App": ap, "M": m, "Dash": true, "Health": health, "Items": a.appItems(r, ap.Slug, m, r.URL.Path, ""),
 		"KPIs": all, "Attention": attention, "Series": seriesAll, "StatsErr": statsErr,
-		"CT": firstCT, "OwnerCell": func(it row) template.HTML { return a.ownerCell(r, ap.Slug, it) }, "Latest": latest, "LatestErr": latestErr,
-		"Reports": reports, "ReportsErr": reportsErr, "HasReports": m.HasReports(),
+		"CT": firstCT, "OwnerCell": func(it row) template.HTML { return a.ownerCell(r, ap.Slug, it) }, "Latest": latest, "Metric": metricLabel(a.langOf(r), latest), "LatestErr": latestErr,
+		"Reports": reports, "ReportCell": func(row map[string]any) template.HTML { return reportLine(a.langOf(r), ap.Slug, m, globalRole(s), row) }, "ReportsErr": reportsErr, "HasReports": m.HasReports(),
 		"Ops": ops, "CanAct": canActIn(s, ap.Slug),
 	})
 }

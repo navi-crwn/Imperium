@@ -152,7 +152,7 @@ func annAppLabel(l, slug string) string {
 	if slug == "" {
 		return tl(l, "ann.app_all")
 	}
-	return slug
+	return appName(slug)
 }
 
 // annActions is the Actions menu of one announcement: the half of publish/unpublish that fits its state, and

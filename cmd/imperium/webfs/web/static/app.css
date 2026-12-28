@@ -167,12 +167,12 @@ footer:has(+ script) { position:relative; z-index:1; }
 .node.on{box-shadow:inset 3px 0 var(--accent)}
 main{padding:28px 32px 48px}.card{padding:20px;border-radius:18px}.card .v{font-size:32px;line-height:1.25;margin-top:8px;font-variant-numeric:tabular-nums}
 h1{font-size:28px;letter-spacing:-.035em}h2{font-size:15px;letter-spacing:.06em}
-th,td{padding:12px 14px}table.tight th,table.tight td{padding:10px 12px}.scroll-x{border-radius:12px}
+th,td{padding:12px 14px}table.tight th,table.tight td{padding:10px 12px}.scroll-x{border-radius:12px;position:relative}
 .g2,.dash-cols{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}.grid>.card{min-width:0}.card-title{flex-wrap:wrap}.card .v{overflow-wrap:anywhere}.bars div:last-child .chart-date{left:auto;right:0;text-align:right}.bars div:last-child .chart-tooltip{left:auto;right:0;transform:none}
 .bars{height:150px;margin:24px 0 38px;border-bottom:1px solid var(--line);gap:8px}.bars div span{font-size:13px;bottom:-26px;white-space:nowrap}.bars div:focus-visible,.bars div:hover{opacity:1;filter:brightness(1.15)}
 .actions .danger{margin-top:12px}.actions form:has(.danger){padding-top:16px;border-top:1px solid var(--line)}
 @media(max-width:720px){main{padding:20px 14px 36px}.card{padding:16px}.dash-tabs{margin:16px 0}.login-wrap{padding:32px 16px}.login-card{padding:22px 24px 20px}}
-.app-mark{object-fit:contain;flex:none}.app-card-title{display:flex;align-items:center;gap:12px}.chart-card{position:relative}.chart-card .bars{margin-left:54px;background:repeating-linear-gradient(to top,transparent 0,transparent calc(25% - 1px),var(--line) calc(25% - 1px),var(--line) 25%)}.chart-scale{position:absolute;top:65px;bottom:77px;left:18px;display:flex;flex-direction:column;justify-content:space-between;font:13px var(--hop-font-mono,monospace);color:var(--muted)}.bars div .chart-tooltip{display:none;bottom:calc(100% + 8px);left:50%;right:auto;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:7px 10px;border-radius:8px;z-index:3;white-space:nowrap;font-size:13px;box-shadow:0 4px 16px #0002}.bars div:hover .chart-tooltip,.bars div:focus .chart-tooltip{display:block}.bars div:not(:first-child):not(:last-child):not(:nth-child(7)) .chart-date{display:none}.chart-data{font-size:13px}.chart-data summary{cursor:pointer}.chart-card .k{margin:0}.actions .row{gap:12px}.actions .btn.danger{margin-inline-start:12px;border-width:2px}dialog{color:var(--ink);background:var(--panel,var(--bg));border:1px solid var(--line);border-radius:20px;padding:28px;width:min(480px,calc(100% - 32px));max-width:calc(100% - 32px);box-shadow:0 24px 100px #0005}dialog::backdrop{background:#02061799;backdrop-filter:blur(3px)}dialog h2{margin-top:0}dialog .row{justify-content:flex-end;gap:12px}
+.app-mark{object-fit:contain;flex:none}.app-card-title{display:flex;align-items:center;gap:12px}.chart-card{position:relative}.chart-card h2.k{margin:0;color:var(--muted);font-weight:500;font-size:13px}.chart-card .bars{margin-left:54px;background:repeating-linear-gradient(to top,transparent 0,transparent calc(25% - 1px),var(--line) calc(25% - 1px),var(--line) 25%)}.chart-scale{position:absolute;top:65px;bottom:77px;left:18px;display:flex;flex-direction:column;justify-content:space-between;font:13px var(--hop-font-mono,monospace);color:var(--muted)}.bars div .chart-tooltip{display:none;bottom:calc(100% + 8px);left:50%;right:auto;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:7px 10px;border-radius:8px;z-index:3;white-space:nowrap;font-size:13px;box-shadow:0 4px 16px #0002}.bars div:hover .chart-tooltip,.bars div:focus .chart-tooltip{display:block}.bars div:not(:first-child):not(:last-child):not(:nth-child(7)) .chart-date{display:none}.chart-data{font-size:13px}.chart-data summary{cursor:pointer}.chart-card .k{margin:0}.actions .row{gap:12px}.actions .btn.danger{margin-inline-start:12px;border-width:2px}dialog{color:var(--ink);background:var(--panel,var(--bg));border:1px solid var(--line);border-radius:20px;padding:28px;width:min(480px,calc(100% - 32px));max-width:calc(100% - 32px);box-shadow:0 24px 100px #0005}dialog::backdrop{background:#02061799;backdrop-filter:blur(3px)}dialog h2{margin-top:0}dialog .row{justify-content:flex-end;gap:12px}
 
 /* Notifications: nav badge, status chips, bell icon. Static; no motion to reduce. */
 .ico-notifications { --ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7z'/%3E%3Cpath d='M10 20a2 2 0 0 0 4 0'/%3E%3C/svg%3E"); }
@@ -293,7 +293,9 @@ small { font-size:13px; }
    foot says that times are UTC (the script turns them into the reader's own zone). */
 td .time-zone { display:none; }
 table.fit th, table.fit td { white-space:nowrap; }
-table.fit td.cut { max-width:0; overflow:hidden; text-overflow:ellipsis; }
+table.fit th, table.fit td.st { white-space:normal; } table.fit td.st { min-width:110px; } table.fit td.st .chip { margin-block:2px; } /* long headings and several chips take a second line */
+table.fit td.cut { max-width:0; min-width:150px; overflow:hidden; text-overflow:ellipsis; } /* never down to two letters: a list that is too wide scrolls */
+table.fit td.who { white-space:normal; min-width:110px; max-width:220px; overflow-wrap:anywhere; } /* a long user name wraps */
 table.fit td.txt-wrap { white-space:normal; min-width:160px; max-width:440px; overflow-wrap:anywhere; } /* free text: shown in full */
 table.fit th.w-chk, table.fit td.w-chk { width:44px; }
 .w-chk input[type=checkbox] { margin:0; }
@@ -383,7 +385,7 @@ table.fit th.w-act, table.fit td.w-act { width:52px; text-align:end; }
 .head-actions { display:flex; align-items:center; gap:8px; }
 .crumb { margin:0 0 6px; font-size:14px; }
 .app-head { display:flex; align-items:center; gap:14px; margin:0 0 14px; }
-.app-head h1 { font-size:22px; margin:0; line-height:1.2; }
+.app-head h1, .app-head .app-name { font-size:22px; margin:0; line-height:1.2; font-weight:700; letter-spacing:-.035em; color:var(--ink); font-family:var(--hop-font-display, inherit); }
 .app-head .dash-meta { margin:2px 0 0; }
 .sect { margin:0 0 24px; padding:16px 0 0; border-top:1px solid var(--line); background:transparent; border-radius:0; }
 .sect:first-of-type { border-top:0; padding-top:0; }
@@ -487,6 +489,8 @@ html.js .bulk-sure { display:none; }
 /* Visit and Copy link sit in a column of their own, never inside the clipped title cell. */
 .visit-links{display:inline-flex;gap:6px;vertical-align:middle}.visit-links .btn.sm{height:28px;padding:0 10px;font-size:13px}
 table.fit th.w-visit, table.fit td.w-visit{width:1%;white-space:nowrap}
+@media (min-width:721px) and (max-width:1300px) { td.w-visit .visit-links { flex-direction:column; align-items:stretch; text-align:center; } table.fit td.cut { min-width:120px; } table.fit th, table.fit td { padding-inline:8px; } }
+@media (max-width:720px) { .visit-links { flex-wrap:wrap; } }
 table.fit td.num, table.fit th.num{text-align:end;font-variant-numeric:tabular-nums}
 
 /* A note is "for your information": a neutral box with an info mark, never the green of "Done".
@@ -616,7 +620,7 @@ dialog .target { font-weight:500; color:var(--muted); font-size:.8em; }
   table.cards, table.cards tbody, table.cards tr, table.cards td { display:block; width:100%; }
   table.cards tr:first-child { display:none; }
   table.cards tr { border:1px solid var(--glass-line); border-radius:12px; margin:0 0 10px; padding:8px 10px; background:var(--glass); position:relative; }
-  table.cards td, table.fit.cards td.txt-wrap, table.fit.cards td.cut, table.fit.cards td.num { border:0; padding:3px 0; white-space:normal; max-width:none; min-width:0; overflow:visible; overflow-wrap:anywhere; text-align:start; }
+  table.cards td, table.fit.cards td.txt-wrap, table.fit.cards td.who, table.fit.cards td.st, table.fit.cards td.cut, table.fit.cards td.num { border:0; padding:3px 0; white-space:normal; max-width:none; min-width:0; overflow:visible; overflow-wrap:anywhere; text-align:start; }
   table.cards td:empty, table.cards td.w-chk:not(:has(input)) { display:none; }
   .filters { display:grid; grid-template-columns:1fr 1fr; gap:8px; } .filters > .grow { grid-column:1 / -1; } .filters > div { min-width:0; }
   .filters .grow label { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
@@ -724,3 +728,7 @@ dialog.confirm textarea, dialog.confirm select, dialog.confirm input[type=number
 /* A long entry ("Delete and block the uploader's address") makes the menu wider, then takes a second line. */
 .menu-list { width:max-content; max-width:min(21rem, calc(100vw - 2rem)); }
 .menu-item { height:auto; min-height:var(--hop-ctl-h); padding-block:6px; }
+/* A preview that cannot be loaded */
+.thumb, .preview { background:var(--panel2); }
+.no-pic, .thumb.sm.no-pic { display:inline-flex; align-items:center; justify-content:center; gap:8px; box-sizing:border-box; border:1px solid var(--line); background:var(--panel2); color:var(--muted); }
+.preview.no-pic { padding:20px 24px; font-size:14px; }

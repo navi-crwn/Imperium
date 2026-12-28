@@ -1,7 +1,7 @@
 {{template "head" .}}{{template "top" .}}
 <div class="page-head"><h1>{{t "apps.title"}}</h1>{{if .Data.CanSync}}<form method="post" action="/apps/sync" class="head-actions"><button class="btn" type="submit">{{t "apps.sync"}}</button></form>{{end}}</div>
 {{if .Data.Err}}<p class="flash err">{{.Data.Err}}</p>{{end}}
-<div class="scroll-x"><table class="fit apps-table cards"><tr><th class="w-chk"></th><th>{{t "col.app"}}</th><th>{{t "col.health"}}</th><th>{{t "col.synced"}}</th></tr>
+<div class="scroll-x"><table class="fit apps-table cards"><tr><th class="w-chk"><span class="sr">{{t "col.health"}}</span></th><th>{{t "col.app"}}</th><th>{{t "col.health"}}</th><th>{{t "col.synced"}}</th></tr>
 {{range .Data.Rows}}{{$h := .Health}}<tr>
   <td class="w-chk"><span class="dot {{healthDot $h}}"></span></td>
   <td><div class="app-cell"><img class="app-mark" src="{{appMark .App.Slug}}" alt="" width="28" height="28"><div><b><a href="/apps/{{.App.Slug}}">{{if .Account}}{{t "apps.hub_name"}}{{else}}{{.App.Name}}{{end}}</a></b>{{if .App.Hidden}} <span class="chip">{{t "apps.hidden"}}</span>{{end}}{{if not .Admin}} <span class="chip">{{t "apps.no_admin"}}</span>{{end}}
