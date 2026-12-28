@@ -47,12 +47,15 @@ printf '#!/bin/sh\necho "$*" >> /tmp/php.log\n' > /usr/local/bin/php
 printf '#!/bin/sh\n[ ! -e /tmp/slow ] || { [ -t 0 ] || case "$*" in helink_db) touch /tmp/importing; sleep 30;; esac; }\nexec /usr/bin/mysql "$@"\n' > /usr/local/bin/mysql
 chmod +x /usr/local/bin/* /usr/bin/crontab; : > /tmp/php.log; chmod 666 /tmp/php.log
 cat > /tmp/web.py <<'P'
-# Every app's page; /tmp/down-<port> makes one answer 503.
+# Every app's page; /tmp/down-<port> makes one answer 503. The page of LinkHop's queue has two ways to say that nothing
+# has run yet: 503 (/tmp/queue-503), and in older versions 200 with "stale" (/tmp/queue-stale).
 import os, threading
 from http.server import *
 class H(BaseHTTPRequestHandler):
     def do_GET(s):
-        s.send_response(503 if os.path.exists("/tmp/down-%d" % s.server.server_port) else 200); s.end_headers()
+        q = s.path == "/health/queue"
+        s.send_response(503 if os.path.exists("/tmp/down-%d" % s.server.server_port) or q and os.path.exists("/tmp/queue-503") else 200); s.end_headers()
+        if q: s.wfile.write(b'{"status":"stale"}' if os.path.exists("/tmp/queue-stale") else b'{"status":"ok"}')
     def log_message(*a): pass
 for p in (80, 8080, 8090, 8095, 8106, 8100):
     threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", p), H).serve_forever).start()
@@ -134,7 +137,7 @@ common_is_back() {
 RUNNING="biohop-queue.service filehop.service hub-queue.service hub-schedule.timer imperium.service linkhop-queue.service notehop-backup.timer notehop.service payhop.service pixelhop.service"
 active() { ls $SD/active | paste -sd' '; }
 backup() { sleep 1; rc=0; sudo -u carawin -H HOP_BACKUP_DIR=/home/carawin/backups/hop bash /repo/scripts/hop-backup.sh "$@" >/tmp/log 2>&1 || rc=$?; A=$(ls -d /home/carawin/backups/hop/hop-2* | tail -1); }
-restore() { rc=0; echo pulihkan | HOP_RESTORE_SETTLE=0 HOP_RESTORE_WAIT=${WAIT:-6} bash /repo/scripts/hop-restore.sh apply "$1" >/tmp/log 2>&1 || rc=$?; }
+restore() { rc=0; echo pulihkan | HOP_RESTORE_SETTLE=0 HOP_RESTORE_WAIT=${WAIT-6} bash /repo/scripts/hop-restore.sh apply "$1" >/tmp/log 2>&1 || rc=$?; }
 said() { grep -qF -- "$1" /tmp/log || fail "it does not say: $1"; }
 finished() { ! grep -q "Selesai" /tmp/log || fail "it says Selesai"; }
 recheck() { python3 -c '
@@ -214,11 +217,18 @@ touch $W/biohop/artisan
 
 # ---------- a part fails: the rest goes on, and the end says what is missing ----------
 cp -r "$GOOD" /tmp/bad; (cd /tmp/bad; { gunzip -c linkhop/db.sql.gz | head -20; echo "THIS IS NOT SQL;"; } | gzip > x; mv x linkhop/db.sql.gz; recheck)
+/usr/bin/mysql -e "INSERT INTO helink_db.links VALUES ('mine')"
 restore /tmp/bad; [ "$rc" = 1 ] || fail "a refused import ends with $rc"
 finished; said "GAGAL: database: impor ke helink_db berhenti"; said "gunzip -c /root/hop-sebelum-pulih-"; said "layanan: hub-queue.service sengaja tidak dinyalakan"
 said "Layanan yang sekarang TIDAK jalan: biohop-queue.service hub-queue.service hub-schedule.timer linkhop-queue.service queue-worker.service"; said "sudo systemctl start biohop-queue.service"; said "BELUM selesai"
 [ "$(active)" = "filehop.service imperium.service notehop-backup.timer notehop.service payhop.service pixelhop.service" ] || fail "running now: $(active)"
+# Refused a second time: the printed way back is the copy from before the first try, not the half database it left.
+restore /tmp/bad; [ "$rc" = 1 ] || fail "a second refused import ends with $rc"
+back=$(sed -n 's/.*Kembali ke isi sebelumnya: \(gunzip .*\) | sudo mysql helink_db$/\1/p' /tmp/log)
+$back | grep -q "'mine'" || fail "the way back after a second refused import is not the good copy: $back"
+said "Keadaan sebelum pemulihan yang pertama (.env, database, unit) ada di $(dirname "${back##* }")"; said "Isi tepat sebelum percobaan ini, mungkin setengah jadi"
 restore "$GOOD"; [ "$rc" = 0 ] || fail "the same again with a good archive ends with $rc"
+[ ! -e /var/lib/hop-restore.awal ] && [ ! -e /var/lib/hop-restore.impor ] && [ ! -e /var/lib/hop-restore.berhenti ] || fail "a finished restore leaves its notes behind"
 common_is_back; [ "$(active)" = "$RUNNING queue-worker.service" ] || fail "running after the second try: $(active)"
 
 # A program that is not there, a page that does not answer, nginx that refuses: each is named and the end is not 0.
@@ -226,6 +236,13 @@ mv /usr/local/bin/payhop /tmp/payhop.away; restore "$GOOD"; [ "$rc" = 1 ] || fai
 finished; said "payhop: program /usr/local/bin/payhop belum ada. Versi saat backup: payhop 1.0"; mv /tmp/payhop.away /usr/local/bin/payhop
 touch /tmp/down-8090; WAIT=1 restore "$GOOD"; [ "$rc" = 1 ] || fail "a page with an error ends with $rc"
 finished; said "halaman: notehop menjawab 503"; rm /tmp/down-8090
+# LinkHop's queue says 200 only after a job that runs every two minutes: that is waited for, and the wait is explained.
+WAIT="" restore "$GOOD"; [ "$rc" = 0 ] || fail "restore with the usual wait ends with $rc"
+said "paling lama 180 detik"
+touch /tmp/queue-503; (sleep 12; rm /tmp/queue-503) & WAIT=60 restore "$GOOD"; [ "$rc" = 0 ] || fail "a queue that starts later ends with $rc"
+said "masih menunggu"; said "antrean-linkhop baru menjawab 200 setelah"; said "Selesai, semuanya pulih"
+touch /tmp/queue-stale; WAIT=1 restore "$GOOD"; [ "$rc" = 1 ] || fail "a queue that says stale ends with $rc"
+finished; said "halaman: antrean-linkhop menjawab 503"; said "sudo crontab -u www-data -l"; rm /tmp/queue-stale
 touch /tmp/nginx-refuses; restore "$GOOD"; [ "$rc" = 1 ] || fail "a refused nginx setup ends with $rc"
 finished; said "nginx: nginx -t menolak"; rm /tmp/nginx-refuses
 
@@ -255,6 +272,10 @@ said "hub: tidak ada di arsip ini"; said "imperium: tidak ada di arsip ini"; sai
 [ "$(active)" = "filehop.service linkhop-queue.service notehop-backup.timer notehop.service payhop.service pixelhop-ai.service pixelhop.service" ] || fail "running from an older archive: $(active)"
 
 # ---------- somebody is told ----------
+wipe; restore /tmp/bad; [ "$rc" = 1 ] || fail "a refused import on a new server ends with $rc"
+! grep -q "Kembali ke isi sebelumnya" /tmp/log || fail "a way back to a database that never was there"
+restore /tmp/bad; said "Sebelum pemulihan yang pertama, database helink_db belum ada di server ini."
+! grep -q "Kembali ke isi sebelumnya" /tmp/log || fail "the half database of the first try is called the state before"
 wipe; restore "$GOOD"; [ "$rc" = 0 ] || fail "last restore ends with $rc"
 echo RESTIC_BIN=/bin/false > /home/carawin/.config/hop/backup.env
 backup; [ "$rc" = 3 ] || fail "a failed off-site copy ends with $rc"
@@ -270,12 +291,12 @@ restore "$GOOD"; [ "$rc" = 0 ] || fail "restore before the signals ends with $rc
 # Stopped by a signal while the secrets are still readable (a tar that waits): told once, nothing readable left.
 mv /usr/bin/sqlite3 /usr/bin/sqlite3.real
 printf '#!/bin/sh\ncase "$*" in *payhop*) [ ! -e /tmp/hold ] || { touch /tmp/holding; sleep 20; };; esac\nexec /usr/bin/sqlite3.real "$@"\n' > /usr/bin/sqlite3; chmod +x /usr/bin/sqlite3
-held() {  # signal
+held() {  # signal ["child stays"]
   sleep 1; touch /tmp/hold; rm -f /tmp/holding /tmp/rc
   (rc=0; sudo -u carawin -H HOP_BACKUP_DIR=/home/carawin/backups/hop bash /repo/scripts/hop-backup.sh --no-remote >/tmp/log 2>&1 || rc=$?; echo $rc > /tmp/rc) &
   for _ in $(seq 100); do [ ! -e /tmp/holding ] || break; sleep 0.2; done
   A=$(ls -d /home/carawin/backups/hop/hop-2* | tail -1); [ -s "$A/secrets/hub.env" ] || fail "the run is not where the test wants it"
-  pkill "-$1" -u carawin -f 'bash /repo/scripts/hop-backup.sh'; pkill -TERM sleep || true; rm /tmp/hold
+  pkill "-$1" -u carawin -f 'bash /repo/scripts/hop-backup.sh'; [ -n "${2:-}" ] || pkill -TERM sleep || true; rm /tmp/hold
   for _ in $(seq 50); do [ ! -s /tmp/rc ] || break; sleep 0.2; done
 }
 n=2
@@ -283,13 +304,43 @@ for s in TERM HUP; do
   held $s; n=$((n + 1)); [ "$(messages)" = $n ] || fail "nobody is told about a run stopped by $s"
   said "BERHENTI dengan kode"; [ ! -e "$A/secrets" ] || fail "$s leaves readable secrets behind"
 done
-held KILL; [ "$(messages)" = $n ] || fail "a killed run cannot tell anything"
+# The child of the killed run is still working when the next one starts: it does not hold the lock.
+held KILL "child stays"; [ "$(messages)" = $n ] || fail "a killed run cannot tell anything"
+pgrep -u payhop sleep >/dev/null || fail "the child of the killed run is gone, so this tests nothing"
 HALF=$A; backup --no-remote; [ "$rc" = 3 ] || fail "the run after a killed one ends with $rc"
 [ "$(messages)" = $((n + 1)) ] && tail -1 /tmp/tg.log | grep -q "$(basename "$HALF")" || fail "the next run does not tell about the killed one"
 [ ! -e "$HALF/secrets" ] || fail "the next run leaves the readable secrets of the killed one"
 backup --no-remote; [ "$rc" = 0 ] || fail "the killed run is told about twice ($rc)"
 
-# Two at the same time: the second one leaves.
+# Off-site storage that never answers: each step has a time limit, the run goes on, says which step it was, and the next run starts.
+cat > /tmp/restic <<'C'
+#!/bin/sh
+echo "$1" >> /tmp/restic.log
+case "$1" in backup) [ ! -e /tmp/hang ] || { touch /tmp/hanging; sleep 60; };; snapshots) echo '[{"time":"2026-01-02T03:04:05Z","short_id":"abcd1234","tags":["hop"]}]';; esac
+C
+chmod 755 /tmp/restic; : > /tmp/restic.log; chmod 666 /tmp/restic.log; echo RESTIC_BIN=/tmp/restic > /home/carawin/.config/hop/backup.env
+old=/home/carawin/backups/hop/hop-20200101-000000; sudo -u carawin sh -c "mkdir $old; touch $old/dilaporkan; touch -d '40 days ago' $old"
+touch /tmp/hang; n=$(messages)
+sleep 1; rc=0; t=$SECONDS; sudo -u carawin -H HOP_BACKUP_DIR=/home/carawin/backups/hop HOP_BACKUP_REMOTE_LIMIT=3s bash /repo/scripts/hop-backup.sh >/tmp/log 2>&1 || rc=$?
+[ "$rc" = 3 ] && [ $((SECONDS - t)) -lt 40 ] || fail "off-site storage that hangs: $rc after $((SECONDS - t)) seconds"
+said "Off-site: restic backup belum selesai setelah 3s dan dihentikan"; [ "$(messages)" = $((n + 1)) ] || fail "nobody is told about it"
+[ ! -e "$old" ] || fail "old local folders stay when the off-site storage hangs"
+grep -qx unlock /tmp/restic.log || fail "the lock of a dead restic is never removed"
+
+# Killed in the off-site step, when the manifest is already there: the next run tells it, once.
+sleep 1; rm -f /tmp/hanging; (sudo -u carawin -H HOP_BACKUP_DIR=/home/carawin/backups/hop bash /repo/scripts/hop-backup.sh >/tmp/log 2>&1 || true) &
+for _ in $(seq 200); do [ ! -e /tmp/hanging ] || break; sleep 0.2; done
+HALF=$(ls -d /home/carawin/backups/hop/hop-2* | tail -1); [ -f "$HALF/MANIFEST.json" ] || fail "the run is not in the off-site step"
+pkill -KILL -u carawin -f 'bash /repo/scripts/hop-backup.sh'; rm /tmp/hang; n=$(messages)
+backup; [ "$rc" = 3 ] || fail "the run after one killed in the off-site step ends with $rc"
+said "$(basename "$HALF") berhenti tanpa sempat memberi kabar; arsip lokalnya lengkap"; [ "$(messages)" = $((n + 1)) ] || fail "no message about it"
+backup; [ "$rc" = 0 ] || fail "it is told twice ($rc)"
+
+# Two at the same time: the second one leaves and says so, also in Telegram.
+n=$(messages)
 ( flock 9; rc=0; sudo -u carawin -H HOP_BACKUP_DIR=/home/carawin/backups/hop bash /repo/scripts/hop-backup.sh --no-remote >/tmp/log 2>&1 || rc=$?; [ "$rc" = 1 ] || fail "a second run at the same time ends with $rc" ) 9>/home/carawin/backups/hop/.lock
-said "sedang berjalan"
+said "sedang berjalan"; [ "$(messages)" = $((n + 1)) ] && tail -1 /tmp/tg.log | grep -q "masih+berjalan\|masih%20berjalan" || fail "nobody is told that a run could not start"
+rm -f /home/carawin/backups/hop/.lock; touch /home/carawin/backups/hop/.lock; chown root /home/carawin/backups/hop/.lock; chmod 600 /home/carawin/backups/hop/.lock
+backup --no-remote; [ "$rc" = 1 ] || fail "a lock of root ends with $rc"
+said "tidak bisa ditulis oleh carawin"; [ "$(messages)" = $((n + 2)) ] || fail "nobody is told about a lock of root"
 echo ok

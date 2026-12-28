@@ -9,6 +9,7 @@
 # lama. Itu dicek dulu; selama masih ada yang kurang, tidak ada yang dihentikan atau diubah.
 # Bagian yang gagal tidak menghentikan bagian lain. Yang ditimpa disalin dulu ke /root/hop-sebelum-pulih-<waktu>.
 # Menjalankannya lagi dengan arsip yang sama aman.
+# Di akhir setiap aplikasi diberi waktu 180 detik untuk menjawab; HOP_RESTORE_WAIT=<detik> menggantinya.
 # Kode keluar: 0 semuanya pulih, 1 ada yang gagal atau berhenti di tengah, 3 isi arsip pulih tetapi masih ada yang perlu dikerjakan.
 set -euo pipefail
 MODE="${1:-}"; SRC="${2:-}"
@@ -112,6 +113,8 @@ else HELINK=$WWW/shortlink-app; fi
 PIXELHOP=/home/carawin/apps/pixelhop
 PHP_BIN=${PHP_BIN:-$(command -v php8.3 || command -v php || true)}
 STOPPED_LIST=/var/lib/hop-restore.berhenti # layanan yang dihentikan run ini atau run sebelumnya yang tidak selesai
+FIRST_FILE=/var/lib/hop-restore.awal # folder salinan milik pemulihan pertama yang belum selesai: isinya keadaan sebelum semuanya diubah
+IMPORT_FILE=/var/lib/hop-restore.impor # ada selama impor database belum selesai: salinan terakhir yang masih utuh, atau "kosong"
 STAMP=$(date +%Y%m%d-%H%M%S)
 
 env_val() { sed -n "s/^$2=//p" "$1" 2>/dev/null | tail -1 | sed -E '/^".*"$/{s/^"//;s/"$//;s/\\(["\\$])/\1/g;b
@@ -147,6 +150,9 @@ room=$(df -Pk / | awk 'NR==2{print $4}'); size=$(du -sk "$SRC" | cut -f1)
 read -r -p "Ini akan MENIMPA database dan file di server ini. Ketik 'pulihkan' untuk lanjut: " ans || true
 [ "${ans:-}" = pulihkan ] || { say "Dibatalkan. Belum ada yang dihentikan atau diubah."; exit 1; }
 SAFE=/root/hop-sebelum-pulih-$STAMP; (umask 077; mkdir -p "$SAFE")
+# Setiap run menyimpan salinannya sendiri, tetapi salinan dari run kedua bisa berisi hasil setengah jadi dari run pertama.
+FIRST=$(cat "$FIRST_FILE" 2>/dev/null || true); [ -d "$FIRST" ] || { FIRST=$SAFE; echo "$SAFE" > "$FIRST_FILE"; }
+[ "$FIRST" = "$SAFE" ] || say "Pemulihan sebelumnya belum selesai. Keadaan sebelum pemulihan itu tetap ada di $FIRST"
 
 # ---------- 4b. Layanan ----------
 unit_name() { local n; n=$(basename "$1" .unit); case "$n" in *.service|*.timer) echo "$n";; *) echo "$n.service";; esac; }
@@ -168,7 +174,11 @@ closing() {  # apa yang pulih, apa yang belum, apa yang berhenti, dan apa yang d
   fi
   for u in $(cat "$STOPPED_LIST" "$TMP/mulai" 2>/dev/null | sort -u); do systemctl is-active --quiet "$u" || down+=("$u"); done
   [ ${#down[@]} = 0 ] || say "Layanan yang sekarang TIDAK jalan: ${down[*]}"
-  say "Keadaan sebelum pemulihan (.env, database, unit) ada di $SAFE; hapus kalau semuanya sudah beres."
+  if [ "$FIRST" = "$SAFE" ]; then say "Keadaan sebelum pemulihan (.env, database, unit) ada di $SAFE; hapus kalau semuanya sudah beres."
+  else
+    say "Keadaan sebelum pemulihan yang pertama (.env, database, unit) ada di $FIRST"
+    say "Keadaan sebelum percobaan ini, mungkin setengah jadi, ada di $SAFE; hapus keduanya kalau semuanya sudah beres."
+  fi
   if [ "$STAGE" = ubah ] || [ -s "$TMP/gagal" ]; then
     say "Berikutnya: bereskan yang belum pulih, lalu ketik lagi (aman diulang):"; say "  $AGAIN"
     [ ${#down[@]} = 0 ] || { say "Atau nyalakan layanan itu tanpa memulihkan lagi:"; say "  sudo systemctl start ${down[*]}"; }
@@ -197,25 +207,34 @@ for u in "${UNITS[@]}"; do
 done
 
 # ---------- 4c. Database bersama ----------
+way_back() {  # salinan-utuh salinan-run-ini nama-database
+  if [ -s "$1" ]; then say "  Kembali ke isi sebelumnya: gunzip -c $1 | sudo mysql $3"
+  elif [ "$1" = kosong ]; then say "  Sebelum pemulihan yang pertama, database $3 belum ada di server ini."
+  else say "  Salinan isi sebelumnya sudah tidak ada: $1"; fi
+  [ "$1" = "$2" ] || [ ! -s "$2" ] || say "  Isi tepat sebelum percobaan ini, mungkin setengah jadi: $2"
+}
 restore_db() {
-  local env="$TMP/secrets/linkhop.env" name want got
+  local env="$TMP/secrets/linkhop.env" name want got good=""
   [ -f "$SRC/linkhop/db.sql.gz" ] || { fail "database: tidak ada di arsip ini"; return 1; }
   [ -f "$env" ] || env="$HELINK/.env"
   name=$(env_val "$env" DB_DATABASE); [ -n "$name" ] || { fail "database: DB_DATABASE tidak ada di .env LinkHop"; return 1; }
   if [ -n "$(mysql -N -e "SELECT 1 FROM information_schema.schemata WHERE schema_name = $(sql_str "$name")")" ]; then
     say "  salinan database yang sekarang -> $SAFE/$name.sql.gz"
     mysqldump --single-transaction --quick --routines --triggers "$name" | gzip > "$SAFE/$name.sql.gz" \
-      || { fail "database: $name yang sekarang tidak bisa disalin, jadi tidak diubah"; return 1; }
+      || { rm -f "$SAFE/$name.sql.gz"; fail "database: $name yang sekarang tidak bisa disalin, jadi tidak diubah"; return 1; }
   fi
+  # Impor yang terhenti meninggalkan database setengah isi. Salinan yang utuh adalah yang dibuat sebelum impor itu, bukan yang barusan.
+  if [ ! -s "$IMPORT_FILE" ]; then if [ -s "$SAFE/$name.sql.gz" ]; then echo "$SAFE/$name.sql.gz"; else echo kosong; fi > "$IMPORT_FILE"; fi
+  good=$(cat "$IMPORT_FILE")
   # Mulai dari kosong: tabel yang tidak ada di dump (misalnya dari versi yang lebih baru) tidak boleh tertinggal.
   mysql -e "DROP DATABASE IF EXISTS \`$name\`; CREATE DATABASE \`$name\` CHARACTER SET utf8mb4"
   gunzip -c "$SRC/linkhop/db.sql.gz" | mysql "$name" || {
     fail "database: impor ke $name berhenti, isinya belum lengkap"
-    [ ! -s "$SAFE/$name.sql.gz" ] || say "  Kembali ke isi sebelumnya: gunzip -c $SAFE/$name.sql.gz | sudo mysql $name"
-    return 1; }
+    way_back "$good" "$SAFE/$name.sql.gz" "$name"; return 1; }
   want=$(gunzip -c "$SRC/linkhop/db.sql.gz" | grep -c '^CREATE TABLE' || true)
   got=$(mysql -N -e "SELECT count(*) FROM information_schema.tables WHERE table_schema = $(sql_str "$name") AND table_type = 'BASE TABLE'")
-  [ "$got" -ge "$want" ] || { fail "database: $got tabel di $name, di arsip $want"; return 1; }
+  [ "$got" -ge "$want" ] || { fail "database: $got tabel di $name, di arsip $want"; way_back "$good" "$SAFE/$name.sql.gz" "$name"; return 1; }
+  rm -f "$IMPORT_FILE"
 }
 
 # Pengguna database dari .env aplikasi, dengan sandi dari .env itu, juga kalau penggunanya sudah ada dengan sandi lain.
@@ -374,8 +393,8 @@ restore_units() {
 
 # Setiap aplikasi menjawab di server INI, juga selama hel.ink masih menunjuk ke server lama.
 check_pages() {
-  local app url host port addr code end todo left
-  say "Cek halaman (paling lama ${HOP_RESTORE_WAIT:-90} detik)"
+  local app url host port addr code end todo left wait=${HOP_RESTORE_WAIT:-180} next=0
+  say "Cek halaman (paling lama $wait detik)"
   todo=()
   for app in linkhop hub biohop; do
     has "$app" && ! broken "$app" && ! broken database || continue
@@ -391,18 +410,28 @@ check_pages() {
     host=${addr%:*}; case "$host" in ''|"$addr"|0.0.0.0|'[::]') host=127.0.0.1;; esac
     todo+=("$app http://$host:$port/healthz")
   done
-  end=$((SECONDS + ${HOP_RESTORE_WAIT:-90}))
+  end=$((SECONDS + wait))
   while [ ${#todo[@]} -gt 0 ]; do
     left=()
     for f in "${todo[@]}"; do
       app=${f%% *}; url=${f#* }; host=${url#*://}; host=${host%%/*}; host=${host%%:*}
-      code=$(curl -sk -o /dev/null -w '%{http_code}' -m 10 --resolve "$host:443:127.0.0.1" --resolve "$host:80:127.0.0.1" "$url" || true)
+      code=$(curl -sk -o "$TMP/jawaban" -w '%{http_code}' -m 10 --resolve "$host:443:127.0.0.1" --resolve "$host:80:127.0.0.1" "$url" || true)
+      # LinkHop yang lebih lama menjawab 200 juga saat antreannya diam; isinya yang mengatakan "stale".
+      [ "$app" != antrean-linkhop ] || ! grep -q '"stale"' "$TMP/jawaban" 2>/dev/null || code=503
       if [ "$code" = 200 ]; then say "  $app: 200"; else left+=("$f"); last["${#left[@]}"]=$code; fi
     done
     todo=("${left[@]}"); [ ${#todo[@]} -gt 0 ] && [ $SECONDS -lt $end ] || break
+    if [ $SECONDS -ge $next ]; then
+      say "  masih menunggu (paling lama $((end - SECONDS)) detik lagi): $(printf '%s\n' "${todo[@]%% *}" | paste -sd' ')"
+      case " ${todo[*]}" in *" antrean-linkhop "*) say "  antrean-linkhop baru menjawab 200 setelah tugas yang dijadwalkan tiap dua menit selesai dikerjakan";; esac
+      next=$((SECONDS + 30))
+    fi
     sleep 3
   done
-  code=0; for f in "${todo[@]}"; do code=$((code + 1)); fail "halaman: ${f%% *} menjawab ${last[$code]:-000} di ${f#* } (000 = tidak menjawab)"; done
+  code=0; for f in "${todo[@]}"; do
+    code=$((code + 1)); fail "halaman: ${f%% *} menjawab ${last[$code]:-000} di ${f#* } (000 = tidak menjawab)"
+    [ "${f%% *}" != antrean-linkhop ] || say "  Yang dicek: jadwal www-data (sudo crontab -u www-data -l, harus ada schedule:run untuk LinkHop) dan linkhop-queue.service"
+  done
 }
 
 ! has linkhop || { say "Database bersama hub, LinkHop dan BioHop"; part database restore_db; }
@@ -417,6 +446,6 @@ part halaman check_pages
 
 STAGE=beres; closing
 if [ "$(fails)" != 0 ]; then say "BELUM selesai: $(fails) hal gagal, lihat di atas."; exit 1; fi
-rm -f "$STOPPED_LIST"
+rm -f "$STOPPED_LIST" "$FIRST_FILE"
 if [ -s "$TMP/perlu" ]; then say "Isi arsip sudah pulih, tetapi masih ada yang perlu dikerjakan (daftar di atas)."; exit 3; fi
 say "Selesai, semuanya pulih dan menjawab. Kalau ini server baru: ubah DNS (hel.ink, p.hel.ink, note.hel.ink) ke server ini."

@@ -11,8 +11,10 @@
 # Helper membutuhkan Python 3.10+; tidak ada dependency tambahan.
 # Rahasia tidak pernah dicetak. Jalankan sebagai user carawin.
 # Tidak ikut arsip: sertifikat, program (biner dan kode aplikasi; versi dan commit-nya tercatat), dan pengaturan cloudflared.
-# Kode keluar: 0 lengkap, 3 selesai tetapi ada yang kurang, selain itu berhenti di tengah.
+# Kode keluar: 0 lengkap, 3 selesai tetapi ada yang kurang, selain itu berhenti di tengah atau tidak jadi jalan (backup lain masih berjalan).
+# Batas waktu restic: 4 jam untuk unggahan dan 4 jam untuk retensi, 10 menit untuk langkah kecil; HOP_BACKUP_REMOTE_LIMIT (misalnya 8h) menggantinya untuk semua langkah.
 set -euo pipefail
+USER=${USER:-$(id -un)} # cron tidak selalu mengisinya
 
 OUT_ROOT="${HOP_BACKUP_DIR:-$HOME/backups/hop}"
 WITH_IMAGES=1; WITH_REMOTE=1
@@ -25,9 +27,6 @@ while [ $# -gt 0 ]; do
   esac
 done
 umask 077
-mkdir -p "$OUT_ROOT"
-exec 9>"$OUT_ROOT/.lock"
-flock -n 9 || { echo "hop-backup lain sedang berjalan di $OUT_ROOT; tidak ada yang dikerjakan"; exit 1; }
 
 # Cek sudo credential cache bila tersedia
 sudo -v 2>/dev/null || true
@@ -53,7 +52,7 @@ KEEP_DAYS="${HOP_BACKUP_KEEP_DAYS:-14}"
 
 STAMP=$(date +%Y%m%d-%H%M%S)
 DEST="$OUT_ROOT/hop-$STAMP"
-LOG="$DEST/backup.log"
+LOG=/dev/null # sampai foldernya ada
 say() { printf '%s %s\n' "$(date +%H:%M:%S)" "$*" | tee -a "$LOG"; }
 warn() { say "PERINGATAN: $*"; WARNINGS=$((WARNINGS+1)); PROBLEMS+="- $*"$'\n'; }
 WARNINGS=0; PROBLEMS=""; CNF=""; ABSENT=""
@@ -66,14 +65,15 @@ cnf_val() { local v=${1//\\/\\\\}; case "$v" in *\"*) printf "'%s'" "$v";; *) pr
 # Satu pesan Telegram bila backup tidak lengkap atau berhenti, memakai bot dan chat yang sudah diatur untuk Imperium.
 # Token diberikan ke curl lewat stdin supaya tidak terlihat di daftar proses. Tanpa pengaturan itu: diam.
 tell() {
-  local conf tok chat thr api
+  local conf tok chat thr api told=/dev/null
+  [ ! -d "$DEST" ] || told="$DEST/dilaporkan"
   conf=$(sudo -n /usr/bin/cat "$IMPERIUM_ENV" 2>/dev/null) || { say "Telegram: $IMPERIUM_ENV tidak terbaca, tidak ada pesan"; return 0; }
   conf_val() { printf '%s\n' "$conf" | grep -E "^IMPERIUM_TELEGRAM_$1=" | tail -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' || true; }
   tok=$(conf_val TOKEN); chat=$(conf_val CHAT); thr=$(conf_val THREAD); api=$(conf_val API)
-  [ -n "$tok" ] && [ -n "$chat" ] || { : > "$DEST/dilaporkan"; return 0; }
+  [ -n "$tok" ] && [ -n "$chat" ] || { : > "$told"; return 0; }
   printf 'url = "%s/bot%s/sendMessage"\n' "${api:-https://api.telegram.org}" "$tok" \
     | curl -sS -f -o /dev/null -m 20 -K - --data-urlencode "chat_id=$chat" --data-urlencode "text=$1" ${thr:+--data-urlencode "message_thread_id=$thr"} 2>/dev/null \
-    && : > "$DEST/dilaporkan" || say "Telegram: pesan tidak terkirim"
+    && : > "$told" || say "Telegram: pesan tidak terkirim"
 }
 finish() {
   local rc=$?
@@ -82,26 +82,52 @@ finish() {
   if [ "$rc" != 0 ] && [ "$rc" != 3 ]; then
     # Berhenti di tengah (juga oleh sinyal, misalnya server dimatikan): jangan tinggalkan rahasia yang belum sempat dienkripsi.
     [ ! -s "$PASS_FILE" ] || rm -rf "${DEST:?}/secrets" "${DEST:?}/secrets.tar.gz"
-    say "BERHENTI dengan kode $rc, arsip ini tidak lengkap"
+    if [ -f "$DEST/MANIFEST.json" ]; then say "BERHENTI dengan kode $rc; arsip lokalnya lengkap, salinan off-site dan retensinya belum"
+    else say "BERHENTI dengan kode $rc, arsip ini tidak lengkap"; fi
     tell "🔴 Backup HOP berhenti sebelum selesai (kode $rc) di $(uname -n). Lihat $LOG dan cron.log"$'\n'"$PROBLEMS"
   elif [ "$rc" = 3 ]; then
     tell "🟠 Backup HOP selesai dengan $WARNINGS masalah di $(uname -n):"$'\n'"$PROBLEMS"
   fi
   exit "$rc"
 }
+
+# Satu backup pada satu waktu. Yang tidak jadi jalan memberi kabar: kalau yang lama macet, tanpa ini tidak ada backup lagi dan tidak ada yang tahu.
+LOCK="$OUT_ROOT/.lock"
+mkdir -p "$OUT_ROOT" 2>/dev/null || true
+if [ ! -w "$OUT_ROOT" ] || { [ -e "$LOCK" ] && [ ! -w "$LOCK" ]; }; then
+  say "$OUT_ROOT atau $LOCK tidak bisa ditulis oleh $USER; tidak ada yang dikerjakan"
+  tell "🔴 Backup HOP tidak jalan di $(uname -n): $OUT_ROOT atau $LOCK tidak bisa ditulis oleh $USER."; exit 1
+fi
+exec 9>>"$LOCK"
+if ! flock -n 9; then
+  BUSY=$(head -1 "$LOCK" | grep . || echo "proses tidak tercatat")
+  say "hop-backup lain sedang berjalan di $OUT_ROOT ($BUSY); tidak ada yang dikerjakan"
+  tell "🔴 Backup HOP tidak jalan di $(uname -n): backup sebelumnya masih berjalan ($BUSY). Selama itu macet, tidak ada backup baru."; exit 1
+fi
+echo "proses $$, mulai $(date '+%F %H:%M')" > "$LOCK"
+# Seluruh sisanya ada di dalam { } 9>&-: program yang dipanggil tidak ikut memegang kunci. Kalau skrip ini mati mendadak, kuncinya
+# lepas juga selama anaknya masih berjalan. (Sekaligus skrip dibaca utuh dulu, jadi boleh diganti selama berjalan.)
+{
 trap finish EXIT
 # Tanpa ini $? di finish berisi 0 setelah sinyal, jadi run yang dihentikan terlihat seperti run yang beres.
 trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
 mkdir -p "$DEST"/{linkhop,hub,biohop,pixelhop,notehop,filehop,payhop,imperium,system,secrets}
+LOG="$DEST/backup.log"
 
 say "hop-backup v0 -> $DEST"
 
 # Run sebelumnya yang mati mendadak (listrik, kill -9) tidak sempat membereskan rahasianya atau memberi kabar.
+# MANIFEST.json ditulis sebelum salinan off-site, jadi baris "Selesai." di log yang menentukan.
 for d in "$OUT_ROOT"/hop-2*/; do
-  d=${d%/}; [ -d "$d" ] && [ "$d" != "$DEST" ] && [ ! -f "$d/MANIFEST.json" ] && [ ! -f "$d/dilaporkan" ] || continue
+  d=${d%/}; [ -d "$d" ] && [ "$d" != "$DEST" ] && [ ! -f "$d/dilaporkan" ] || continue
+  what="berhenti di tengah tanpa sempat memberi kabar; arsip itu tidak lengkap"
+  if [ -f "$d/MANIFEST.json" ]; then
+    { [ -f "$d/backup.log" ] && ! grep -q 'Selesai\. Ukuran' "$d/backup.log"; } || continue
+    what="berhenti tanpa sempat memberi kabar; arsip lokalnya lengkap, salinan off-site-nya mungkin tidak"
+  fi
   age=$(stat -c %Y "$d")
   [ ! -s "$PASS_FILE" ] || rm -rf "$d/secrets" "$d/secrets.tar.gz"
-  warn "$(basename "$d") berhenti di tengah tanpa sempat memberi kabar; arsip itu tidak lengkap"
+  warn "$(basename "$d") $what"
   : > "$d/dilaporkan"; touch -d "@$age" "$d" # umurnya tetap, supaya retensi di bawah tidak menyimpannya lebih lama
 done
 
@@ -256,7 +282,7 @@ d = sys.argv[1]; files = {}
 for root, _, names in os.walk(d):
     for n in names:
         p = os.path.join(root, n)
-        if n in ("MANIFEST.json", "backup.log"): continue
+        if n in ("MANIFEST.json", "MANIFEST.json.baru", "backup.log"): continue
         h = hashlib.sha256()
         with open(p, "rb") as f:
             for chunk in iter(lambda: f.read(1 << 20), b""): h.update(chunk)
@@ -277,7 +303,8 @@ m = {"format": "hop-backup/v0", "created": datetime.datetime.now(datetime.UTC).i
      "not_installed": sys.argv[2].split(),
      "problems": [x[2:] for x in sys.argv[3].splitlines() if x.startswith("- ")],
      "files": files}
-json.dump(m, open(os.path.join(d, "MANIFEST.json"), "w"), indent=1)
+with open(os.path.join(d, "MANIFEST.json.baru"), "w") as f: json.dump(m, f, indent=1)
+os.replace(os.path.join(d, "MANIFEST.json.baru"), os.path.join(d, "MANIFEST.json")) # ada berarti utuh
 EOF
 
 # ---------- Off-site (restic) ----------
@@ -289,11 +316,26 @@ if [ "$WITH_REMOTE" = 1 ] && [ -f "$REMOTE_ENV" ]; then
   # Kegagalan off-site hanya jadi peringatan (kode keluar 3), supaya retensi lokal di bawah tetap jalan dan disk tidak penuh.
   # --group-by host,tags: bawaannya host,paths, padahal tiap malam foldernya baru (hop-<stamp>), sehingga
   # setiap snapshot jadi kelompok sendiri dan tidak pernah ada yang dihapus.
-  { "$R" snapshots >/dev/null 2>&1 || "$R" init; } \
-    && "$R" backup --quiet --tag hop "$DEST" \
-    && "$R" forget --quiet --tag hop --group-by host,tags --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune \
-    || warn "Off-site: restic gagal, salinan atau retensi off-site malam ini belum lengkap"
-  if OFFSITE_SUMMARY=$("$R" snapshots --tag hop --json 2>/dev/null | python3 -I "$(dirname "$0")/hop-backup-latest.py"); then
+  # Setiap langkah punya batas waktu: penyimpanan yang tidak menjawab tidak boleh menahan run ini, kuncinya dan retensi lokal.
+  # Unggahan yang terpotong tidak sia-sia, yang sudah sampai dipakai lagi oleh run berikutnya.
+  QUICK=${HOP_BACKUP_REMOTE_LIMIT:-10m}; LONG=${HOP_BACKUP_REMOTE_LIMIT:-4h}; WHY=gagal
+  remote() {  # batas argumen-restic…
+    local t=$1 rc=0; shift
+    timeout --foreground -k 30 "$t" "$R" "$@" || rc=$?
+    case "$rc" in
+      124) WHY="$1 belum selesai setelah $t dan dihentikan";;
+      137) WHY="$1 dimatikan paksa (batas waktunya $t, atau memori habis) dan dihentikan";;
+      *) WHY="$1 gagal";;
+    esac
+    return "$rc"
+  }
+  repo_open() { remote "$QUICK" snapshots >/dev/null 2>&1 && return 0; [[ "$WHY" != *dihentikan ]] && remote "$QUICK" init; }
+  # unlock hanya membuang kunci yang ditinggalkan restic yang sudah mati; tanpa itu forget menolak bekerja.
+  { repo_open && { remote "$QUICK" unlock --quiet || true; } \
+    && remote "$LONG" backup --quiet --tag hop "$DEST" \
+    && remote "$LONG" forget --quiet --tag hop --group-by host,tags --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune; } \
+    || warn "Off-site: restic $WHY, salinan atau retensi off-site malam ini belum lengkap"
+  if OFFSITE_SUMMARY=$(timeout -k 30 "$QUICK" "$R" snapshots --tag hop --json 2>/dev/null | python3 -I "$(dirname "$0")/hop-backup-latest.py"); then
     say "Off-site: $OFFSITE_SUMMARY"
   else
     warn "Off-site: ringkasan snapshot terbaru tidak tersedia"
@@ -307,3 +349,5 @@ find "$OUT_ROOT" -maxdepth 1 -name 'hop-2*' -type d -mtime +"$KEEP_DAYS" -exec r
 
 say "Selesai. Ukuran: $(du -sh "$DEST" | cut -f1). Peringatan: $WARNINGS"
 [ "$WARNINGS" = 0 ] || exit 3
+exit 0
+} 9>&-
