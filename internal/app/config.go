@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/navi-crwn/imperium/internal/db"
 )
 
 // Config comes from the environment (/etc/imperium/imperium.env in production).
@@ -63,6 +65,19 @@ func (c Config) Hide(text string) string {
 		}
 	}
 	return text
+}
+
+// HideIn is a line of Imperium's own log with the alias in every text of it. Lines from before the alias was set hold the
+// real name, and so does a reason somebody typed.
+func (c Config) HideIn(e db.Audit) db.Audit {
+	if len(c.Aliases) == 0 {
+		return e
+	}
+	e.ActorName, e.Target = c.Hide(e.ActorName), c.Hide(e.Target)
+	if e.Detail != nil {
+		e.Detail = eachText(map[string]any(e.Detail), c.Hide).(map[string]any)
+	}
+	return e
 }
 
 // Who is the name to show for the actor of a line from HOP ID, "26:rani": @rani, or the alias.

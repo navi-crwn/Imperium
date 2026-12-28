@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/netip"
+	"regexp"
 	"strings"
 
 	"github.com/navi-crwn/imperium/internal/db"
@@ -104,7 +105,42 @@ func auditFor(s *db.Session, e db.Audit) db.Audit {
 		e.Target = ""
 	}
 	if d, ok := dropAddresses(map[string]any(e.Detail)); ok && e.Detail != nil {
-		e.Detail = d.(map[string]any)
+		e.Detail = eachText(d, maskAddresses).(map[string]any)
 	}
+	e.Target = maskAddresses(e.Target)
 	return e
+}
+
+// An address inside a sentence ("scans from 203.0.113.9"): the sentence stays, the address becomes [IP].
+var addressLike = regexp.MustCompile(`[0-9]{1,3}(?:\.[0-9]{1,3}){3}(?:/[0-9]{1,2})?|[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*(?:/[0-9]{1,3})?`)
+
+func maskAddresses(text string) string {
+	return addressLike.ReplaceAllStringFunc(text, func(m string) string {
+		word := strings.TrimRight(m, ".") // the full stop of the sentence
+		tail := m[len(word):]
+		if !isAddress(word) && strings.HasSuffix(word, ":") {
+			word, tail = strings.TrimSuffix(word, ":"), ":"+tail
+		}
+		if len(word) < 4 || !isAddress(word) { // "::" alone is punctuation
+			return m
+		}
+		return "[IP]" + tail
+	})
+}
+
+// eachText is v with f applied to every text in it.
+func eachText(v any, f func(string) string) any {
+	switch x := v.(type) {
+	case string:
+		return f(x)
+	case []any:
+		for i := range x {
+			x[i] = eachText(x[i], f)
+		}
+	case map[string]any:
+		for k := range x {
+			x[k] = eachText(x[k], f)
+		}
+	}
+	return v
 }

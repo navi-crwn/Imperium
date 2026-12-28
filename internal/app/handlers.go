@@ -739,7 +739,7 @@ func (a *App) audit(w http.ResponseWriter, r *http.Request) {
 			next = strconv.FormatInt(local[auditStep-1].ID, 10)
 		}
 		for i := range local {
-			local[i] = auditFor(s, local[i])
+			local[i] = a.cfg.HideIn(auditFor(s, local[i]))
 		}
 	case isAddress(find) && !seesAddresses(s): // an answer would say that this address is in the log
 	default:
@@ -753,6 +753,9 @@ func (a *App) audit(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, row := range remote {
 			row["actor"], row["reason"] = a.cfg.Who(str(row["actor"])), a.cfg.Hide(str(row["reason"]))
+			if !seesAddresses(s) {
+				row["reason"] = maskAddresses(str(row["reason"]))
+			}
 		}
 	}
 	p.PageNo = pageNumber(q)

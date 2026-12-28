@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/navi-crwn/imperium/internal/db"
 	"github.com/navi-crwn/imperium/internal/fakehub"
 )
 
@@ -52,5 +53,16 @@ func TestAliasCoversActorsNotesAndActivity(t *testing.T) {
 	}
 	if _, b := e.get(t, "/audit"); strings.Contains(b, "@rani") {
 		t.Error("the activity log has the real name")
+	}
+	// A reason somebody typed, and lines from before the alias was set.
+	e.a.db.AddAudit(t.Context(), &db.Audit{ActorSub: "26", ActorName: "rani", Action: "user.suspend", Target: "9:tirani", Detail: map[string]any{"reason": "Rani asked for it, see r@x", "changes": map[string]any{"mail": []any{"r@x", "tirani@x"}}}, OK: true})
+	_, b := e.get(t, "/audit")
+	for _, leak := range []string{"Rani asked", "r@x,", "r@x ", "@rani", "&#34;r@x&#34;"} {
+		if strings.Contains(b, leak) {
+			t.Errorf("the activity log shows %q", leak)
+		}
+	}
+	if !strings.Contains(b, "superadmin asked for it") || !strings.Contains(b, "tirani") {
+		t.Error("the activity log lost the line or somebody else's name")
 	}
 }

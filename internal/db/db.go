@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"log"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -221,7 +222,7 @@ type AuditQuery struct {
 	Limit   int      // how many lines at most
 	Text    string   // found in who, the app, the action, what it was done to, its name or the reason
 	Actions []string // actions that match Text by the words the reader sees for them
-	HideIP  bool     // leave the lines about a network address out of a search
+	HideIP  bool     // a search says nothing about network addresses: not the lines about one, nor one inside a reason
 }
 
 func (d *DB) Audits(ctx context.Context, before int64, limit int) ([]Audit, error) {
@@ -257,6 +258,9 @@ func (d *DB) LastAudit(ctx context.Context, app string, actions ...string) strin
 	return out
 }
 
+// partOfAddress is a search for (the start of) a network address: 203.0, 2001:db8.
+var partOfAddress = regexp.MustCompile(`^[0-9A-Fa-f]*[0-9A-Fa-f][.:][0-9A-Fa-f.:/]*$`)
+
 func (d *DB) AuditSearch(ctx context.Context, q AuditQuery) ([]Audit, error) {
 	if q.Before <= 0 {
 		q.Before = 1 << 62
@@ -265,6 +269,9 @@ func (d *DB) AuditSearch(ctx context.Context, q AuditQuery) ([]Audit, error) {
 	if q.Text != "" {
 		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q.Text) + "%"
 		cols := []string{"actor_name", "app", "action", "target", "CASE WHEN json_valid(detail) THEN json_extract(detail,'$.reason') END", "CASE WHEN json_valid(detail) THEN json_extract(detail,'$.name') END"}
+		if q.HideIP && partOfAddress.MatchString(q.Text) {
+			cols = []string{"actor_name", "app", "action"}
+		}
 		var or []string
 		for _, c := range cols {
 			or = append(or, c+` LIKE ? ESCAPE '\'`)

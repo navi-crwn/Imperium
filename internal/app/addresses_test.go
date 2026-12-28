@@ -83,10 +83,14 @@ func addressIn(page string) string {
 // The address of an uploader, a reporter or somebody who signed in is for owners and admins, on every page and in the
 // raw answer too.
 func TestAddressesAreForOwnersAndAdmins(t *testing.T) {
+	typed := func(e *annEnv) {
+		e.a.db.AddAudit(t.Context(), &db.Audit{ActorSub: "1", ActorName: "helena", App: "pixelhop", Action: "image.suspend", Target: "img1", Detail: map[string]any{"reason": "came from 203.0.113.77, also 2001:db8::77."}, OK: true})
+	}
 	for _, role := range []string{"moderator", "support", "admin:pixelhop"} {
 		t.Run(role, func(t *testing.T) {
 			e := newAnnEnv(t, role)
 			chattyApp(t, e)
+			typed(e)
 			for _, p := range addressPages {
 				_, page := e.get(t, p)
 				page = strings.NewReplacer(`value="203.0.113`, "", `q=203.0.113`, "").Replace(page) // what the reader typed
@@ -108,7 +112,13 @@ func TestAddressesAreForOwnersAndAdmins(t *testing.T) {
 				if _, page := e.get(t, "/audit"); strings.Count(page, "port scan") != 2 {
 					t.Error("the activity log lost the lines themselves")
 				}
-				if _, page := e.get(t, "/audit?q=203.0.113"); strings.Contains(page, "port scan") {
+				if _, page := e.get(t, "/audit"); !strings.Contains(page, "came from [IP], also [IP].") {
+					t.Error("the reason with an address in it is gone, or shows it")
+				}
+				if _, page := e.get(t, "/audit?q=came+from"); !strings.Contains(page, "[IP]") {
+					t.Error("the line is not found by its words")
+				}
+				if _, page := e.get(t, "/audit?q=203.0.113"); strings.Contains(page, "port scan") || strings.Contains(page, "came from") {
 					t.Error("a search for an address says that it is in the log")
 				}
 			}
@@ -117,10 +127,25 @@ func TestAddressesAreForOwnersAndAdmins(t *testing.T) {
 	for _, role := range []string{"admin", "owner"} {
 		e := newAnnEnv(t, role)
 		chattyApp(t, e)
+		typed(e)
+		if _, page := e.get(t, "/audit?q=203.0.113.77"); !strings.Contains(page, "came from 203.0.113.77, also 2001:db8::77.") {
+			t.Errorf("%s no longer finds or sees an address in a reason", role)
+		}
 		for _, p := range []string{"/apps/pixelhop/content/image/img1", "/apps/pixelhop/x/ip", "/users/30?tab=sessions", "/audit", "/audit?tab=hop", "/audit?q=203.0.113"} {
 			if code, page := e.get(t, p); code != 200 || !strings.Contains(page, "203.0.113.") {
 				t.Errorf("%s no longer sees the address on %s (%d)", role, p, code)
 			}
+		}
+	}
+}
+
+func TestMaskAddresses(t *testing.T) {
+	for in, want := range map[string]string{
+		"scans from 203.0.113.9.": "scans from [IP].", "2001:db8::1: a scan": "[IP]: a scan", "10.0.0.0/8 and [2001:db8::/32]": "[IP] and [[IP]]", "203.0.113.9:443": "[IP]:443",
+		"at 10:30:45, see v1.4.0 :: ok": "at 10:30:45, see v1.4.0 :: ok", "reason: abuse": "reason: abuse", "": "", "a::b": "[IP]", "999.1.1.1": "999.1.1.1",
+	} {
+		if got := maskAddresses(in); got != want {
+			t.Errorf("maskAddresses(%q) = %q, want %q", in, got, want)
 		}
 	}
 }
