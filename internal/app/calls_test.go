@@ -382,7 +382,7 @@ func TestStoppedBackgroundJobsAreShownAndToldOnce(t *testing.T) {
 		t.Fatalf("alerts: %q", told)
 	}
 	for _, path := range []string{"/", "/apps"} {
-		if _, page := e.get(t, path); !strings.Contains(page, "its background jobs have stopped") || strings.Contains(page, "All apps are working") {
+		if _, page := e.get(t, path); !strings.Contains(page, "Background jobs stopped") || strings.Contains(page, "All apps are working") {
 			t.Errorf("%s does not show it", path)
 		}
 	}
@@ -392,7 +392,7 @@ func TestStoppedBackgroundJobsAreShownAndToldOnce(t *testing.T) {
 	if after := sent(len(told) + 1); strings.Count(strings.Join(after, "\n"), "🟢 HOP ID") != 1 {
 		t.Fatalf("the end is not told once: %q", after)
 	}
-	if _, page := e.get(t, "/"); strings.Contains(page, "background jobs") {
+	if _, page := e.get(t, "/"); strings.Contains(page, "Background jobs") {
 		t.Error("Today still shows it")
 	}
 }

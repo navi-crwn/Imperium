@@ -308,7 +308,7 @@ pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:320px; }
   .stats.c1 { grid-template-columns:minmax(0, 1fr); } .stats.c2 { grid-template-columns:repeat(2, minmax(0, 1fr)); } .stats.c3 { grid-template-columns:repeat(3, minmax(0, 1fr)); }
   .stats.c4 { grid-template-columns:repeat(4, minmax(0, 1fr)); } .stats.c5 { grid-template-columns:repeat(5, minmax(0, 1fr)); } .stats.c6 { grid-template-columns:repeat(6, minmax(0, 1fr)); }
 }
-.app-tile .small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.app-tile .small { overflow-wrap:anywhere; }
 .span-all { grid-column:1 / -1; }
 .dash-cols { grid-template-columns:repeat(auto-fit, minmax(min(100%, 520px), 1fr)); }
 .dash-tabs { overflow:visible; flex-wrap:wrap; }
@@ -586,6 +586,7 @@ table { background:none; } tr:hover td { background:color-mix(in srgb, var(--pan
 .today-head h1 { font-size:26px; }
 .todo h2 { margin-top:8px; }
 .todo-row { display:grid; gap:12px; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); }
+.todo .note { margin:12px 0 0; }
 .todo-item { display:flex; align-items:center; gap:12px; }
 .todo-n { font-size:26px; font-weight:750; color:var(--admin); min-width:2ch; }
 .todo-label { flex:1; font-weight:600; }
