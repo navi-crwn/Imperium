@@ -233,6 +233,7 @@ type bulkRun struct {
 	left                          []string // the rows that were not sent
 	until                         time.Time
 	stopped                       bool
+	originals                     []string     // after a takedown: the notes the removed copies were made from (noteTakedown)
 	closing                       *atomic.Bool // the server is being restarted
 }
 
@@ -263,6 +264,12 @@ func (b *bulkRun) sent(err error) {
 	b.stopped = b.stopped || noAnswer(err)
 }
 
+func (b *bulkRun) original(address string) {
+	if address != "" && !contains(b.originals, address) {
+		b.originals = append(b.originals, address)
+	}
+}
+
 // notSent counts a row whose own check failed before anything was sent.
 func (b *bulkRun) notSent(err error) {
 	b.failed++
@@ -290,6 +297,7 @@ func (a *App) bulkSummary(w http.ResponseWriter, r *http.Request, b *bulkRun, ap
 	if len(b.left) > 0 {
 		msg += " " + fmt.Sprintf(a.Tr(r, "bulk.left"), len(b.left))
 	}
+	msg = a.doneText(r, msg, b.originals...)
 	switch {
 	case b.unsure > 0 || len(b.left) > 0:
 		a.flashCheck(w, msg, check)

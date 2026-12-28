@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"html"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -25,6 +26,7 @@ type acctApp struct {
 	items    map[string]map[string]any
 	posts    []map[string]any
 	refuse   bool
+	extra    map[string]any // added to the answer of every action
 }
 
 func (f *acctApp) sent() []map[string]any {
@@ -73,7 +75,9 @@ func (f *acctApp) start(t *testing.T, e *annEnv, slug, name string) {
 			_, _ = w.Write([]byte(`{"ok":false,"error":"db_locked"}`))
 			return
 		}
-		answer(w, map[string]any{"deleted_notes": 3})
+		out := map[string]any{"deleted_notes": 3}
+		maps.Copy(out, f.extra)
+		answer(w, out)
 	}
 	on("GET /hop/manifest", func(w http.ResponseWriter, r *http.Request, _ []byte) {
 		_, _ = w.Write([]byte(`{"ok":true,"data":` + f.manifest + `}`))
@@ -523,6 +527,36 @@ func TestContentWarningUndo(t *testing.T) {
 	// After a takedown the item's page is gone.
 	if _, loc, _ = e.post(t, path+"/actions", url.Values{"action": {"takedown"}, "reason": {"law"}, "ack": {"yes"}}); loc != "/apps/pixelhop/content?type=image" {
 		t.Errorf("after a takedown: %s", loc)
+	}
+}
+
+// A takedown can remove a copy while the note it came from stays online: the result and the log give its address.
+func TestTakedownNamesTheOriginal(t *testing.T) {
+	e := newAcctEnv(t, "moderator")
+	const original = "https://note.example.test/orig"
+	path := "/apps/notehop/content/note/8"
+	if _, page := e.get(t, path); !strings.Contains(html.UnescapeString(page), "and its fixed copies for good") {
+		t.Error("the takedown dialog does not say that the copies go too")
+	}
+	takedown := func(extra map[string]any) string {
+		e.nh.mu.Lock()
+		e.nh.extra = extra
+		e.nh.mu.Unlock()
+		_, loc, _ := e.post(t, path+"/actions", url.Values{"action": {"takedown"}, "reason": {"law"}, "ack": {"yes"}})
+		_, page := e.get(t, loc)
+		return html.UnescapeString(page)
+	}
+	if page := takedown(map[string]any{"copies": 2, "original": original}); !strings.Contains(page, "still online with a different text, so check that one too: "+original) {
+		t.Error("the result does not name the original note")
+	}
+	if _, last, _ := auditCount(t, e.a, "note.takedown"); last["original"] != original || last["copies"] != float64(2) {
+		t.Errorf("log: %v", last)
+	}
+	// An older NoteHop says nothing about it, and only a web address is repeated.
+	for _, extra := range []map[string]any{nil, {"original": "javascript:alert(1)"}, {"original": 5, "copies": "x"}} {
+		if page := takedown(extra); strings.Contains(page, "This was a copy") {
+			t.Errorf("%v: a note to check that nobody named", extra)
+		}
 	}
 }
 

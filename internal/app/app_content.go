@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"html/template"
 	"log"
 	"net/http"
@@ -195,6 +196,32 @@ func contentWhat(l, slug, typ, action, target string) string {
 // the file of an address it blocks.
 func removesContent(slug, action string) bool {
 	return action == "delete" || action == "purge" || action == "takedown" || (slug == "pixelhop" && action == "ban_ip")
+}
+
+// noteTakedown keeps what NoteHop says about a takedown: how many fixed copies went with the note, and, when the note
+// was itself a copy, the address of the one it was made from if that is still online with another text.
+func noteTakedown(detail map[string]any, out any) {
+	m, _ := out.(map[string]any)
+	if n, _ := m["copies"].(float64); n > 0 {
+		detail["copies"] = n
+	}
+	if u := str(m["original"]); webURL(u) {
+		detail["original"] = u
+	}
+}
+
+// doneText adds the notes that somebody still has to look at. The text travels in a cookie, so three of them; the
+// activity log has all.
+func (a *App) doneText(r *http.Request, msg string, originals ...string) string {
+	originals = slices.DeleteFunc(slices.Clone(originals), func(u string) bool { return u == "" })
+	if len(originals) == 0 {
+		return msg
+	}
+	more := ""
+	if len(originals) > 3 {
+		originals, more = originals[:3], " …"
+	}
+	return msg + " " + fmt.Sprintf(a.Tr(r, "act.original"), strings.Join(originals, " ")+more)
 }
 
 // itemWarning asks the app which warning an item carries now, for the Undo of a new one.

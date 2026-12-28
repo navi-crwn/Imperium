@@ -434,13 +434,15 @@ func (a *App) itemAction(w http.ResponseWriter, r *http.Request) {
 			rev, fields = markUndo(ap.Slug, warning, was)
 		}
 	}
-	err := a.call(r.Context(), s, ap, "POST", "/content/"+url.PathEscape(typ)+"/"+url.PathEscape(id)+"/actions", map[string]any{"action": action, "reason": sent, "params": params}, nil)
+	var out any // an app may answer with anything; only a takedown says something worth keeping
+	err := a.call(r.Context(), s, ap, "POST", "/content/"+url.PathEscape(typ)+"/"+url.PathEscape(id)+"/actions", map[string]any{"action": action, "reason": sent, "params": params}, &out)
 	detail["error"] = errString(err)
+	noteTakedown(detail, out)
 	a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: typ + "." + action, Target: id, Detail: detail, OK: err == nil})
 	if err != nil {
 		a.flashFail(w, r, ap.Name, err, "/apps/"+ap.Slug+"/content/"+url.PathEscape(typ)+"/"+url.PathEscape(id))
 	} else {
-		a.flash(w, a.Tr(r, "action.done"))
+		a.flash(w, a.doneText(r, a.Tr(r, "action.done"), str(detail["original"])))
 		if !a.undoDone(w, r) && rev != "" && contains(ct.Actions, rev) {
 			a.offerUndo(w, r, r.URL.Path, action, rev, reason, fields)
 		}
@@ -502,13 +504,15 @@ func (a *App) reportAction(w http.ResponseWriter, r *http.Request) {
 		path = "/reports/" + url.PathEscape(kind) + "/" + url.PathEscape(id) + "/actions"
 	}
 	reason := strings.TrimSpace(r.FormValue("reason"))
-	err := a.call(r.Context(), s, ap, "POST", path, map[string]any{"action": action, "reason": reason}, nil)
-	a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: "report." + action, Target: kind + ":" + id,
-		Detail: map[string]any{"reason": reason, "error": errString(err)}, OK: err == nil})
+	var out any
+	err := a.call(r.Context(), s, ap, "POST", path, map[string]any{"action": action, "reason": reason}, &out)
+	detail := map[string]any{"reason": reason, "error": errString(err)}
+	noteTakedown(detail, out)
+	a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: "report." + action, Target: kind + ":" + id, Detail: detail, OK: err == nil})
 	if err != nil {
 		a.flashFail(w, r, ap.Name, err, back)
 	} else {
-		a.flash(w, a.Tr(r, "action.done"))
+		a.flash(w, a.doneText(r, a.Tr(r, "action.done"), str(detail["original"])))
 		if !a.undoDone(w, r) && reportReopen(m, kind, action) {
 			a.offerUndo(w, r, r.URL.Path, action, "reopen", reason, [][2]string{{"kind", kind}, {"next", r.FormValue("next")}})
 		}
@@ -617,10 +621,13 @@ func (a *App) reportsBulkAction(w http.ResponseWriter, r *http.Request) {
 		if kind == "flag" || kind == "report" {
 			path = "/reports/" + url.PathEscape(kind) + "/" + url.PathEscape(id) + "/actions"
 		}
-		err := a.call(r.Context(), s, ap, "POST", path, map[string]any{"action": action, "reason": reason}, nil)
-		a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: "report." + action, Target: kind + ":" + id,
-			Detail: map[string]any{"reason": reason, "bulk": true, "error": errString(err)}, OK: err == nil})
+		var out any
+		err := a.call(r.Context(), s, ap, "POST", path, map[string]any{"action": action, "reason": reason}, &out)
+		detail := map[string]any{"reason": reason, "bulk": true, "error": errString(err)}
+		noteTakedown(detail, out)
+		a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: "report." + action, Target: kind + ":" + id, Detail: detail, OK: err == nil})
 		run.sent(err)
+		run.original(str(detail["original"]))
 	}
 	a.bulkSummary(w, r, run, ap.Slug, "report."+action, back)
 	http.Redirect(w, r, back, http.StatusFound)
@@ -715,10 +722,13 @@ func (a *App) contentBulkAction(w http.ResponseWriter, r *http.Request) {
 		if !run.next(id) {
 			continue
 		}
-		err := a.call(r.Context(), s, ap, "POST", "/content/"+url.PathEscape(typ)+"/"+url.PathEscape(id)+"/actions", map[string]any{"action": action, "reason": reason, "params": map[string]any{}}, nil)
-		a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: typ + "." + action, Target: id,
-			Detail: map[string]any{"reason": reason, "bulk": true, "error": errString(err)}, OK: err == nil})
+		var out any
+		err := a.call(r.Context(), s, ap, "POST", "/content/"+url.PathEscape(typ)+"/"+url.PathEscape(id)+"/actions", map[string]any{"action": action, "reason": reason, "params": map[string]any{}}, &out)
+		detail := map[string]any{"reason": reason, "bulk": true, "error": errString(err)}
+		noteTakedown(detail, out)
+		a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: typ + "." + action, Target: id, Detail: detail, OK: err == nil})
 		run.sent(err)
+		run.original(str(detail["original"]))
 	}
 	a.bulkSummary(w, r, run, ap.Slug, typ+"."+action, back)
 	http.Redirect(w, r, back, http.StatusFound)
