@@ -510,6 +510,15 @@ func keySection(l, title string, list []map[string]any) uiSection {
 					can = append(can, str(x))
 				}
 			}
+			// HOP ID lets a key without permissions, or with "*", do everything except images, which a key must name.
+			if len(can) == 0 {
+				can = []string{"*"}
+			}
+			for i := range can {
+				if can[i] == "*" {
+					can[i] = tl(l, "keys.all")
+				}
+			}
 			row = append(row, txt(strings.Join(can, ", ")))
 		}
 		row = append(row, when(k["last_used_at"]), when(k["created_at"]))

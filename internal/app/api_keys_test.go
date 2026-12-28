@@ -125,3 +125,18 @@ func TestMenuLeavesOutPagesTheAppDoesNotHave(t *testing.T) {
 		t.Error("the links go missing while nobody knows what the app has")
 	}
 }
+
+// A key made before permissions existed names none, and HOP ID lets it do everything with links and bio pages. An empty
+// cell would read as a key that may do nothing.
+func TestKeyWithoutPermissionsSaysWhatItMayDo(t *testing.T) {
+	for name, scopes := range map[string]string{"none": `null`, "empty": `[]`, "star": `["*"]`} {
+		e := newAnnEnv(t, "owner")
+		e.hop.member = func(sub string) (int, string) {
+			return 200, `{"ok":true,"data":{"profile":{"sub":"` + sub + `","username":"rani","status":"active"},"counts":{"api_tokens":1},"roles":[],
+				"tokens":[{"id":"1","name":"old script","service":null,"scopes":` + scopes + `,"expires_at":null,"last_used_at":null,"created_at":"2026-01-01T00:00:00Z"}]}}`
+		}
+		if _, page := e.get(t, "/users/28?tab=sessions"); !strings.Contains(page, "All links and bio pages") {
+			t.Errorf("%s: the page does not say what the key may do", name)
+		}
+	}
+}

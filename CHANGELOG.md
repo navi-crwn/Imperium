@@ -5,7 +5,7 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
-- **A person, API keys.** The Profile tab counts the person's API keys, and the Sessions tab lists them with what each may do, when it was last used and when it expires, as far as HOP ID sends it. Keys an app made for itself, such as BioHop's key for shortening links, have their own list and are not counted with the person's.
+- **A person, API keys.** The Profile tab counts the person's API keys, and the Sessions tab lists them with what each may do, when it was last used and when it expires, as far as HOP ID sends it. Keys an app made for itself, such as BioHop's key for shortening links, have their own list and are not counted with the person's. An older key without chosen permissions says "All links and bio pages".
 - **Today and Apps, stopped background jobs.** When an app answers but its queue has stopped, its tile says so and Today lists it. E-mail, messages between apps and account deletions wait in that queue. Telegram gets one message after two checks in a row and one when the jobs run again. Apps that do not report a queue are left out.
 - **Error pages.** A page that could not reach an app has a Try again button.
 
