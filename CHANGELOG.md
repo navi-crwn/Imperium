@@ -4,6 +4,8 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-29 - Actions from the apps, and backups that speak up
+
 ### Added
 - **A person, PixelHop account.** The Content tab has an Actions menu next to PixelHop: send a warning, change the storage limit, lock, suspend, sign out, delete API keys, or delete the PixelHop account with all its files. The dialog says how much the person loses, and deleting asks you to type the name. Warnings, storage limits, locks and suspensions can be undone.
 - **A person, NoteHop account.** The same menu next to NoteHop: sign out, delete all notes, reset the vault, or delete the NoteHop account. Reset vault destroys the encrypted notes for good, so use it only when the vault key is lost. The dialog says how many notes go and how many stay.
