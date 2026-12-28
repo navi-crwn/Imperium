@@ -318,3 +318,16 @@ func TestListTabsWrapOnAPhone(t *testing.T) {
 		t.Errorf(".seg {%s} can be wider than the screen", rule)
 	}
 }
+
+// Names of fields are whole phrases in some languages; on a phone they wrap, or the page is wider than the screen.
+func TestFieldNamesWrapOnAPhone(t *testing.T) {
+	css, err := fs.ReadFile(webfs.FS, "web/static/app.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"@media (max-width:720px) { .kv-table th { width:45%; overflow-wrap:anywhere;", ".kv table.tight th { width:55%; white-space:normal; overflow-wrap:anywhere;"} {
+		if !strings.Contains(string(css), want) {
+			t.Errorf("app.css lacks %q", want)
+		}
+	}
+}

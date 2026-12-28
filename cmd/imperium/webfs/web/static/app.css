@@ -396,6 +396,7 @@ form.sect, form.sect:first-of-type { border-top:0; padding-top:0; }
 .kv-table { width:auto; min-width:min(100%, 36rem); }
 .kv-table th { width:12rem; color:var(--muted); text-transform:none; letter-spacing:0; font-size:14px; font-weight:500; }
 .kv-table td { overflow-wrap:anywhere; }
+@media (max-width:720px) { .kv-table th { width:45%; overflow-wrap:anywhere; hyphens:auto; } .kv table.tight th { width:55%; white-space:normal; overflow-wrap:anywhere; hyphens:auto; } .kv table.tight td { overflow-wrap:anywhere; } }
 .g1 { grid-template-columns:minmax(0, 1fr); }
 .thumb.sm { width:28px; height:28px; display:inline-block; vertical-align:middle; border-radius:6px; margin-inline-end:6px; }
 /* Tabs and the segmented switch between kinds. */
