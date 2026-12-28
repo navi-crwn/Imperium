@@ -1,5 +1,7 @@
 # HOP Imperium: analisis sebelum membangun
 
+> Catatan dari Oktober 2026, sebelum Imperium dibangun. Isinya tidak diperbarui lagi; keadaan sekarang ada di [README](../README.id.md).
+
 Dokumen 1 dari 3. Lihat juga `01-FITUR.md` (daftar fitur lengkap) dan `02-PLANNING.md` (urutan pengerjaan).
 
 ## 1. Situasi sekarang

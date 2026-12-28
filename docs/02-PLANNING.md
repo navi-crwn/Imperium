@@ -1,5 +1,7 @@
 # HOP Imperium: planning
 
+> Rencana dan catatan pengerjaan dari Oktober 2026. Isinya tidak diperbarui lagi; keadaan sekarang ada di [README](../README.id.md) dan [CHANGELOG](../CHANGELOG.md). Pengaturan SEO LinkHop yang disebut di bawah tidak ada di Imperium.
+
 Dokumen 3 dari 3. Urutan pengerjaan, repo, dan apa yang dipensiunkan di tiap tahap. Nomor fitur merujuk `01-FITUR.md`.
 
 ## Prinsip

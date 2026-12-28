@@ -1,5 +1,7 @@
 # Inventaris admin NoteHop
 
+> Potret panel admin lama pada 27 Oktober 2026, sebelum pindah ke Imperium. Isinya tidak diperbarui lagi.
+
 Read-only, 2026-10-27, repo `~/notehop/repo` (89df118 = binary live). Tidak ada paket `internal/config`; env dibaca di `cmd/notehop/main.go:120-142`.
 
 ## Mekanisme admin sekarang

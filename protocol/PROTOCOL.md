@@ -1,8 +1,8 @@
-# HOP App Protocol v1 (draft Tahap 0)
+# HOP App Protocol v1
 
-Kontrak antara **Imperium** (pusat kendali) dan setiap aplikasi keluarga HOP (LinkHop, PixelHop, NoteHop, FileHop, PayHop, RemoteHop, …). Aplikasi yang memenuhi kontrak ini otomatis muncul di Imperium tanpa kode khusus di sisi Imperium. Akun tetap dimiliki **HOP ID** (hel.ink); Imperium tidak pernah membuka database aplikasi lain.
+Kontrak antara **Imperium** (pusat kendali) dan setiap aplikasi keluarga HOP (LinkHop, BioHop, PixelHop, NoteHop, FileHop, PayHop). Aplikasi yang memenuhi kontrak ini muncul di Imperium lewat manifest-nya. Akun tetap dimiliki **HOP ID** (hel.ink); Imperium tidak pernah membuka database aplikasi lain.
 
-Status: draft, sisi HOP ID (hel.ink) sudah diimplementasikan di branch `hop-id` (Tahap 1). Berubah sampai Tahap 3 selesai; setelah itu versi dibekukan dan perubahan hanya lewat `X-HOP-Version` baru.
+Status: dipakai oleh HOP ID dan semua aplikasi di atas.
 
 ## 1. Pihak dan arah panggilan
 
@@ -22,13 +22,13 @@ Semua panggilan server-ke-server memakai pola yang sudah ada di `PixelHopAccount
 X-HOP-App:       <slug aplikasi pemanggil>      (mis. "imperium", "helink")
 X-HOP-Timestamp: <unix detik>
 X-HOP-Nonce:     <16+ byte base64url acak>
-X-HOP-Actor:     <hop user id admin yang memicu, atau "system">
+X-HOP-Actor:     <"<hop user id>:<username>" admin yang memicu, "<hop user id>", atau "system">
 X-HOP-Signature: base64url( HMAC-SHA256( secret, "hop1|" + app + "|" + ts + "|" + nonce + "|" + METHOD + "|" + PATH + "|" + sha256hex(body) ) )
 ```
 
 - `PATH` = target permintaan **termasuk query string** (`/api/hop/profiles?ids=1,2`), tanpa host. Body kosong → sha256 dari string kosong.
-- `secret` = secret milik **aplikasi yang terdaftar** di registry HOP ID (32+ karakter), yaitu pihak yang bukan HOP ID: aplikasi → HOP ID ditandatangani dengan secret aplikasi itu sendiri (`X-HOP-App` = slug-nya); HOP ID → aplikasi (webhook) dan Imperium → aplikasi dengan secret aplikasi tujuan (`X-HOP-App` = `helink` / `imperium`). Imperium menyimpan salinan semua secret (terenkripsi).
-- Implementasi acuan: `app/Support/HopSignature.php` di repo linkhop (sign + verify + nonce sekali pakai).
+- `secret` = secret milik **aplikasi yang terdaftar** di registry HOP ID (32+ karakter), yaitu pihak yang bukan HOP ID: aplikasi → HOP ID ditandatangani dengan secret aplikasi itu sendiri (`X-HOP-App` = slug-nya); HOP ID → aplikasi (webhook) dan Imperium → aplikasi dengan secret aplikasi tujuan (`X-HOP-App` = `helink` / `imperium`). Imperium menyimpan salinan secret itu di databasenya tanpa enkripsi, jadi berkas database dan salinannya harus dijaga seperti secret. LinkHop dan BioHop dipanggil di bawah `/api/hop` dan ditandatangani dengan secret Imperium sendiri, seperti HOP ID.
+- Implementasi acuan: `app/Support/HopSignature.php` di repo HEL.ink dan LinkHop (sign + verify + nonce sekali pakai).
 - Umur maksimum 120 detik; nonce disimpan sampai kedaluwarsa (anti-replay).
 - Rotasi: registry menyimpan `secret` dan `secret_prev` + `prev_until`; penerima mencoba keduanya selama masa transisi.
 - Jawaban error tanda tangan: `401 {"error":"bad_signature"|"stale_request"|"replay"}`; secret belum dikonfigurasi: `404 {"error":"not_configured"}`.
@@ -42,7 +42,9 @@ X-HOP-Signature: base64url( HMAC-SHA256( secret, "hop1|" + app + "|" + ts + "|" 
 
 Semua waktu ISO-8601 UTC. Id user selalu **HOP ID** (string `sub` dari tiket), bukan id lokal aplikasi. Aplikasi boleh menyertakan `local_id`.
 
-## 4. Endpoint wajib (`/hop/*`, hanya bisa diakses dengan tanda tangan)
+## 4. Endpoint (`/hop/*`, hanya bisa diakses dengan tanda tangan)
+
+Wajib untuk setiap aplikasi: `health`, `manifest`, `stats`, `users/{hop_id}` dan aksinya, serta `POST /hop/events` (bagian 6). FileHop dan PayHop hanya punya itu. `content`, `reports` dan `settings` ada bila aplikasinya punya konten, laporan atau pengaturan; Imperium hanya menampilkan halaman yang disebut manifest. `search`, `metrics` dan `audit` boleh ada, tetapi Imperium tidak memanggilnya: pencarian memakai `content?q=`.
 
 | Endpoint | Jawaban |
 |---|---|
@@ -50,7 +52,7 @@ Semua waktu ISO-8601 UTC. Id user selalu **HOP ID** (string `sub` dari tiket), b
 | `GET /hop/manifest` | Deskripsi diri: `{app, name, icon, base_url, capabilities: [...], content_types: [...], settings_schema: [...], actions: {...}}`. Imperium merender UI dari sini. `actions.user` berisi aksi akun yang benar-benar didukung. Nama aksi yang tidak dikenal versi Imperium itu tidak ditampilkan, dan untuk konten dan akun juga ditolak server; namanya dicatat di log. |
 | `GET /hop/stats?since=&until=&step=day` | `{kpi: {users, content, active_today, …}, series: {<kpi>: [[ts, n], …]}}` |
 | `GET /hop/users/{hop_id}` | Ringkasan user di aplikasi ini: status lokal, kuota, jumlah konten, sesi aktif, api keys, webhooks, catatan admin, `last_seen` |
-| `POST /hop/users/{hop_id}/actions` | `{action, reason, params}`; action wajib: `suspend`, `lock`, `activate`, `revoke_sessions`, `revoke_keys`, `warn`, `set_quota`, `purge` (hapus semua data user di aplikasi ini), `export` (kembalikan URL unduhan sementara) |
+| `POST /hop/users/{hop_id}/actions` | `{action, reason, params}`. Aksi yang didukung disebut di `actions.user` pada manifest; FileHop misalnya hanya punya `revoke_sessions`. Nama yang dikenal: `suspend`, `lock`, `activate`, `revoke_sessions`, `revoke_keys`, `warn`, `set_quota`, `purge` (hapus semua data user di aplikasi ini), `delete_notes` dan `reset_vault` (NoteHop) |
 | `GET /hop/users?q=&cursor=&limit=` | Opsional: daftar semua akun di aplikasi ini, termasuk yang tidak punya HOP ID. Baris sama dengan `GET /hop/users/{hop_id}` ditambah `id`: HOP ID, atau `local:<n>` untuk akun yang hanya ada di aplikasi ini (`sub` kosong). `local:<n>` juga berlaku di dua alamat di atas dan di `owner=`. Imperium menampilkan tab People bila manifest memuat kapabilitas `user_list` (NoteHop selalu). |
 | `POST /hop/profile` | Terima profil terbaru `{hop_id, username, name, bio, website, avatar_url, locale, show_owner, roles, status, profile_version}`; idempoten; aplikasi menyimpan salinan |
 | `GET /hop/content?type=&q=&owner=&status=&cursor=&limit=` | Daftar konten generik: `[{id, type, title, owner, status, created, size, url, flags, preview}]`. `type` dari manifest (mis. `link`, `bio`, `image`, `album`, `note`) |
@@ -71,11 +73,11 @@ Dideklarasikan di `manifest.capabilities`, dengan endpoint di bawah `/hop/x/<nam
 
 ## 6. Webhook dari HOP ID ke aplikasi
 
-`POST <base_url>/hop/events`, ditandatangani sama (app = `helink`). Body `{id, type, at, data}`. Tipe: `profile.updated`, `account.status` (`active|locked|suspended|banned`), `account.deleted` (aplikasi wajib purge dan menjawab `{purged: true, counts: {...}}` secepatnya atau lewat job), `session.revoked`, `app.secret_rotated`. Retry eksponensial sampai 24 jam; aplikasi harus idempoten berdasarkan `id`.
+`POST <base_url>/hop/events`, ditandatangani sama (app = `helink`). Body `{id, type, at, data}`. Tipe: `profile.updated`, `account.status` (`active|locked|suspended|banned`), `account.deleted` (aplikasi wajib purge dan menjawab `{purged: true, counts: {...}}` secepatnya atau lewat job), `session.revoked`, `api_tokens.revoked` (HOP ID yang lebih baru dari 1.7.0), `app.secret_rotated` (disediakan, HOP ID belum mengirimnya). HOP ID mencoba delapan kali dalam waktu sekitar delapan jam dengan jeda yang makin panjang. Penghapusan, penangguhan dan pencabutan kunci API yang tetap gagal dikirim ulang setiap hari (juga di HOP ID yang lebih baru dari 1.7.0). Aplikasi harus idempoten berdasarkan `id`.
 
 ## 7. Tiket SSO v2 (perubahan dari v1)
 
-Tambahan klaim: `username`, `roles` (`["owner"]`, `["admin"]`, `["moderator"]`, `["app:pixelhop"]`), `profile_version`, `verified`, `mfa` (bool), `v: 2`. `aud` wajib dan harus sama dengan slug aplikasi. Aplikasi memakai `roles` untuk promosi **dan** demosi admin lokal; `admin` lama tetap dikirim selama transisi.
+Tambahan klaim: `username`, `roles` (`["owner"]`, `["admin"]`, `["moderator"]`, `["admin:pixelhop"]`), `profile_version`, `verified`, `mfa` (bool), `v: 2`. `aud` wajib dan harus sama dengan slug aplikasi. Aplikasi memakai `roles` untuk promosi **dan** demosi admin lokal; `admin` lama tetap dikirim selama transisi.
 
 ## 8. Aturan untuk aplikasi zero-knowledge
 
@@ -83,13 +85,12 @@ Endpoint konten hanya mengembalikan metadata; `preview` kosong untuk konten tere
 
 ## 9. Implementasi
 
-- Paket Go `hopproto` (repo imperium): tanda tangan + verifikasi, tipe jawaban, klien, server middleware; dipakai PixelHop, NoteHop, RemoteHop, Imperium.
-- Stub PHP `Hop\Signature` untuk LinkHop (Laravel), di repo linkhop.
-- Vektor uji bersama di `protocol/testvectors.json` supaya dua implementasi menghasilkan tanda tangan identik.
+- Go: `internal/hopproto` di repo ini (tanda tangan, verifikasi, tiket SSO, klien). PixelHop, NoteHop, FileHop dan PayHop punya implementasi sendiri di `internal/hop`.
+- PHP: `app/Support/HopSignature.php` di repo HEL.ink, LinkHop dan BioHop.
 
 ## 10. Aplikasi → Imperium: `POST /hop/notify`
 
-Satu-satunya panggilan yang arahnya dari aplikasi ke Imperium. Dipakai aplikasi untuk melaporkan HTTP 500 yang baru saja ia sajikan, dan oleh LinkHop untuk mengirim ringkasan harian link tamu; Imperium mengelompokkan laporan yang sama dan menampilkannya di halaman **Notifications** (badge jumlah kelompok baru). Tipe lain (backup gagal, disk penuh) memakai amplop yang sama nanti; saat ini yang diterima adalah `error.500` dan `guest.digest`.
+Satu-satunya panggilan yang arahnya dari aplikasi ke Imperium. Dipakai aplikasi untuk melaporkan HTTP 500 yang baru saja ia sajikan, dan oleh LinkHop untuk mengirim ringkasan harian link tamu; Imperium mengelompokkan laporan yang sama dan menampilkannya di halaman **Problems** (badge jumlah kelompok baru). Tipe lain (backup gagal, disk penuh) memakai amplop yang sama nanti; saat ini yang diterima adalah `error.500` dan `guest.digest`.
 
 ### Alamat dan pembatasan
 
@@ -187,7 +188,7 @@ Dikirim sekali sehari oleh `links:guest-digest` (06:00) bila `HOP_NOTIFY_URL` di
 
 Domain: huruf kecil `a-z`, angka, titik dan tanda hubung saja, minimal satu titik, label maksimum 63 karakter, seluruhnya maksimum 253 (`xn--` boleh). Skema, path, port, `@`, huruf besar dan alamat IP ditolak. Nilai khusus `?` diterima: placeholder LinkHop untuk link yang alamatnya tidak punya host; di halaman tampil sebagai "tanpa domain". Angka pecahan atau string di field angka ditolak (`422 bad_payload`, pesan menyebut nama field, tidak pernah nilainya).
 
-Pengelompokan: sidik jari = `sha256(app | env | type | tanggal)` dengan tanggal = hari UTC dari `at`. Jadi satu kelompok per aplikasi per hari: kirim ulang `id` yang sama = `duplicate:true`; `id` baru di hari yang sama menambah hitungan kelompok dan menggantikan sampelnya; hari baru = kelompok baru (`new`). Digest **tidak** memicu Telegram (bukan kegagalan); ia tampil di badge Notifications, lalu di-ack/resolve/mute seperti kelompok lain. Halaman detail menampilkan angka-angkanya dan tabel domain dengan jumlah, lonjakan ditandai.
+Pengelompokan: sidik jari = `sha256(app | env | type | tanggal)` dengan tanggal = hari UTC dari `at`. Jadi satu kelompok per aplikasi per hari: kirim ulang `id` yang sama = `duplicate:true`; `id` baru di hari yang sama menambah hitungan kelompok dan menggantikan sampelnya; hari baru = kelompok baru (`new`). Digest **tidak** memicu Telegram (bukan kegagalan); ia tampil di badge Problems, lalu di-ack/resolve/mute seperti kelompok lain. Halaman detail menampilkan angka-angkanya dan tabel domain dengan jumlah, lonjakan ditandai.
 
 ### Jawaban
 

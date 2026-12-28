@@ -35,7 +35,7 @@ type Config struct {
 	RequireMFA     bool
 	TrustProxy     bool
 	Secure         bool
-	Lang           string // UI language: id or en (default en)
+	Lang           string // language of a reader without a hop_lang cookie, one of the nine (default en)
 	AllowedCIDR    []string
 	// Aliases hide the owner's real identity on every screen, audit row and
 	// alert: "your_username=superadmin,you@example.com=superadmin" (key = username or email).

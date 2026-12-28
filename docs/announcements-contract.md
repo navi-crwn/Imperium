@@ -1,6 +1,6 @@
 # Hub admin API for announcements: contract
 
-Status: implemented in HOP ID (`navi-crwn/HEL.ink`, branch `fix/sign-in-and-sign-out-speed`, e10e368) and aligned with it later (see "As built in HOP ID" at the end). Imperium implements the client side; `scripts/fakehop` and `internal/fakehub` implement this contract so the
+Status: in use. HOP ID (`navi-crwn/HEL.ink`) answers these calls and Imperium makes them; the last section lists the details that came later. `scripts/fakehop` and `internal/fakehub` implement this contract so the
 pages are tested without HOP ID. HOP ID (`navi-crwn/HEL.ink`) has to answer exactly like `internal/fakehub`.
 
 It follows HOP ID's existing admin API for users (`app/Http/Controllers/Api/HopAdminController.php`): same prefix,

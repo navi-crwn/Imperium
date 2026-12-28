@@ -194,7 +194,7 @@ func laravelApp(hub bool) http.Handler {
 		}
 		ok(w, map[string]any{"app": "linkhop", "name": "LinkHop", "icon": "link", "capabilities": []string{"admin_api", "account_server", "reports", "settings", "search", "metrics"},
 			"content_types": []map[string]any{{"type": "link", "label": "Links", "actions": []string{"disable", "enable", "delete", "transfer", "rescan"}}, {"type": "bio", "label": "Bio pages", "actions": []string{"unpublish", "publish", "delete", "transfer"}}},
-			"extensions":    []string{"ip", "domains", "queue"}, "settings_schema": []map[string]any{{"key": "seo.site_title", "type": "string"}}})
+			"extensions":    []string{"ip", "domains", "queue"}, "settings_schema": []map[string]any{{"key": "alerts.server_error_email", "type": "string"}}})
 	})
 	s("GET /api/hop/stats", func(w http.ResponseWriter, r *http.Request) {
 		if hub {
@@ -298,7 +298,7 @@ func laravelApp(hub bool) http.Handler {
 			ok(w, bulkSettings())
 			return
 		}
-		ok(w, []map[string]any{{"key": "seo.site_title", "type": "string", "value": "LinkHop", "description": "Site & SEO: site title"}, {"key": "turnstile", "type": "bool", "value": true, "readonly": true, "description": "Cloudflare Turnstile"}})
+		ok(w, []map[string]any{{"key": "alerts.server_error_email", "type": "string", "value": "ops@example.test", "description": "Email for server errors (500), at most one per kind of error per hour. Empty on an own install: no mail"}, {"key": "turnstile", "type": "bool", "value": true, "readonly": true, "description": "Cloudflare Turnstile"}})
 	})
 	s("GET /api/hop/x/ip", func(w http.ResponseWriter, r *http.Request) {
 		ok(w, map[string]any{"bans": []map[string]any{{"id": 1, "ip": "203.0.113.9", "reason": "spam burst", "expires_at": nil, "created_at": day(3) + "T00:00:00Z"}},
