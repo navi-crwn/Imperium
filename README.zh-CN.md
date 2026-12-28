@@ -72,7 +72,7 @@ Imperium 所需的一切都在公开仓库中：不需要私有仓库、令牌�
 - 中心服务（头像、反馈图片）、LinkHop 和 BioHop 的上传文件，以及 PixelHop 的图片
 - 每个应用的 `.env` 文件（用 GnuPG 加密），以及服务器的 nginx、systemd 和 cron 设置
 
-归档在服务器上保留 14 天。如果配置了 [restic](https://restic.net) 仓库，每个归档还会发送到服务器之外，在那里保留 14 份每日、8 份每周和 12 份每月副本。备份中断或缺少内容时，Imperium 的 Telegram 聊天会收到一条消息。`hop-restore.sh verify <文件夹>` 检查归档而不做任何改动，`hop-restore.sh apply <文件夹>` 则进行恢复。
+归档在服务器上保留 14 天。如果配置了 [restic](https://restic.net) 仓库，每个归档还会发送到服务器之外，在那里保留 14 份每日、8 份每周和 12 份每月副本。备份中断或缺少内容时，Imperium 的 Telegram 聊天会收到一条消息。`hop-restore.sh verify <文件夹>` 检查归档而不做任何改动，`hop-restore.sh apply <文件夹>` 则进行恢复。各应用的代码和程序须先放到新服务器上；`apply` 会在停止任何服务之前检查这一点。某一部分失败不会影响其他部分。最后会列出已恢复的内容、未恢复的内容、已停止的服务以及下一步要输入的命令。只有全部恢复时，退出码才是 0。
 
 这些脚本使用 hel.ink 服务器上的文件夹，请把路径改成你自己的。只有存在 `~/.config/hop/backup-passphrase` 时才会加密 `.env` 文件；没有它时脚本会发出警告。数据库副本在服务器上未加密，请不要让他人访问备份文件夹。
 

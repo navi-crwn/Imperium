@@ -28,6 +28,9 @@ carawin ALL=(root) NOPASSWD: /usr/bin/cat /etc/notehop/notehop.env
 carawin ALL=(root) NOPASSWD: /usr/bin/cat /etc/filehop/filehop.env
 carawin ALL=(root) NOPASSWD: /usr/bin/cat /etc/payhop/payhop.env
 carawin ALL=(root) NOPASSWD: /usr/bin/cat /etc/imperium/imperium.env
+# Jadwal cron www-data dan root, hanya dibaca
+carawin ALL=(www-data) NOPASSWD: /usr/bin/crontab -l
+carawin ALL=(root) NOPASSWD: /usr/bin/crontab -l
 # Berkas pribadi (gambar masukan) milik www-data, dibaca sebagai arsip tar
 carawin ALL=(www-data) NOPASSWD: /usr/bin/tar -czf - -C /var/www/helink/hub/storage/app private
 carawin ALL=(www-data) NOPASSWD: /usr/bin/tar -czf - -C /var/www/helink/biohop/storage/app private

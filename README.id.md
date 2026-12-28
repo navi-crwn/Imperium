@@ -72,7 +72,7 @@ Semua yang dibutuhkan Imperium ada di repositori publik: tanpa repositori privat
 - berkas unggahan hub (foto profil, gambar masukan), LinkHop, dan BioHop, serta gambar PixelHop
 - berkas `.env` setiap aplikasi, dienkripsi dengan GnuPG, serta pengaturan nginx, systemd, dan cron di server
 
-Arsip disimpan di server selama 14 hari. Kalau kamu menyiapkan repositori [restic](https://restic.net), setiap arsip juga dikirim ke luar server; di sana disimpan 14 salinan harian, 8 mingguan, dan 12 bulanan. Bila backup berhenti atau ada bagian yang kurang, satu pesan masuk ke chat Telegram Imperium. `hop-restore.sh verify <folder>` memeriksa arsip tanpa mengubah apa pun, dan `hop-restore.sh apply <folder>` memulihkannya.
+Arsip disimpan di server selama 14 hari. Kalau kamu menyiapkan repositori [restic](https://restic.net), setiap arsip juga dikirim ke luar server; di sana disimpan 14 salinan harian, 8 mingguan, dan 12 bulanan. Bila backup berhenti atau ada bagian yang kurang, satu pesan masuk ke chat Telegram Imperium. `hop-restore.sh verify <folder>` memeriksa arsip tanpa mengubah apa pun, dan `hop-restore.sh apply <folder>` memulihkannya. Kode dan program setiap aplikasi harus sudah ada di server baru; `apply` memeriksanya sebelum menghentikan apa pun. Bagian yang gagal tidak menahan bagian lain. Di akhir kamu membaca apa yang sudah pulih, apa yang belum, layanan mana yang berhenti, dan perintah berikutnya. Kode keluarnya 0 hanya kalau semuanya sudah pulih.
 
 Skrip ini memakai folder server hel.ink, jadi ganti path-nya dengan milikmu. Berkas `.env` hanya dienkripsi kalau `~/.config/hop/backup-passphrase` ada; tanpa itu skrip memberi peringatan. Salinan database di server tidak dienkripsi, jadi jangan sampai folder backup bisa dibaca orang lain.
 

@@ -10,6 +10,8 @@
 # Deploy hop-backup-latest.py sebagai sibling skrip ini di checkout yang sama.
 # Helper membutuhkan Python 3.10+; tidak ada dependency tambahan.
 # Rahasia tidak pernah dicetak. Jalankan sebagai user carawin.
+# Tidak ikut arsip: sertifikat, program (biner dan kode aplikasi; versi dan commit-nya tercatat), dan pengaturan cloudflared.
+# Kode keluar: 0 lengkap, 3 selesai tetapi ada yang kurang, selain itu berhenti di tengah.
 set -euo pipefail
 
 OUT_ROOT="${HOP_BACKUP_DIR:-$HOME/backups/hop}"
@@ -22,6 +24,10 @@ while [ $# -gt 0 ]; do
     *) echo "argumen tidak dikenal: $1"; exit 2;;
   esac
 done
+umask 077
+mkdir -p "$OUT_ROOT"
+exec 9>"$OUT_ROOT/.lock"
+flock -n 9 || { echo "hop-backup lain sedang berjalan di $OUT_ROOT; tidak ada yang dikerjakan"; exit 1; }
 
 # Cek sudo credential cache bila tersedia
 sudo -v 2>/dev/null || true
@@ -47,12 +53,15 @@ KEEP_DAYS="${HOP_BACKUP_KEEP_DAYS:-14}"
 
 STAMP=$(date +%Y%m%d-%H%M%S)
 DEST="$OUT_ROOT/hop-$STAMP"
-umask 077
 LOG="$DEST/backup.log"
 say() { printf '%s %s\n' "$(date +%H:%M:%S)" "$*" | tee -a "$LOG"; }
 warn() { say "PERINGATAN: $*"; WARNINGS=$((WARNINGS+1)); PROBLEMS+="- $*"$'\n'; }
-WARNINGS=0; PROBLEMS=""; CNF=""
-env_val() { grep -E "^$2=" "$1" 2>/dev/null | tail -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//'; }
+WARNINGS=0; PROBLEMS=""; CNF=""; ABSENT=""
+# Nilai dari .env seperti yang dibaca aplikasinya: tanpa kutip, dan \" \$ \\ di dalam kutip dua kembali jadi " $ \.
+env_val() { sed -n "s/^$2=//p" "$1" 2>/dev/null | tail -1 | sed -E '/^".*"$/{s/^"//;s/"$//;s/\\(["\\$])/\1/g;b
+};s/^'"'(.*)'"'$/\1/'; }
+# Nilai untuk berkas pengaturan mysql: dalam kutip, supaya # dan spasi di sandi ikut terbaca.
+cnf_val() { local v=${1//\\/\\\\}; case "$v" in *\"*) printf "'%s'" "$v";; *) printf '"%s"' "$v";; esac; }
 
 # Satu pesan Telegram bila backup tidak lengkap atau berhenti, memakai bot dan chat yang sudah diatur untuk Imperium.
 # Token diberikan ke curl lewat stdin supaya tidak terlihat di daftar proses. Tanpa pengaturan itu: diam.
@@ -61,17 +70,17 @@ tell() {
   conf=$(sudo -n /usr/bin/cat "$IMPERIUM_ENV" 2>/dev/null) || { say "Telegram: $IMPERIUM_ENV tidak terbaca, tidak ada pesan"; return 0; }
   conf_val() { printf '%s\n' "$conf" | grep -E "^IMPERIUM_TELEGRAM_$1=" | tail -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' || true; }
   tok=$(conf_val TOKEN); chat=$(conf_val CHAT); thr=$(conf_val THREAD); api=$(conf_val API)
-  [ -n "$tok" ] && [ -n "$chat" ] || return 0
+  [ -n "$tok" ] && [ -n "$chat" ] || { : > "$DEST/dilaporkan"; return 0; }
   printf 'url = "%s/bot%s/sendMessage"\n' "${api:-https://api.telegram.org}" "$tok" \
     | curl -sS -f -o /dev/null -m 20 -K - --data-urlencode "chat_id=$chat" --data-urlencode "text=$1" ${thr:+--data-urlencode "message_thread_id=$thr"} 2>/dev/null \
-    || say "Telegram: pesan tidak terkirim"
+    && : > "$DEST/dilaporkan" || say "Telegram: pesan tidak terkirim"
 }
 finish() {
   local rc=$?
   trap - EXIT; set +e
   [ -z "$CNF" ] || rm -f "$CNF"
   if [ "$rc" != 0 ] && [ "$rc" != 3 ]; then
-    # Berhenti di tengah: jangan tinggalkan rahasia yang belum sempat dienkripsi.
+    # Berhenti di tengah (juga oleh sinyal, misalnya server dimatikan): jangan tinggalkan rahasia yang belum sempat dienkripsi.
     [ ! -s "$PASS_FILE" ] || rm -rf "${DEST:?}/secrets" "${DEST:?}/secrets.tar.gz"
     say "BERHENTI dengan kode $rc, arsip ini tidak lengkap"
     tell "🔴 Backup HOP berhenti sebelum selesai (kode $rc) di $(uname -n). Lihat $LOG dan cron.log"$'\n'"$PROBLEMS"
@@ -81,16 +90,27 @@ finish() {
   exit "$rc"
 }
 trap finish EXIT
+# Tanpa ini $? di finish berisi 0 setelah sinyal, jadi run yang dihentikan terlihat seperti run yang beres.
+trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
 mkdir -p "$DEST"/{linkhop,hub,biohop,pixelhop,notehop,filehop,payhop,imperium,system,secrets}
 
 say "hop-backup v0 -> $DEST"
+
+# Run sebelumnya yang mati mendadak (listrik, kill -9) tidak sempat membereskan rahasianya atau memberi kabar.
+for d in "$OUT_ROOT"/hop-2*/; do
+  d=${d%/}; [ -d "$d" ] && [ "$d" != "$DEST" ] && [ ! -f "$d/MANIFEST.json" ] && [ ! -f "$d/dilaporkan" ] || continue
+  age=$(stat -c %Y "$d")
+  [ ! -s "$PASS_FILE" ] || rm -rf "$d/secrets" "$d/secrets.tar.gz"
+  warn "$(basename "$d") berhenti di tengah tanpa sempat memberi kabar; arsip itu tidak lengkap"
+  : > "$d/dilaporkan"; touch -d "@$age" "$d" # umurnya tetap, supaya retensi di bawah tidak menyimpannya lebih lama
+done
 
 # ---------- LinkHop (hel.ink): MariaDB + storage publik ----------
 if [ -f "$HELINK/.env" ]; then
   say "LinkHop: dump MariaDB"
   CNF=$(mktemp)
   printf '[client]\nuser=%s\npassword=%s\nhost=%s\nport=%s\n' \
-    "$(env_val "$HELINK/.env" DB_USERNAME)" "$(env_val "$HELINK/.env" DB_PASSWORD)" \
+    "$(cnf_val "$(env_val "$HELINK/.env" DB_USERNAME)")" "$(cnf_val "$(env_val "$HELINK/.env" DB_PASSWORD)")" \
     "$(env_val "$HELINK/.env" DB_HOST)" "$(env_val "$HELINK/.env" DB_PORT)" > "$CNF"
   mysqldump --defaults-extra-file="$CNF" --single-transaction --quick --routines --triggers \
     --no-tablespaces "$(env_val "$HELINK/.env" DB_DATABASE)" | gzip > "$DEST/linkhop/db.sql.gz"
@@ -162,7 +182,7 @@ fi
 # lalu dibaca (juga sebagai user layanan, supaya symlink di folder itu tidak membocorkan berkas root) dan dihapus; sudoers (tahap0-sudo.sh) hanya mengizinkan perintah persis ini.
 backup_service() {  # slug db env
   local slug=$1 db=$2 env=$3 tmp="/var/lib/$1/hop-backup.db"
-  [ -f "/usr/local/bin/$slug" ] || return 0
+  [ -f "/usr/local/bin/$slug" ] || { ABSENT="$ABSENT $slug"; return 0; }
   if sudo -n -u "$slug" /usr/bin/sqlite3 "$db" ".backup $tmp" 2>/dev/null \
      && sudo -n -u "$slug" /usr/bin/cat "$tmp" > "$DEST/$slug/$slug.db" 2>/dev/null; then
     say "$slug: salinan SQLite (sqlite3 .backup)"
@@ -181,13 +201,42 @@ backup_service imperium "$IMPERIUM_DB" "$IMPERIUM_ENV"
 # ---------- Sistem ----------
 say "Sistem: nginx, systemd, cron, paket"
 cp -rL /etc/nginx/sites-enabled "$DEST/system/nginx-sites-enabled" 2>/dev/null || warn "nginx sites tidak terbaca" # -L: isinya, bukan tautan ke sites-available
-for u in notehop filehop payhop pixelhop pixelhop-ai pixelhop-rembg linkhop-queue hub-queue biohop-queue imperium hop-agent notehop-backup.timer notehop-backup.service; do
-  systemctl cat "$u" > "$DEST/system/$u.unit" 2>/dev/null || rm -f "$DEST/system/$u.unit"
+for part in conf.d snippets; do # dipakai vhost lewat include; tanpa ini nginx menolak vhost yang dipulihkan
+  [ ! -d "/etc/nginx/$part" ] || cp -rL "/etc/nginx/$part" "$DEST/system/nginx-$part" 2>/dev/null || warn "nginx $part tidak terbaca lengkap"
 done
-crontab -l > "$DEST/system/crontab-$USER.txt" 2>/dev/null || true
+# Unit yang dikenal, ditambah unit apa pun di server ini yang menjalankan salah satu aplikasi (misalnya timer penjadwal).
+UNITS=(notehop.service filehop.service payhop.service imperium.service pixelhop.service pixelhop-ai.service pixelhop-rembg.service
+  linkhop-queue.service hub-queue.service biohop-queue.service queue-worker.service hop-agent.service
+  notehop-backup.service notehop-backup.timer hub-backup.service hub-backup.timer)
+known() { [[ " ${UNITS[*]} " == *" $1 "* ]]; }
+for f in /etc/systemd/system/*.service; do
+  [ -f "$f" ] && ! known "$(basename "$f")" && grep -qE "^Exec.*(/var/www/helink/|$PIXELHOP/|/usr/local/(bin|lib)/(notehop|filehop|payhop|imperium))" "$f" 2>/dev/null || continue
+  UNITS+=("$(basename "$f")")
+done
+for f in /etc/systemd/system/*.timer; do
+  [ -f "$f" ] && ! known "$(basename "$f")" || continue
+  t=$(sed -n 's/^Unit=//p' "$f" 2>/dev/null | tail -1); ! known "${t:-$(basename "$f" .timer).service}" || UNITS+=("$(basename "$f")")
+done
+for u in "${UNITS[@]}"; do
+  f="$DEST/system/${u%.service}.unit"
+  systemctl cat "$u" > "$f" 2>/dev/null && [ -s "$f" ] || { rm -f "$f"; continue; }
+  printf '%s %s %s\n' "$u" "$(systemctl is-enabled "$u" 2>/dev/null || true)" "$(systemctl is-active "$u" 2>/dev/null || true)" >> "$DEST/system/units.txt"
+done
+[ ! -d /usr/local/lib/notehop ] || cp -r /usr/local/lib/notehop "$DEST/system/lib-notehop" 2>/dev/null || warn "/usr/local/lib/notehop tidak terbaca" # skrip milik notehop-backup.service
+for f in /etc/cron.d/*; do
+  grep -qE '/var/www/helink/|/home/carawin/(imperium|apps/pixelhop)/' "$f" 2>/dev/null || continue
+  mkdir -p "$DEST/system/cron.d"; cp "$f" "$DEST/system/cron.d/"
+done
+crontab -l > "$DEST/system/crontab-$USER.txt" 2>/dev/null || rm -f "$DEST/system/crontab-$USER.txt"
+for u in www-data root; do # penjadwal Laravel bisa ada di sini
+  f="$DEST/system/crontab-$u.txt"
+  err=$(LC_ALL=C sudo -n -u "$u" /usr/bin/crontab -l 2>&1 >"$f") && continue
+  rm -f "$f"; case "$err" in *"no crontab for"*) ;; *) [ ! -x /usr/bin/crontab ] || warn "crontab $u tidak tercadangkan (jalankan scripts/tahap0-sudo.sh langkah 1)";; esac
+done
 dpkg --get-selections > "$DEST/system/dpkg-selections.txt" 2>/dev/null || true
 { php -v | head -1; node -v; mariadb --version 2>/dev/null || mysql --version; nginx -v 2>&1; /home/carawin/sdk/go/bin/go version 2>/dev/null; } > "$DEST/system/versions.txt" 2>&1 || true
 cp /home/carawin/.config/pixelhop/backup.env "$DEST/secrets/pixelhop-restic.env" 2>/dev/null || true
+cp "$HOME/.config/hop/backup.env" "$DEST/secrets/hop-restic.env" 2>/dev/null || true
 
 # ---------- Rahasia: enkripsi ----------
 if [ -s "$PASS_FILE" ]; then
@@ -201,7 +250,7 @@ fi
 
 # ---------- Manifest ----------
 say "MANIFEST.json"
-python3 -I - "$DEST" <<'EOF'
+python3 -I - "$DEST" "$ABSENT" "$PROBLEMS" <<'EOF'
 import hashlib, json, os, sys, subprocess, datetime
 d = sys.argv[1]; files = {}
 for root, _, names in os.walk(d):
@@ -225,6 +274,8 @@ m = {"format": "hop-backup/v0", "created": datetime.datetime.now(datetime.UTC).i
               "notehop": {"version": read("notehop/version.txt")},
               "filehop": {"version": read("filehop/version.txt")},
               "payhop": {"version": read("payhop/version.txt")}},
+     "not_installed": sys.argv[2].split(),
+     "problems": [x[2:] for x in sys.argv[3].splitlines() if x.startswith("- ")],
      "files": files}
 json.dump(m, open(os.path.join(d, "MANIFEST.json"), "w"), indent=1)
 EOF
