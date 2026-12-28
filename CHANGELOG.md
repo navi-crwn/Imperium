@@ -4,6 +4,10 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Fixed
+- **Backup, off-site copies.** The nightly backup now removes old off-site snapshots by its own rule: 14 daily, 8 weekly and 12 monthly ones stay. Until now none was ever removed, because each night's folder has a new name and restic counted every folder on its own. The first run after this update deletes all snapshots outside that rule from the off-site storage for good. To see which ones, first run the restic forget line of scripts/hop-backup.sh with --dry-run in place of --prune.
+- **Backup, local folders.** Local backup folders older than 14 days are also cleared when the off-site copy fails. The script used to stop at that point, so old folders piled up for as long as the off-site storage was out of reach. A failed off-site copy is now a warning in the log and the script still ends with code 3.
+
 ## [1.4.0] - 2026-12-27 - One search, one content list and one report queue for every app
 
 Imperium now looks like the rest of the HOP family, names its menu after the jobs you do, and lets you find and act on people and content across all apps from one place.

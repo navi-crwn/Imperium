@@ -177,9 +177,13 @@ if [ "$WITH_REMOTE" = 1 ] && [ -f "$REMOTE_ENV" ]; then
   say "Off-site: restic"
   set -a; . "$REMOTE_ENV"; set +a
   R=${RESTIC_BIN:-/home/carawin/apps/pixelhop/bin/restic}
-  "$R" snapshots >/dev/null 2>&1 || "$R" init
-  "$R" backup --quiet --tag hop "$DEST"
-  "$R" forget --quiet --tag hop --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune
+  # Kegagalan off-site hanya jadi peringatan (kode keluar 3), supaya retensi lokal di bawah tetap jalan dan disk tidak penuh.
+  # --group-by host,tags: bawaannya host,paths, padahal tiap malam foldernya baru (hop-<stamp>), sehingga
+  # setiap snapshot jadi kelompok sendiri dan tidak pernah ada yang dihapus.
+  { "$R" snapshots >/dev/null 2>&1 || "$R" init; } \
+    && "$R" backup --quiet --tag hop "$DEST" \
+    && "$R" forget --quiet --tag hop --group-by host,tags --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune \
+    || warn "Off-site: restic gagal, salinan atau retensi off-site malam ini belum lengkap"
   if OFFSITE_SUMMARY=$("$R" snapshots --tag hop --json 2>/dev/null | python3 -I "$(dirname "$0")/hop-backup-latest.py"); then
     say "Off-site: $OFFSITE_SUMMARY"
   else
@@ -190,7 +194,7 @@ elif [ "$WITH_REMOTE" = 1 ]; then
 fi
 
 # ---------- Retensi lokal ----------
-find "$OUT_ROOT" -maxdepth 1 -name 'hop-2*' -type d -mtime +"$KEEP_DAYS" -exec rm -rf {} + 2>/dev/null || true
+find "$OUT_ROOT" -maxdepth 1 -name 'hop-2*' -type d -mtime +"$KEEP_DAYS" -exec rm -rf {} + || warn "Retensi lokal: ada folder lama di $OUT_ROOT yang tidak bisa dihapus"
 
 say "Selesai. Ukuran: $(du -sh "$DEST" | cut -f1). Peringatan: $WARNINGS"
 [ "$WARNINGS" = 0 ] || exit 3
