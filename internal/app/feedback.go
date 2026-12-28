@@ -639,11 +639,11 @@ func (a *App) fbAction(w http.ResponseWriter, r *http.Request) {
 	}
 	a.fbAudit(r, action, id, rep.App, detail, err)
 	if err != nil {
-		if noAnswer(err) {
-			a.flashFail(w, r, "HOP ID", err, back)
-		} else {
+		if st, _ := hubStatus(err); st == http.StatusNotFound { // the report is gone, or the hub has no inbox
 			_, msg := fbErrText(a.langOf(r), err)
 			a.flashError(w, a.Tr(r, "action.failed")+": "+msg)
+		} else {
+			a.flashFail(w, r, "HOP ID", err, back)
 		}
 		if st, _ := hubStatus(err); st == http.StatusNotFound {
 			back = fbListURL(f)

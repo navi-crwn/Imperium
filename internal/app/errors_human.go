@@ -70,6 +70,49 @@ func failLine(l, app string, err error) string {
 	return msg
 }
 
+// actText is the sentence for an action the named app answered with an error. A code such as "bad_value" says nothing to
+// a reader, so it only stays in the activity log. The reason an app gives in words is added as it is.
+func actText(l, app string, err error) string {
+	var ae *hopproto.APIError
+	if !errors.As(err, &ae) || ae.Status >= 500 { // it answered with a fault, or with something Imperium cannot read
+		return fmt.Sprintf(tl(l, "act.broken"), app)
+	}
+	switch ae.Code {
+	case "no_ip":
+		return tl(l, "act.no_ip")
+	case "owner_protected":
+		return fmt.Sprintf(tl(l, "act.owner"), app)
+	case "protected_account":
+		return tl(l, "err.owner_only")
+	case "bad_signature", "not_configured", "stale", "stale_request", "replay":
+		return fmt.Sprintf(tl(l, "err.h.refused"), app)
+	case "unknown_action", "unknown_type", "unknown_setting":
+		return fmt.Sprintf(tl(l, "act.unknown"), app)
+	case "busy", "rate_limited", "too_many_requests", "too_many":
+		return fmt.Sprintf(tl(l, "act.busy"), app)
+	}
+	key := "act.refused"
+	switch ae.Status {
+	case http.StatusNotFound:
+		return tl(l, "err.h.not_found")
+	case http.StatusUnauthorized:
+		return fmt.Sprintf(tl(l, "err.h.refused"), app)
+	case http.StatusMethodNotAllowed:
+		return fmt.Sprintf(tl(l, "act.unknown"), app)
+	case http.StatusTooManyRequests:
+		return fmt.Sprintf(tl(l, "act.busy"), app)
+	case http.StatusBadRequest, http.StatusUnprocessableEntity:
+		key = "act.value"
+	case http.StatusForbidden:
+		key = "act.forbidden"
+	}
+	msg := fmt.Sprintf(tl(l, key), app)
+	if ae.Message != "" {
+		msg += " (" + ae.Message + ")"
+	}
+	return msg
+}
+
 // fail renders the error page for err: the right status, a sentence, and the raw error for the owner only.
 func (a *App) failApp(w http.ResponseWriter, r *http.Request, title, app string, err error, back string) {
 	st, msg, tech := failText(a.langOf(r), app, err)

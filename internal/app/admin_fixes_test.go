@@ -267,16 +267,16 @@ func TestReadOnlySettingsNoteIsNeutral(t *testing.T) {
 	}
 }
 
-// The item page leaves out what is already shown or empty, keeps the uploader's address for admins, and a
+// The item page leaves out what is already shown or empty (who sees the uploader's address: addresses_test.go), and a
 // local install may show the http previews of apps on the same machine.
-func TestItemPageSkipsDuplicatesEmptiesAndIPForModerators(t *testing.T) {
+func TestItemPageSkipsDuplicatesAndEmpties(t *testing.T) {
 	hop := newFakeHop(t)
 	a, srv := newApp(t, hop)
 	defer srv.Close()
 	it := row{ID: "img1", Type: "image", Title: "cat.jpg", Status: "live", Created: "2026-10-21T10:00:00Z",
 		Extra: map[string]any{"actions": []any{"hide"}, "created": "2026-10-21T10:00:00Z", "note": nil, "tags": []any{}, "uploader_ip": "203.0.113.9", "width": 640.0}}
 	m := &Manifest{ContentTypes: []ContentType{{Type: "image", Actions: []string{"hide"}}}}
-	for role, wantIP := range map[string]bool{"moderator": false, "admin": true} {
+	for _, role := range []string{"moderator", "admin"} {
 		r := httptest.NewRequest("GET", "/apps/pixelhop/content/image/img1", nil)
 		r = r.WithContext(context.WithValue(r.Context(), ctxSession, &db.Session{Sub: "1", Username: "x", Roles: []string{role}}))
 		d := a.itemDetailPage(r, &db.App{Slug: "pixelhop", Name: "PixelHop"}, m, "image", "img1", it, "", true)
@@ -292,9 +292,6 @@ func TestItemPageSkipsDuplicatesEmptiesAndIPForModerators(t *testing.T) {
 		}
 		if strings.Count(all, "Created") > 1 {
 			t.Errorf("%s: Created is listed twice (%s)", role, all)
-		}
-		if got := strings.Contains(all, "Uploader ip") || strings.Contains(all, "IP"); got != wantIP {
-			t.Errorf("%s: uploader IP shown=%v, want %v (%s)", role, got, wantIP, all)
 		}
 	}
 	res, err := http.Get(srv.URL + "/login")

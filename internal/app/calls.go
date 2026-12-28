@@ -186,19 +186,21 @@ func (a *App) flashFail(w http.ResponseWriter, r *http.Request, app string, err 
 		a.flashCheck(w, fmt.Sprintf(a.Tr(r, "act.unsure"), app), check)
 		return
 	}
-	a.flashError(w, a.failedText(a.langOf(r), app, err))
+	msg := a.failedText(a.langOf(r), app, err)
+	var ae *hopproto.APIError
+	if !noAnswer(err) && (!errors.As(err, &ae) || ae.Status >= 500) { // it may have got part of the way
+		a.flashCheck(w, msg, check)
+		return
+	}
+	a.flashError(w, msg)
 }
 
 // failedText is the sentence for an action that did not go through.
 func (a *App) failedText(l, app string, err error) string {
-	var ae *hopproto.APIError
-	switch {
-	case noAnswer(err):
+	if noAnswer(err) {
 		return fmt.Sprintf(tl(l, "act.not_sent"), app)
-	case errors.As(err, &ae) && ae.Status == http.StatusForbidden && ae.Message != "":
-		return tl(l, "action.failed") + ": " + ae.Message // the app says why, "forbidden" does not
 	}
-	return tl(l, "action.failed") + ": " + errString(err)
+	return tl(l, "action.failed") + ": " + actText(l, app, err)
 }
 
 // flashNotSent is for a read that failed before the action: nothing was sent, so nothing changed.

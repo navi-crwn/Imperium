@@ -226,12 +226,12 @@ func TestAnnouncementHubRefusalAndOutageAreShownAndAudited(t *testing.T) {
 	e := newAnnEnv(t, "owner")
 	e.hop.ann.FailWith(&fakehub.ErrSpec{Status: 422, Code: "bad_params", Message: "title is required"})
 	st, _, page := e.post(t, "/announcements", validForm(nil))
-	if st != 422 || !strings.Contains(page, "bad_params: title is required") || !strings.Contains(page, "Maintenance") {
+	if st != 422 || !strings.Contains(page, "HOP ID did not accept what was entered. (title is required)") || !strings.Contains(page, "Maintenance") {
 		t.Errorf("a hub refusal is shown on the form with the input kept: %d", st)
 	}
 	e.hop.ann.FailWith(&fakehub.ErrSpec{Status: 500, Code: "http_500"})
 	st, _, page = e.post(t, "/announcements", validForm(nil))
-	if st != http.StatusBadGateway || !strings.Contains(page, "http_500") {
+	if st != http.StatusBadGateway || !strings.Contains(page, "HOP ID ran into a problem") {
 		t.Errorf("an outage is a 502 with the error: %d", st)
 	}
 	rows, _ := e.a.db.Audits(t.Context(), 0, 10)

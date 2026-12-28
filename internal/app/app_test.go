@@ -537,7 +537,7 @@ func TestHomeUserActionsAudit(t *testing.T) {
 	}
 	// a refused action shows the error and is logged as failed
 	res, _ = c.PostForm(srv.URL+"/users/26/actions", url.Values{"action": {"delete"}, "confirm": {"@rani"}, "ack": {"yes"}, "reason": {"test"}})
-	if b := body(res); !strings.Contains(b, "owner_protected") {
+	if b := body(res); !strings.Contains(b, "HOP ID keeps what belongs to the owner") {
 		t.Fatal("refusal should be shown")
 	}
 	audits, _ := a.db.Audits(t.Context(), 0, 10)
