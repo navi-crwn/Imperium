@@ -88,7 +88,7 @@ Tetap di hel.ink sebagai server akun, diperluas.
 59. **Perbaikan keamanan** [B]: `NOTEHOP_ADMINS` dihapus, diganti peran dari tiket HOP; nama di daftar admin tidak bisa didaftarkan orang lain.
 60. **Pengaturan** [M]: semua env NoteHop + limit hard-coded (1 MB/catatan, 2000 entry, expiry maks, dll.) jadi setting.
 
-## F. Modul Server / Remote (yang Anda sebut "admin remote")
+## F. Modul Server / Remote (yang kamu sebut "admin remote")
 
 Dijalankan lewat **hop-agent**: daemon kecil di VPS (Go) dengan sudoers sempit, dipanggil Imperium lewat socket lokal/Tailscale. Bisa dipasang di VPS lain nanti (multi-server).
 

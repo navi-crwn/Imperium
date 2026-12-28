@@ -148,7 +148,7 @@ elif ask "5) Pasang cloudflared dan tunnel 'imperium' (dikelola lokal) untuk cit
   systemctl enable --now cloudflared && systemctl restart cloudflared && echo "   tunnel OK"
   cat <<'EOF'
    LANGKAH MANUAL (sekali): Cloudflare Zero Trust -> Access -> Applications -> Add application
-   -> Self-hosted -> domain citadel.hel.ink -> Policy "owner": Allow, Include: Emails = email Anda.
+   -> Self-hosted -> domain citadel.hel.ink -> Policy "owner": Allow, Include: Emails = email kamu.
    Tanpa policy ini citadel.hel.ink terbuka untuk siapa pun yang tahu namanya.
 EOF
 fi

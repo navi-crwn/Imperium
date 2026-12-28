@@ -58,7 +58,7 @@ Akun dan profil tetap di hel.ink (diperluas: username global, bio, website). Imp
 1. **Panel lama dipensiunkan, bukan dibiarkan.** Begitu modul Imperium untuk sebuah area selesai (misalnya "users"), route admin lama untuk area itu dihapus dan diarahkan ke Imperium. Tidak ada masa "dua-duanya hidup" lebih dari satu rilis.
 2. **NoteHop zero-knowledge.** Admin tidak akan pernah bisa membaca isi catatan terenkripsi. Imperium hanya bisa melihat metadata (pemilik, ukuran, umur, mode, jumlah lampiran) dan menghapus/takedown. Catatan publik (`encrypted=false`) bisa dibaca.
 3. **Profil global = hel.ink pemilik kebenaran.** Username global satu aturan untuk semua (huruf kecil, angka, titik, strip, garis bawah, 3–30), dicek ke daftar reserved gabungan. Username yang sudah ada di PixelHop dan NoteHop di-backfill ke hel.ink; kalau bentrok, yang lebih dulu dibuat menang dan yang lain diberi tahu untuk memilih ulang.
-4. **Peran.** Mengganti "satu email superadmin" dengan peran: `owner` (Anda), `admin` (semua aplikasi), `moderator` (konten saja), `app:<nama>` (admin satu aplikasi). Disimpan di hel.ink, dikirim di tiket SSO dan di API.
+4. **Peran.** Mengganti "satu email superadmin" dengan peran: `owner` (kamu), `admin` (semua aplikasi), `moderator` (konten saja), `app:<nama>` (admin satu aplikasi). Disimpan di hel.ink, dikirim di tiket SSO dan di API.
 5. **Hak server.** Modul remote (restart, log, backup, nginx) berjalan lewat helper kecil dengan sudoers yang sangat sempit (daftar perintah tetap), bukan shell bebas.
 
 ## 3. Nama subdomain
@@ -80,8 +80,8 @@ Kandidat (semua `*.hel.ink`, satu sertifikat Cloudflare origin sudah menutup wil
 
 **Saran: `imperium.hel.ink` untuk nama resmi**, tetapi nama itu sendiri **bukan** lapisan keamanan. Lapisan keamanannya:
 
-1. **Tailscale-only** (disarankan): nginx vhost `imperium.hel.ink` hanya listen di IP Tailscale VPS (100.x), DNS record di Cloudflare mengarah ke IP Tailscale (bukan proxied). Orang luar tidak dapat apa-apa, bahkan tidak 404. Anda sudah punya tiga perangkat di tailnet.
-2. Alternatif kalau perlu akses dari perangkat tanpa Tailscale: **Cloudflare Access** (Zero Trust) di depan, login Google milik Anda, baru tiba di Imperium.
+1. **Tailscale-only** (disarankan): nginx vhost `imperium.hel.ink` hanya listen di IP Tailscale VPS (100.x), DNS record di Cloudflare mengarah ke IP Tailscale (bukan proxied). Orang luar tidak dapat apa-apa, bahkan tidak 404. Kamu sudah punya tiga perangkat di tailnet.
+2. Alternatif kalau perlu akses dari perangkat tanpa Tailscale: **Cloudflare Access** (Zero Trust) di depan, login Google milikmu, baru tiba di Imperium.
 3. Di dalam Imperium sendiri: login lewat HOP SSO dengan peran `owner/admin`, **wajib 2FA**, passkey (WebAuthn) sebagai opsi, sesi pendek, audit log setiap aksi, IP allowlist tambahan.
 
 Dengan Tailscale-only, nama subdomain boleh apa saja; nama hanya soal rasa.

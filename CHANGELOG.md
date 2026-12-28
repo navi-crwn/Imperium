@@ -78,6 +78,7 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - **A person, on a phone.** Sign-ins and API keys show as cards with the full text. The names and dates used to be cut off.
 - **Foot of the page.** The version reads v1.4.0. It used to read vv1.4.0.
 - **Pages an older app does not have.** Content, Reports, Settings and the pages under More say that the app does not offer them. They used to say that an item had been deleted.
+- **Indonesian, German and Spanish texts.** Every text says kamu, du and tú. A few still used Anda, Sie and usted.
 - **Failed actions.** The message says in your language what happened and names the app. It used to end in a code such as not_found or bad_value. When an app fails halfway, the message links to the page where you can check. The code stays in the activity log.
 - **Error messages.** Pages say in your language what went wrong with an app. Announcements, Feedback, an app's page and a person's page used to show the raw error, and an app's page said "HOP ID could not be reached" when it was the app.
 - **Backup, nginx sites.** The archive holds the contents of the nginx sites. It used to hold only links to them when sites-enabled contains links, so a new server got no sites and the check of the archive failed there.
