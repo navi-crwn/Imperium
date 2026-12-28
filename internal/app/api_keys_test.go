@@ -140,3 +140,12 @@ func TestKeyWithoutPermissionsSaysWhatItMayDo(t *testing.T) {
 		}
 	}
 }
+
+// A release is built with its tag, "v1.4.0"; the foot of the page used to put another v before it.
+func TestFootShowsTheVersionOnce(t *testing.T) {
+	e := newAnnEnv(t, "owner")
+	e.a.cfg.Version = "v1.4.0"
+	if _, page := e.get(t, "/me"); strings.Contains(page, "vv1.4.0") || !strings.Contains(page, "· v1.4.0</footer>") {
+		t.Error("the foot does not show the version as v1.4.0")
+	}
+}

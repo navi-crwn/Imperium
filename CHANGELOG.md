@@ -23,6 +23,7 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - **People, somebody with a role.** An admin no longer gets Suspend, Activate and Delete for a person who holds a role. HOP ID keeps those for the owner, so the buttons could only fail. Signing the person out and revoking API keys still work.
 - **Menu for an admin of one app.** Content and Reports are left out of the menu when the app has neither, as with FileHop and PayHop. The links led to a page that was not found.
 - **A person, on a phone.** Sign-ins and API keys show as cards with the full text. The names and dates used to be cut off.
+- **Foot of the page.** The version reads v1.4.0. It used to read vv1.4.0.
 - **Error messages.** Pages say in your language what went wrong with an app. Announcements, Feedback, an app's page and a person's page used to show the raw error, and an app's page said "HOP ID could not be reached" when it was the app.
 - **Backup, nginx sites.** The archive holds the contents of the nginx sites. It used to hold only links to them when sites-enabled contains links, so a new server got no sites and the check of the archive failed there.
 - **Activity log.** An action is written to the activity log also when the browser was closed before the app answered, and a bulk action goes on to its end. A line that cannot be written goes to the server's log.
