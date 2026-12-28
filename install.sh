@@ -22,7 +22,6 @@ warn() { printf ' %s!%s %s\n' "$Y" "$Z" "$*" >&2; }
 bad()  { printf ' %s✗%s %s\n' "$R" "$Z" "$*" >&2; }
 die()  { bad "$*"; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
-q()    { printf '%q' "$1"; }   # a path or address inside a command that is printed to be copied
 # PHP_BIN: the PHP that runs the hub's artisan, chosen as the hub installer does: PHP_BIN from the
 # environment, else php8.3 when it is installed, else php.
 if [ -z "${PHP_BIN:-}" ]; then if have php8.3; then PHP_BIN=php8.3; else PHP_BIN=php; fi; fi
@@ -119,14 +118,6 @@ free_port() { local p="$1"; while ! port_free "$p"; do p=$((p + 1)); done; echo 
 disk_free_mb() { df -Pm "${1:-.}" 2>/dev/null | awk 'NR==2{print $4}'; }
 version_ge() { [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | sed -n 1p)" = "$2" ]; }  # version_ge HAVE NEED
 open_url() { if have open; then open "$1" >/dev/null 2>&1 || true; elif have xdg-open; then xdg-open "$1" >/dev/null 2>&1 || true; else say "   $1"; fi; }
-
-# old_version ADDR: the version of the Imperium that answers there, nothing when none does. ADDR is IMPERIUM_ADDR.
-answer_at() { case "${1%:*}" in ''|0.0.0.0|'[::]') echo "127.0.0.1:${1##*:}" ;; *) echo "$1" ;; esac; }
-old_version() {
-  local a; have curl || return 0
-  a="$(curl -fsS -m 3 "http://$(answer_at "$1")/healthz" 2>/dev/null)" || return 0
-  case "$a" in *'"app":"imperium"'*'"version":"'*) a="${a#*\"version\":\"}"; printf '%s' "${a%%\"*}" ;; esac
-}
 
 # After a good install: one question, never silent, never repeated, nothing sent anywhere.
 star_prompt() {

@@ -5,8 +5,6 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
-- **Reports.** The queue of all apps shows 50 reports a page; with 400 open reports it was one page of 2 MB. An action the app does not offer for a report is refused instead of sent on.
-- **An address that does not exist** gets a page in your language with a way back, not a bare "404 page not found".
 - **A person, PixelHop account.** The Content tab has an Actions menu next to PixelHop: send a warning, change the storage limit, lock, suspend, sign out, delete API keys, or delete the PixelHop account with all its files. The dialog says how much the person loses, and deleting asks you to type the name. Warnings, storage limits, locks and suspensions can be undone.
 - **A person, NoteHop account.** The same menu next to NoteHop: sign out, delete all notes, reset the vault, or delete the NoteHop account. Reset vault destroys the encrypted notes for good, so use it only when the vault key is lost. The dialog says how many notes go and how many stay.
 - **NoteHop, People.** A list of every NoteHop account, also the ones made in NoteHop itself without a HOP ID, which could not be reached from Imperium before. Each account has a page with its actions. The owner of a note or picture links to it. NoteHop has no way to suspend an account without a HOP ID yet, and the page says so.
@@ -24,6 +22,8 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - **Activity log, search and pages.** Find a line by who, what, the item or the reason. The HOP ID tab finds the lines about one id. Previous and Next lead through the whole log.
 
 ### Changed
+- **Reports.** The queue of all apps shows 50 reports a page; with 400 open reports it was one page of 2 MB. An action the app does not offer for a report is refused instead of sent on.
+- **An address that does not exist** gets a page in your language with a way back, not a bare "404 page not found".
 - **IP addresses.** Only owners and admins see the address of an uploader, a reporter or somebody who signed in. Moderators, support and the admin of one app no longer find it in the technical details, the Sessions tab, the activity log or the list of blocked addresses. An address that somebody typed into a reason reads [IP] for them.
 - **All pages, waiting time.** A page waits about 5 seconds for all apps together, then shows what it has and names the app that could not be read. This used to be up to 15 seconds for each app. An app that did not answer is not asked again for 30 seconds, so the next click does not wait too; Try again asks at once.
 - **Actions, no answer.** When an app does not answer an action in time, the message says that it may have been carried out and links to the page where you can check. The activity log shows "No answer" for it. If nothing was sent, the message says that nothing was changed.
@@ -46,6 +46,7 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - **install.sh and update.sh, comments in .env.** A comment that begins with the name of a setting stays as it is, and the setting itself is changed. The new value used to go in place of the comment, so the old one stayed in use.
 - **install.sh, a database that is not there.** When .env names a database whose disk is not connected, the script stops and says so. It used to make an empty one in its place.
 - **install.sh, options.** An option without its value, such as --port at the end of the line, is named in the message. The script used to end with an error of the shell.
+- **install.sh, port in use.** It also sees a port that a program of another user has, such as Docker, and suggests the next free one.
 - **uninstall.sh without .env.** It takes the program away. It used to end without a word.
 - **Lists on a phone.** The checkbox of a row can be ticked again, so bulk actions work there. The first cell of the row was covering it.
 - **Reports, NoteHop.** Each report names the note and links to it, and the takedown dialog says what is deleted with it. The column was empty before.
