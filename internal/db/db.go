@@ -8,7 +8,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
+	"os"
 	"strings"
 	"time"
 
@@ -71,6 +73,9 @@ CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `
 
 func Open(path string) (*DB, error) {
+	if err := keepPrivate(path); err != nil {
+		return nil, err
+	}
 	d, err := sql.Open("sqlite", path+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)")
 	if err != nil {
 		return nil, err
@@ -85,6 +90,28 @@ func Open(path string) (*DB, error) {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
 	return &DB{DB: d, Limits: DefaultNotifLimits}, nil
+}
+
+// keepPrivate makes the database readable for the account that runs Imperium and nobody else: it holds the secrets that
+// sign every call to HOP ID and the apps. SQLite gives the -wal and -shm files the mode of the database. A file that
+// belongs to somebody else is left as it is.
+func keepPrivate(path string) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
+	if err == nil {
+		return f.Close()
+	}
+	if !errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	for _, name := range []string{path, path + "-wal", path + "-shm"} {
+		if st, err := os.Stat(name); err != nil || st.Mode().Perm()&0o077 == 0 {
+			continue
+		}
+		if err := os.Chmod(name, 0o600); err != nil {
+			log.Printf("db: %s can be read by other accounts on this computer: %v", name, err)
+		}
+	}
+	return nil
 }
 
 // ---- sessions ----

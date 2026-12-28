@@ -368,10 +368,22 @@ hdr "A few questions (press Enter for the suggestion)"
 if [ -f "$SELF_DIR/go.mod" ] && [ -f "$SELF_DIR/cmd/imperium/main.go" ] && [ -z "$DIR" ]; then DIR="$SELF_DIR"; fi
 ask DIR "Install into which folder?" "$HOME/imperium"
 case "$DIR" in "~"*) DIR="$HOME${DIR#\~}" ;; esac
-PORT_SUGGEST="$(free_port "$PORT_DEFAULT")"
+# An Imperium that is already in this folder keeps its port, address and language unless a flag or an answer says otherwise.
+OLD_ADDR=''; OLD_PORT=''; OLD_URL=''; OLD_LANG=''
+if [ -f "$DIR/.env" ]; then
+  OLD_ADDR="$(get_env "$DIR/.env" IMPERIUM_ADDR)"; OLD_ADDR="${OLD_ADDR:-127.0.0.1:8100}"   # the program's own default
+  OLD_PORT="${OLD_ADDR##*:}"; case "$OLD_PORT" in *[!0-9]*) OLD_PORT='' ;; esac
+  OLD_URL="$(get_env "$DIR/.env" IMPERIUM_BASE_URL)"
+  OLD_LANG="$(get_env "$DIR/.env" IMPERIUM_LANG)"; OLD_LANG="${OLD_LANG:-en}"; LANG_UI="${LANG_UI:-$OLD_LANG}"
+fi
+if [ -n "$OLD_PORT" ]; then PORT_SUGGEST="$OLD_PORT"; else PORT_SUGGEST="$(free_port "$PORT_DEFAULT")"; fi
 ask PORT "Port?" "$PORT_SUGGEST"
 case "$PORT" in ''|*[!0-9]*) die "Port must be a number" ;; esac
-if [ -z "$URL" ] && [ -f "$DIR/.env" ]; then URL="$(get_env "$DIR/.env" IMPERIUM_BASE_URL)"; [ -n "$URL" ] && say "  ${D}Keeping the address from the existing .env: $URL${Z}"; fi
+if [ -z "$URL" ] && [ -n "$OLD_URL" ]; then
+  URL="$OLD_URL"
+  case "$URL" in "http://localhost:$OLD_PORT"|"http://127.0.0.1:$OLD_PORT") URL="${URL%:*}:$PORT" ;; esac   # it names the port
+  say "  ${D}Keeping the address from the existing .env: $URL${Z}"
+fi
 ask URL "Address of Imperium (keep it private: a VPN or an access proxy, https:// on a server)?" "http://localhost:$PORT"
 URL="${URL%/}"
 ask DATA "Where should Imperium's database live?" "$DIR/data"
@@ -431,7 +443,7 @@ hub_register   # with the hub on this computer: add Imperium there (a hidden adm
 
 # --- 7. Install --------------------------------------------------------------------
 hdr "Installing"
-[ "$DRY" = 1 ] || mkdir -p "$DATA" bin
+[ "$DRY" = 1 ] || { mkdir -p bin; [ -d "$DATA" ] || (umask 077; mkdir -p "$DATA"); }
 VERSION="$(git describe --tags --always --dirty 2>/dev/null || echo dev)"
 step "Building Imperium $VERSION" env CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o bin/imperium ./cmd/imperium
 
@@ -449,6 +461,12 @@ if [ "$KEEP_ENV" = 0 ] && [ "$DRY" = 0 ]; then
   set_env .env IMPERIUM_SESSION_HOURS 2
   chmod 600 .env
   ok "Wrote .env (private to you; never committed)"
+fi
+if [ "$KEEP_ENV" = 1 ]; then   # what the hub was told above is what the program must use
+  if [ -n "$OLD_PORT" ] && [ "$PORT" != "$OLD_PORT" ]; then set_env .env IMPERIUM_ADDR "${OLD_ADDR%:*}:$PORT"; ok "Port changed from $OLD_PORT to $PORT in .env"; fi
+  if [ "$URL" != "${OLD_URL%/}" ]; then set_env .env IMPERIUM_BASE_URL "$URL"; ok "Address changed to $URL in .env"
+    case "$URL" in https://*) set_env .env IMPERIUM_TRUST_PROXY 1 ;; esac; fi
+  if [ "$LANG_UI" != "$OLD_LANG" ]; then set_env .env IMPERIUM_LANG "$LANG_UI"; ok "Language changed to $LANG_UI in .env"; fi
 fi
 if [ "$DRY" = 0 ]; then
   set_env .env HOP_URL "$HUB_URL"; set_env .env HOP_SSO_CLIENT imperium; set_env .env HOP_SSO_SECRET "$HUB_SECRET"
@@ -468,7 +486,10 @@ exec ./bin/imperium
 START
   chmod +x start.sh
 fi
-if [ "$DRY" = 0 ] && have curl; then
+if [ "$DRY" = 0 ] && ! port_free "$PORT"; then
+  hdr "Self-test"
+  warn "Port $PORT is in use, most likely by the Imperium that is already running, so the new program was not tried. Stop that one and start it again with ./start.sh."
+elif [ "$DRY" = 0 ] && have curl; then
   hdr "Self-test"
   ( set -a; . ./.env; set +a; exec ./bin/imperium ) >/tmp/imperium-selftest.log 2>&1 &
   TESTPID=$!

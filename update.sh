@@ -181,7 +181,7 @@ backup_sqlite() {
   else
     warn "sqlite3 is not installed, so the files are copied as they are. Stop Imperium first if it is running."
     # what was written last may still be in the -wal file, so it belongs to the copy
-    (umask 077; cp -p "$dbf" "$out" && { [ ! -f "$dbf-wal" ] || cp -p "$dbf-wal" "$out-wal"; }) || { rm -f "$out" "$out-wal"; no_backup "Copying the database failed."; return 0; }
+    (umask 077; cp "$dbf" "$out" && { [ ! -f "$dbf-wal" ] || cp "$dbf-wal" "$out-wal"; }) || { rm -f "$out" "$out-wal"; no_backup "Copying the database failed."; return 0; }
   fi
   ok "Database copied to $out"
 }

@@ -37,6 +37,8 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 
 ### Fixed
 - **Activity log, old lines.** Lines older than the newest 200 could not be reached: Show more jumped back to the first 25. Long lists under More had the same fault past 1,000 rows.
+- **Database file.** Only the account that runs Imperium can read it; it holds the secrets of all apps. On installs made with install.sh every account on the computer could. Existing files are closed at the next start.
+- **install.sh, run again.** It keeps the port, address and language of the Imperium that is there. Without --port it used to tell the hub the default port and then reported that Imperium did not answer. With --port, --url or --lang it changes them in .env too.
 - **Lists on a phone.** The checkbox of a row can be ticked again, so bulk actions work there. The first cell of the row was covering it.
 - **Reports, NoteHop.** Each report names the note and links to it, and the takedown dialog says what is deleted with it. The column was empty before.
 - **update.sh, database not found.** When the folder of the database could not be reached, or IMPERIUM_DB was missing from .env, the script said there was no database yet and went on without a copy. It now says so only when that is certain and stops otherwise. Without IMPERIUM_DB it copies imperium.db, which is what the program uses.

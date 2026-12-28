@@ -24,6 +24,8 @@ jobs:
         run: bash tests/test_hop_backup_restore.sh
       - name: An update without a database copy must stop
         run: bash tests/test_update_backup.sh
+      - name: Installing again keeps the port and address
+        run: bash tests/test_install_again.sh
       - name: The one-time server steps, one by one
         run: bash tests/test_tahap0_steps.sh
       - run: make build GO=go && ./bin/imperium version
