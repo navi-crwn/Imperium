@@ -3,8 +3,10 @@ package app
 import (
 	"fmt"
 	"html/template"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -426,6 +428,17 @@ func greeting(l, name string, now time.Time) string {
 	return fmt.Sprintf(tl(l, key), name)
 }
 
+// changeText is an old or new value of a setting in one line of the activity log.
+func changeText(l string, v any) string {
+	if b, ok := v.(bool); ok {
+		return setValueText(l, "bool", b)
+	}
+	if s := trim(strings.Join(strings.Fields(plainText(v)), " "), 60); s != "" {
+		return s
+	}
+	return "–"
+}
+
 // auditText is one line of the activity log as a sentence: "Suspended adi", "Changed LinkHop settings", never the
 // raw key user.suspend. The reason, when there is one, follows.
 func auditText(l string, e db.Audit) string {
@@ -456,6 +469,15 @@ func auditText(l string, e db.Audit) string {
 		if e.App != "" && e.App != "hub" {
 			s += " · " + appName(e.App)
 		}
+	}
+	if ch, _ := e.Detail["changes"].(map[string]any); len(ch) > 0 {
+		var parts []string
+		for _, k := range slices.Sorted(maps.Keys(ch)) {
+			if v, _ := ch[k].([]any); len(v) == 2 {
+				parts = append(parts, setLabel(l, e.App, k)+": "+changeText(l, v[0])+" → "+changeText(l, v[1]))
+			}
+		}
+		s += " · " + strings.Join(parts, "; ")
 	}
 	if reason := strings.TrimSpace(str(e.Detail["reason"])); reason != "" {
 		s += " — " + reason

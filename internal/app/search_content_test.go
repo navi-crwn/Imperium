@@ -372,17 +372,17 @@ func TestUndoOfferExpires(t *testing.T) {
 }
 
 func TestSettingLabelsAndHelp(t *testing.T) {
-	if got := setLabel("en", "seo.page_setting_0"); got != "Page setting 0" {
+	if got := setLabel("en", "x", "seo.page_setting_0"); got != "Page setting 0" {
 		t.Errorf("unknown key label = %q", got)
 	}
-	if got := setLabel("id", "guest_uploads"); got != "Unggah tanpa akun" {
+	if got := setLabel("id", "x", "guest_uploads"); got != "Unggah tanpa akun" {
 		t.Errorf("known key label = %q", got)
 	}
 	help, env := setHelp("Largest picture, in MB (PIXELHOP_MAX_UPLOAD_MB)")
 	if help != "Largest picture, in MB" || env != "PIXELHOP_MAX_UPLOAD_MB" {
 		t.Errorf("setHelp = %q %q", help, env)
 	}
-	g := settingGroups("en", []SettingDef{{Key: "zzz"}, {Key: "seo_title"}, {Key: "abuse.threshold_disable"}, {Key: "custom.thing"}})
+	g := settingGroups("en", "x", []SettingDef{{Key: "zzz"}, {Key: "seo_title"}, {Key: "abuse.threshold_disable"}, {Key: "custom.thing"}})
 	var titles []string
 	for _, x := range g {
 		titles = append(titles, x.Title)

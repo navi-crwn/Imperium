@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html/template"
 	"net/http"
 	"net/url"
 	"slices"
@@ -767,7 +768,7 @@ func (a *App) settings(w http.ResponseWriter, r *http.Request) {
 	if isOwner(current(r)) {
 		sw = a.appSwitch(r, "settings", ap.Slug)
 	}
-	groups := settingGroups(a.langOf(r), rows)
+	groups := settingGroups(a.langOf(r), ap.Slug, rows)
 	active := activeGroup(groups, r.URL.Query().Get("group"))
 	a.render(w, r, "settings.html", ap.Name+" · "+a.Tr(r, "mod.settings"), map[string]any{"App": ap, "M": m, "Rows": rows, "Groups": groups, "Active": active, "Switch": sw, "Err": errMsg, "IsAdmin": isAdmin(current(r))})
 }
@@ -788,7 +789,7 @@ func unchanged(r *http.Request, key string) bool {
 }
 
 func (a *App) saveSettings(w http.ResponseWriter, r *http.Request) {
-	s := current(r)
+	s, l := current(r), a.langOf(r)
 	ap, m, ok := a.withSource(w, r)
 	if !ok || !a.needModule(w, r, ap, m.HasSettings()) {
 		return
@@ -829,14 +830,52 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, back, http.StatusFound)
 		return
 	}
+	// What the settings say right now. A value that is no longer the one the page was opened with was changed by
+	// somebody else: overwriting it unseen would undo their work. An app that cannot be read gets the save as it is.
+	var rows []SettingDef
+	changes := map[string]any{}
+	if err := a.call(r.Context(), s, ap, "GET", "/settings", nil, &rows); err == nil {
+		var other []string
+		for _, d := range rows {
+			v, sent := body[d.Key]
+			if !sent {
+				continue
+			}
+			now, want := formText(d.Type, d.Value), formText(d.Type, v)
+			if d.Type == "bool" {
+				changes[d.Key] = []any{now != "", want != ""}
+			} else {
+				changes[d.Key] = []any{trim(now, 200), trim(want, 200)}
+			}
+			if was, ok := r.Form["o_"+d.Key]; ok && now != formText(d.Type, was[0]) && now != want {
+				other = append(other, setLabel(l, ap.Slug, d.Key)+": "+trim(setValueText(l, d.Type, d.Value), 200))
+			}
+		}
+		if len(other) > 0 {
+			a.flashError(w, fmt.Sprintf(tl(l, "settings.changed"), strings.Join(other, "; ")))
+			http.Redirect(w, r, back, http.StatusFound)
+			return
+		}
+	}
 	err := a.call(r.Context(), s, ap, "PUT", "/settings", body, nil)
-	a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: "settings.update", Detail: map[string]any{"keys": keysOf(body), "error": errString(err)}, OK: err == nil})
+	a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: "settings.update", Detail: map[string]any{"keys": keysOf(body), "changes": changes, "error": errString(err)}, OK: err == nil})
 	if err != nil {
 		a.flashFail(w, r, ap.Name, err, back)
 	} else {
 		a.flash(w, a.Tr(r, "action.done"))
 	}
 	http.Redirect(w, r, back, http.StatusFound)
+}
+
+// formText is a setting's value as the settings form holds it.
+func formText(typ string, v any) string {
+	if typ == "bool" {
+		if on, _ := template.IsTrue(v); on {
+			return "1"
+		}
+		return ""
+	}
+	return strings.ReplaceAll(plainText(v), "\r\n", "\n")
 }
 
 func keysOf(m map[string]any) []string {

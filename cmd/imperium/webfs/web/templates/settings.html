@@ -14,7 +14,7 @@
       {{if eq .Type "bool"}}<label class="switch set-switch"><input id="s-{{.Key}}" type="checkbox" role="switch" name="s_{{.Key}}" value="1" {{if .Value}}checked{{end}}><span class="track" aria-hidden="true"></span><span class="sw-on">{{t "settings.on"}}</span><span class="sw-off">{{t "settings.off"}}</span></label>{{else if eq .Type "text"}}<textarea id="s-{{.Key}}" name="s_{{.Key}}" rows="3">
 {{plain .Value}}</textarea>{{else}}<input id="s-{{.Key}}" type="text" name="s_{{.Key}}" value="{{plain .Value}}"{{if or (eq .Type "int") (eq .Type "float")}} inputmode="numeric" class="narrow"{{end}}>{{end}}{{end}}</div>
   </div>{{end}}</div>
-  {{if $owner}}<details class="tech mt14"><summary>{{t "err.tech"}}</summary><div class="scroll-x"><table class="small"><tr><th>{{t "set.col_name"}}</th><th>{{t "set.col_key"}}</th><th>{{t "set.col_env"}}</th></tr>{{range .Rows}}<tr><td>{{.Label}}</td><td><code>{{.Key}}</code></td><td>{{if .Env}}<code>{{.Env}}</code>{{end}}</td></tr>{{end}}</table></div></details>{{end}}
+  {{if $owner}}<details class="tech mt14"><summary>{{t "err.tech"}}</summary><div class="scroll-x"><table class="small"><tr><th>{{t "set.col_name"}}</th><th>{{t "set.col_key"}}</th><th>{{t "set.col_env"}}</th><th>{{t "set.col_app"}}</th></tr>{{range .Rows}}<tr><td>{{.Label}}</td><td><code>{{.Key}}</code></td><td>{{if .Env}}<code>{{.Env}}</code>{{end}}</td><td class="txt-wrap">{{.Said}}</td></tr>{{end}}</table></div></details>{{end}}
 </section>{{else}}{{if not $.Data.Err}}<p class="muted">{{t "none"}}</p>{{end}}{{end}}
 {{if .Data.IsAdmin}}<div class="set-unsaved" data-unsaved hidden role="status"><span>{{t "settings.unsaved"}}</span><button class="btn primary sm" type="submit">{{t "save"}}</button></div>{{end}}
 </form>

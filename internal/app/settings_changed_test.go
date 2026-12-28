@@ -20,6 +20,7 @@ func TestSettingsSaveOnlyWhatChanged(t *testing.T) {
 	e := newAnnEnv(t, "owner")
 	waitRegistrySynced(t, e.a, e.hop)
 	var sent []map[string]any
+	mb := "2500000"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/hop/manifest":
@@ -32,7 +33,7 @@ func TestSettingsSaveOnlyWhatChanged(t *testing.T) {
 			_, _ = w.Write([]byte(`{"ok":true,"data":{}}`))
 		case r.URL.Path == "/hop/settings":
 			_, _ = w.Write([]byte(`{"ok":true,"data":[{"key":"read_only","type":"bool","value":false},{"key":"registration","type":"bool","value":true},
-				{"key":"max_upload_mb","type":"int","value":2500000},{"key":"ratio","type":"float","value":0.25},{"key":"announcement","type":"text","value":"\nHello\nworld"}]}`))
+				{"key":"max_upload_mb","type":"int","value":` + mb + `},{"key":"ratio","type":"float","value":0.25},{"key":"announcement","type":"text","value":"\nHello\nworld"}]}`))
 		default:
 			w.WriteHeader(404)
 		}
@@ -71,6 +72,25 @@ func TestSettingsSaveOnlyWhatChanged(t *testing.T) {
 	}
 	if _, detail, _ := auditCount(t, e.a, "settings.update"); len(detail["keys"].([]any)) != 2 {
 		t.Errorf("the log names %v", detail["keys"])
+	}
+	// The activity log says what it was and what it is now.
+	if _, page := e.get(t, "/audit"); !strings.Contains(page, "ratio: 0.25 → 0.5") && !strings.Contains(page, "Ratio: 0.25 → 0.5") || !strings.Contains(page, "Yes → No") && !strings.Contains(page, "On → Off") {
+		t.Error("the activity log lacks the old and the new value")
+	}
+
+	// Somebody else set another value after the page was opened: theirs is not overwritten unseen.
+	mb, sent = "300", nil
+	v = form()
+	v.Set("s_max_upload_mb", "50")
+	_, loc, _ = e.post(t, "/apps/pixelhop/settings", v)
+	if _, p := e.get(t, loc); len(sent) != 0 || !strings.Contains(p, "somebody else changed this") || !strings.Contains(p, ": 300.") {
+		t.Errorf("another admin's value was overwritten: %+v", sent)
+	}
+	_, page = e.get(t, "/apps/pixelhop/settings") // opened again, it can be saved
+	v = form()
+	v.Set("s_max_upload_mb", "50")
+	if e.post(t, "/apps/pixelhop/settings", v); len(sent) != 1 || sent[0]["max_upload_mb"] != "50" {
+		t.Errorf("after opening the page again: %+v", sent)
 	}
 }
 

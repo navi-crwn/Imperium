@@ -48,7 +48,8 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - **Reports, Announcements and Feedback, long texts.** A long reason, title or message now wraps, so the date and the action menu stay on the screen. An app's own Reports page shows the whole reason.
 - **Phones.** Reports and pages of people or files with a long name are no longer wider than the screen, and lists such as blocked addresses, apps, problems and an app's newest items are shown as cards.
 - **Keyboard and contrast.** Closing the window of an action puts you back on the Actions menu it came from. Chips and warning numbers have enough contrast in the light theme. A chart is one stop for screen readers, with its values in the table below it.
-- **App settings, Save.** Only the settings you changed are sent and written to the activity log. A page opened earlier used to undo what another admin had changed in the meantime.
+- **App settings, Save.** Only the settings you changed are sent, and the activity log says what each one was and what it is now. A page opened earlier used to undo what another admin had changed in the meantime. If somebody changed the same setting, nothing is saved and you see their value.
+- **App settings, explanations.** Names and explanations are in your language for every app. BioHop's settings had no proper name, and the explanations came in English or Indonesian. The owner finds the app's own text under Technical details.
 - **Numbers of a million or more.** They are written in full in settings, reports and links. They used to read 1e+06, also when a setting was saved.
 - **People, roles.** The last role of a person can be taken away. With no role ticked HOP ID refused the change.
 - **App pages, unexpected answers.** When an app answers in a form Imperium does not know, the page still opens. If a page cannot be made at all, you see a message with the menu around it, where there used to be only the words "internal error".

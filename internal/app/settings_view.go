@@ -17,6 +17,7 @@ type setRow struct {
 	Value                  any
 	ValueText              string // a read-only value as people read it ("On", "60", "—")
 	Readonly, Restart      bool
+	Said                   string // the app's own description
 	Env                    string // the server variable the app named in its description (PIXELHOP_GUEST_TTL_DAYS)
 }
 
@@ -45,7 +46,7 @@ var setKeyGroup = map[string]string{
 }
 
 // setPrefixGroup maps the first part of a dotted key (seo.site_title) to a group.
-var setPrefixGroup = map[string]string{"seo": "site", "site": "site", "abuse": "protection", "safety": "protection", "alerts": "alerts", "mail": "alerts", "guest": "guests", "limits": "limits"}
+var setPrefixGroup = map[string]string{"seo": "site", "site": "site", "abuse": "protection", "safety": "protection", "alerts": "alerts", "mail": "alerts", "guest": "guests", "limits": "limits", "bio": "limits"}
 
 func setGroupOf(key string) string {
 	if g, ok := setKeyGroup[key]; ok {
@@ -60,10 +61,20 @@ func setGroupOf(key string) string {
 	return ""
 }
 
+// setText is a catalogue text about a setting: the one for this app when there is one, else the one for the key.
+func setText(l, kind, app, key string) string {
+	for _, k := range []string{kind + "." + app + "." + key, kind + "." + key} {
+		if v := tl(l, k); v != k {
+			return v
+		}
+	}
+	return ""
+}
+
 // setLabel is a setting's name in the reader's language: from the catalogue for the settings the HOP apps have,
 // else the key spelled out without its group ("seo.page_title" reads "Page title").
-func setLabel(l, key string) string {
-	if v := tl(l, "setkey."+key); v != "setkey."+key {
+func setLabel(l, app, key string) string {
+	if v := setText(l, "setkey", app, key); v != "" {
 		return v
 	}
 	_, rest, ok := strings.Cut(key, ".")
@@ -123,7 +134,7 @@ func setValueText(l string, typ string, v any) string {
 }
 
 // settingGroups sorts an app's settings into groups for the page.
-func settingGroups(l string, rows []SettingDef) []setGroup {
+func settingGroups(l, app string, rows []SettingDef) []setGroup {
 	byKey := map[string]*setGroup{}
 	var order []string
 	for _, s := range rows {
@@ -135,7 +146,11 @@ func settingGroups(l string, rows []SettingDef) []setGroup {
 			order = append(order, g)
 		}
 		help, env := setHelp(s.Description)
-		grp.Rows = append(grp.Rows, setRow{Key: s.Key, Label: setLabel(l, s.Key), Help: help, Env: env, Type: s.Type, Value: s.Value,
+		said := help // the app's own words, in the one language it has: for the owner's technical details
+		if setText(l, "setkey", app, s.Key) != "" {
+			help = setText(l, "sethelp", app, s.Key)
+		}
+		grp.Rows = append(grp.Rows, setRow{Key: s.Key, Label: setLabel(l, app, s.Key), Help: help, Said: said, Env: env, Type: s.Type, Value: s.Value,
 			ValueText: setValueText(l, s.Type, s.Value), Readonly: s.Readonly, Restart: s.RestartRequired})
 	}
 	rank := func(g string) int {
