@@ -58,7 +58,7 @@ again; rm "$T/app/imperium.db"; run --yes; [ "$rc" = 0 ] && [ -e "$T/built" ] &&
 # install.sh over an Imperium that is already here: the part from "A copy of the database" up to the hub.
 { echo 'set -eu; have() { command -v "$1" >/dev/null 2>&1; }; ok() { echo "$*"; }; say() { echo "$*"; }; warn() { echo "$*"; }; die() { echo "$*"; exit 1; }'
   echo "APP=Imperium HOP_SLUG=imperium DRY=0 DATA=$T/app/data"
-  sed -n 's/^get_env() .*/&/p; /^hub_join_backup() {/,/^}/p; /^# --- 5\. A copy/,/^# --- 6\./p' "$repo/install.sh"
+  sed -n 's/^get_env() .*/&/p; /^find_db() {/,/^}/p; /^no_db_yet() .*/p; /^hub_join_backup() {/,/^}/p; /^# --- 5\. A copy/,/^# --- 6\./p' "$repo/install.sh"
   echo 'echo reached the hub'; } > "$T/copy.sh"
 grep -q '^hub_join_backup() {' "$T/copy.sh" && grep -q '^JOINING=1' "$T/copy.sh" || fail "install.sh has no copy step"
 inst() { rc=0; rm -rf "$T/app/backups"; ( cd "$T/app" && PATH="$T/bin" bash "$T/copy.sh" ) > "$T/log" 2>&1 || rc=$?; }
