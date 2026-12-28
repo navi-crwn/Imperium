@@ -185,6 +185,17 @@ func humanAnyL(l string, v any) string {
 	}
 }
 
+// plainText is a value from an app's answer as text: numbers in full, where fmt writes 1e+06 for a million.
+func plainText(v any) string {
+	switch x := v.(type) {
+	case nil:
+		return ""
+	case float64:
+		return strconv.FormatFloat(x, 'f', -1, 64)
+	}
+	return fmt.Sprint(v)
+}
+
 func jsonPretty(v any) string {
 	b, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {

@@ -43,6 +43,8 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - **Reports, NoteHop.** Each report names the note and links to it, and the takedown dialog says what is deleted with it. The column was empty before.
 - **update.sh, database not found.** When the folder of the database could not be reached, or IMPERIUM_DB was missing from .env, the script said there was no database yet and went on without a copy. It now says so only when that is certain and stops otherwise. Without IMPERIUM_DB it copies imperium.db, which is what the program uses.
 - **uninstall.sh --purge.** Without IMPERIUM_DB in .env it left the database behind. It now deletes imperium.db, and names the path when the database is not found there.
+- **App settings, Save.** Only the settings you changed are sent and written to the activity log. A page opened earlier used to undo what another admin had changed in the meantime.
+- **Numbers of a million or more.** They are written in full in settings, reports and links. They used to read 1e+06, also when a setting was saved.
 - **People, roles.** The last role of a person can be taken away. With no role ticked HOP ID refused the change.
 - **App pages, unexpected answers.** When an app answers in a form Imperium does not know, the page still opens. If a page cannot be made at all, you see a message with the menu around it, where there used to be only the words "internal error".
 - **Feedback, pages.** Previous goes back one page from any page, and the page number stays right. From the third page on it used to jump to the first.

@@ -203,7 +203,7 @@ func (a *App) reportsQueue(w http.ResponseWriter, r *http.Request) {
 		row, ap, m := q.Row, q.App.App, q.App.M
 		id, ks := str(row["id"]), str(row["kind"])
 		if id == "" {
-			id = fmt.Sprint(row["id"])
+			id = plainText(row["id"])
 		}
 		subject, name := reportPreview(l, ap.Slug, m, globalRole(s), row)
 		summary := strings.TrimSpace(str(row["reason"]) + " " + str(row["summary"]) + " " + str(row["note"]))
@@ -212,7 +212,7 @@ func (a *App) reportsQueue(w http.ResponseWriter, r *http.Request) {
 			kind += " · " + esc(keyLabel(l, ks))
 		}
 		if sc := row["score"]; sc != nil {
-			kind += ` <span class="chip warn" title="` + esc(fmt.Sprintf(tl(l, "rep.score"), sc)) + `">` + esc(fmt.Sprint(sc)) + `/100</span>`
+			kind += ` <span class="chip warn" title="` + esc(fmt.Sprintf(tl(l, "rep.score"), sc)) + `">` + esc(plainText(sc)) + `/100</span>`
 		}
 		ur := uiRow{Cells: []uiCell{{subject, "rep-subject"}, {txt(summary), "small"}, {template.HTML(kind), "small nw"}, {relTime(l, q.When), "small nw"}}}
 		if canActIn(s, ap.Slug) {
@@ -280,7 +280,7 @@ func reportPreview(l, app string, m *Manifest, people bool, row map[string]any) 
 		text := reportSubject(l, sub)
 		typ, id := str(sub["type"]), str(sub["id"])
 		if id == "" && sub["id"] != nil {
-			id = fmt.Sprint(sub["id"])
+			id = plainText(sub["id"])
 		}
 		if typ != "" && sub["id"] != nil && typ != "bio_page" {
 			name := keyLabel(l, typ) + " " + id
@@ -301,7 +301,7 @@ func reportPreview(l, app string, m *Manifest, people bool, row map[string]any) 
 	}
 	id := str(row["id"])
 	if id == "" {
-		id = fmt.Sprint(row["id"])
+		id = plainText(row["id"])
 	}
 	return txt("–"), strings.TrimSpace(str(row["kind"]) + " " + id)
 }

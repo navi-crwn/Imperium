@@ -117,7 +117,7 @@ func setValueText(l string, typ string, v any) string {
 		if x == float64(int64(x)) {
 			return humanIntL(l, int64(x))
 		}
-		return fmt.Sprint(x)
+		return plainText(x)
 	}
 	return fmt.Sprint(v)
 }

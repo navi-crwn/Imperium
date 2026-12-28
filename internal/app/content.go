@@ -773,6 +773,20 @@ func (a *App) settings(w http.ResponseWriter, r *http.Request) {
 }
 
 // POST /apps/{app}/settings
+// unchanged says whether a setting still has the value the page was opened with (o_<key>). Only what the reader changed
+// is sent and logged: the rest may have been changed by somebody else in the meantime.
+func unchanged(r *http.Request, key string) bool {
+	was, ok := r.Form["o_"+key]
+	if !ok {
+		return false
+	}
+	now := r.FormValue("s_" + key)
+	if r.FormValue("t_"+key) == "bool" {
+		return (now == "1" || now == "true" || now == "on") == (was[0] == "1")
+	}
+	return strings.ReplaceAll(now, "\r\n", "\n") == strings.ReplaceAll(was[0], "\r\n", "\n")
+}
+
 func (a *App) saveSettings(w http.ResponseWriter, r *http.Request) {
 	s := current(r)
 	ap, m, ok := a.withSource(w, r)
@@ -790,8 +804,9 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = r.ParseForm()
 	body := map[string]any{}
+	same := func(key string) bool { return unchanged(r, key) }
 	for k, v := range r.Form {
-		if !strings.HasPrefix(k, "s_") || len(v) == 0 {
+		if !strings.HasPrefix(k, "s_") || len(v) == 0 || same(strings.TrimPrefix(k, "s_")) {
 			continue
 		}
 		key := strings.TrimPrefix(k, "s_")
@@ -804,10 +819,15 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	for k, v := range r.Form { // unchecked checkboxes are absent: send false for declared bools
 		if strings.HasPrefix(k, "t_") && len(v) > 0 && v[0] == "bool" {
-			if _, ok := body[strings.TrimPrefix(k, "t_")]; !ok {
+			if _, ok := body[strings.TrimPrefix(k, "t_")]; !ok && !same(strings.TrimPrefix(k, "t_")) {
 				body[strings.TrimPrefix(k, "t_")] = false
 			}
 		}
+	}
+	if len(body) == 0 {
+		a.flash(w, a.Tr(r, "settings.same"))
+		http.Redirect(w, r, back, http.StatusFound)
+		return
 	}
 	err := a.call(r.Context(), s, ap, "PUT", "/settings", body, nil)
 	a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: "settings.update", Detail: map[string]any{"keys": keysOf(body), "error": errString(err)}, OK: err == nil})
@@ -1025,7 +1045,7 @@ func cell(l string, v any) string {
 		if x == float64(int64(x)) {
 			return humanIntL(l, int64(x))
 		}
-		return strings.TrimRight(strings.TrimRight(jsonPretty(x), "0"), ".")
+		return plainText(x)
 	case bool:
 		if x {
 			return "✓"

@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"strings"
 )
 
@@ -24,5 +23,5 @@ func reportSubject(l string, sub map[string]any) string {
 			return slug + addr
 		}
 	}
-	return strings.TrimSpace(typ + " " + fmt.Sprint(sub["id"]))
+	return strings.TrimSpace(typ + " " + plainText(sub["id"]))
 }

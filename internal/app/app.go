@@ -91,6 +91,7 @@ func (a *App) funcs(l string) template.FuncMap {
 		"date":        func(t time.Time) string { return t.Local().Format("2006-01-02 15:04") },
 		"datez":       func(t time.Time) template.HTML { return dateWithZone(l, t) },
 		"datesz":      func(v any) template.HTML { return datesz(l, str(v)) },
+		"plain":       plainText,
 		"obj":         func(v any) map[string]any { m, _ := v.(map[string]any); return m },
 		"label":       func(k any) string { return keyLabel(l, str(k)) },
 		"tabsMain":    func(it []navItem) []navItem { m, _ := splitTabs(it); return m },

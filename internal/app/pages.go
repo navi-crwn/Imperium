@@ -224,7 +224,7 @@ func (a *App) reportsPage(r *http.Request, ap *db.App, m *Manifest, rows []map[s
 	for _, row := range rows {
 		id, kind := str(row["id"]), row["kind"]
 		if id == "" {
-			id = fmt.Sprint(row["id"])
+			id = plainText(row["id"])
 		}
 		ks := str(kind)
 		when := datesz(l, str(row["created_at"])+str(row["created"]))
@@ -233,7 +233,7 @@ func (a *App) reportsPage(r *http.Request, ap *db.App, m *Manifest, rows []map[s
 			kindCell = hChip("", keyLabel(l, ks))
 		}
 		if sc := row["score"]; sc != nil {
-			kindCell += " " + `<span class="chip locked" title="` + esc(fmt.Sprintf(tl(l, "rep.score"), sc)) + `">` + esc(fmt.Sprint(sc)) + `</span>`
+			kindCell += " " + `<span class="chip locked" title="` + esc(fmt.Sprintf(tl(l, "rep.score"), sc)) + `">` + esc(plainText(sc)) + `</span>`
 		}
 		subject := txt("")
 		preview, name := reportPreview(l, ap.Slug, m, globalRole(current(r)), row)
@@ -402,7 +402,7 @@ func (a *App) userDetailPage(r *http.Request, in userDetailIn) detailPage {
 	case "sessions":
 		var kv []uiKV
 		for _, k := range sortedAnyKeys(u.Sessions) {
-			kv = append(kv, uiKV{keyLabel(l, k), txt(fmt.Sprint(u.Sessions[k]))})
+			kv = append(kv, uiKV{keyLabel(l, k), txt(plainText(u.Sessions[k]))})
 		}
 		d.Sections = append(d.Sections, uiSection{Title: tl(l, "col.sessions"), KV: kv})
 		showIP := seesAddresses(current(r))
