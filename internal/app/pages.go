@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/navi-crwn/imperium/internal/db"
@@ -408,13 +409,21 @@ func (a *App) userDetailPage(r *http.Request, in userDetailIn) detailPage {
 			kv = append(kv, uiKV{keyLabel(l, k), txt(fmt.Sprint(u.Sessions[k]))})
 		}
 		d.Sections = append(d.Sections, uiSection{Title: tl(l, "col.sessions"), KV: kv})
-		t := &uiTable{Cols: []string{tl(l, "col.when"), tl(l, "col.ip"), tl(l, "col.detail")}}
+		showIP := seesAddresses(current(r))
+		t := &uiTable{Cols: []string{tl(l, "col.when"), tl(l, "col.detail")}}
+		if showIP {
+			t.Cols = slices.Insert(t.Cols, 1, tl(l, "col.ip"))
+		}
 		for _, row := range u.Logins {
 			dev := strings.Join(nonEmpty(strings.TrimSpace(str(row["country"])+" "+str(row["city"])), str(row["device"]), str(row["browser"]), str(row["provider"])), " · ")
 			if row["is_proxy"] == true {
 				dev += " · " + tl(l, "chip.proxy")
 			}
-			t.Rows = append(t.Rows, []template.HTML{datesz(l, fmt.Sprint(row["at"])), txt(str(row["ip"])), txt(dev)})
+			cells := []template.HTML{datesz(l, fmt.Sprint(row["at"])), txt(dev)}
+			if showIP {
+				cells = slices.Insert(cells, 1, txt(str(row["ip"])))
+			}
+			t.Rows = append(t.Rows, cells)
 		}
 		d.Sections = append(d.Sections, uiSection{Title: tl(l, "user.logins"), Table: t, Empty: map[bool]string{true: tl(l, "none")}[len(t.Rows) == 0]})
 		// The API keys of the account: name, dates and what they may do; HOP ID never sends the key itself.
@@ -590,12 +599,10 @@ func (a *App) itemDetailPage(r *http.Request, ap *db.App, m *Manifest, typ, id s
 		kv = append(kv, e)
 	}
 	kv = append(kv, uiKV{tl(l, "col.owner"), a.ownerCell(r, ap.Slug, it)}, uiKV{tl(l, "col.created"), datesz(l, it.Created)})
-	sess := current(r)
-	admin := sess != nil && isAdmin(sess)
 	for _, k := range sortedAnyKeys(it.Extra) {
-		// The menu's actions and the creation time are already on the page, an empty value says nothing, and an
-		// address of the uploader is for owners and admins only (as on Feedback).
-		if k == "actions" || k == "created" || emptyValue(it.Extra[k]) || (!admin && isIPKey(k)) {
+		// The menu's actions and the creation time are already on the page, and an empty value says nothing. The
+		// address of the uploader is only here for owners and admins (addresses.go).
+		if k == "actions" || k == "created" || emptyValue(it.Extra[k]) {
 			continue
 		}
 		// The content warning is a word of the apps ("adult", "none"), a switch is On or Off.
@@ -640,11 +647,6 @@ func emptyValue(v any) bool {
 		return len(x) == 0
 	}
 	return false
-}
-
-// isIPKey is a field that carries a network address (ip, uploader_ip, last_ip).
-func isIPKey(k string) bool {
-	return k == "ip" || strings.HasSuffix(k, "_ip") || strings.HasPrefix(k, "ip_")
 }
 
 func reQuote(s string) string { return "^" + regexp.QuoteMeta(s) + "$" }

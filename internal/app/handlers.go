@@ -1,10 +1,13 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -678,40 +681,77 @@ func (a *App) appsSync(w http.ResponseWriter, r *http.Request) {
 
 // ---- audit ----
 
-// auditStep is how many rows an audit list grows by; the page shows one list at a time
-// (?tab=imperium or ?tab=hop) and "Show more" asks for the next step (?n=).
+// auditStep is how many lines one page of an activity log has; the page shows one log at a time
+// (?tab=imperium|hop) instead of two hundred-row tables under each other.
 const auditStep = 25
 
 func (a *App) audit(w http.ResponseWriter, r *http.Request) {
 	if !a.requireGlobal(w, r) {
 		return
 	}
-	tab := r.URL.Query().Get("tab")
+	s, l, in := current(r), a.langOf(r), r.URL.Query()
+	tab := in.Get("tab")
 	if tab != "hop" {
 		tab = "imperium"
 	}
-	n := auditStep
-	if v, err := strconv.Atoi(r.URL.Query().Get("n")); err == nil && v >= auditStep && v <= 200 {
-		n = v / auditStep * auditStep
+	find := strings.TrimSpace(in.Get("q"))
+	q := url.Values{"tab": {tab}, "cursor": {in.Get("cursor")}, "prev": in["prev"]}
+	if find != "" {
+		q.Set("q", find)
 	}
+	p := listPage{Path: "/audit"}
 	var local []db.Audit
 	var remote []map[string]any
-	var errMsg string
-	more := false
-	if tab == "imperium" {
-		local, _ = a.db.Audits(r.Context(), 0, n+1)
-		if more = len(local) > n; more {
-			local = local[:n]
+	var next string
+	switch {
+	case tab == "imperium":
+		before, _ := strconv.ParseInt(in.Get("cursor"), 10, 64)
+		dq := db.AuditQuery{Before: before, Limit: auditStep + 1, Text: find, HideIP: !seesAddresses(s)}
+		if find != "" {
+			dq.Actions = a.actionsNamed(r.Context(), l, find)
 		}
-	} else {
-		if _, err := a.callHop(r.Context(), current(r), "GET", "/audit?limit="+strconv.Itoa(n+1), nil, &remote); err != nil {
-			errMsg = failLine(a.langOf(r), "HOP ID", err)
+		var err error
+		if local, err = a.db.AuditSearch(r.Context(), dq); err != nil {
+			log.Printf("audit: %v", err)
+			p.Err = tl(l, "audit.err")
 		}
-		if more = len(remote) > n; more {
-			remote = remote[:n]
+		if len(local) > auditStep {
+			local = local[:auditStep]
+			next = strconv.FormatInt(local[auditStep-1].ID, 10)
+		}
+		for i := range local {
+			local[i] = auditFor(s, local[i])
+		}
+	case isAddress(find) && !seesAddresses(s): // an answer would say that this address is in the log
+	default:
+		// HOP ID finds lines by the exact id of what the action was done to.
+		hub := url.Values{"limit": {strconv.Itoa(auditStep)}, "cursor": {in.Get("cursor")}, "target": {find}}
+		env, err := a.callHop(r.Context(), s, "GET", "/audit?"+hub.Encode(), nil, &remote)
+		if err != nil {
+			p.Err = failLine(l, "HOP ID", err)
+		} else if env.Page != nil {
+			next = env.Page.Next
 		}
 	}
-	a.render(w, r, "audit.html", a.Tr(r, "audit.title"), map[string]any{"Local": local, "Remote": remote, "Err": errMsg, "Tab": tab, "N": n, "NextN": n + auditStep, "More": more})
+	p.PageNo = pageNumber(q)
+	if q.Get("cursor") != "" {
+		p.First = pageURL("/audit", q, "cursor", "prev")
+		p.Prev = prevURL("/audit", q)
+	}
+	if next != "" {
+		p.Next = cursorURL("/audit", q, next)
+	}
+	a.render(w, r, "audit.html", a.Tr(r, "audit.title"), map[string]any{"Local": local, "Remote": remote, "P": p, "Tab": tab, "Q": find})
+}
+
+// actionsNamed are the logged actions whose sentence in the reader's language holds what they typed: the log keeps
+// "user.suspend", the page says it in words.
+func (a *App) actionsNamed(ctx context.Context, l, find string) []string {
+	all, _ := a.db.AuditActions(ctx)
+	find = strings.ToLower(find)
+	return slices.DeleteFunc(all, func(act string) bool {
+		return !strings.Contains(strings.ToLower(auditText(l, db.Audit{Action: act})), find)
+	})
 }
 
 // appSummary is one app's answer for the User 360 page.

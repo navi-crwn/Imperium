@@ -16,3 +16,4 @@
 {{define "appshell"}}{{$h := healthOf .App.Slug}}<div class="app-head"><img class="app-mark" src="{{appMark .App.Slug}}" alt="" width="32" height="32"><div><h1>{{.App.Name}}</h1>
   <p class="small muted dash-meta"><span class="dot {{healthDot $h}}"></span>{{healthLine $h}}{{if and $h.OK $h.Version}} · {{versionLabel $h.Version}}{{end}} · {{if webURL .App.URL}}<a href="{{.App.URL}}" target="_blank" rel="noopener">{{t "appinfo.open_site"}} ↗</a>{{end}}</p></div></div>
 {{template "appnav" .}}{{end}}
+{{define "pagelinks"}}{{if .First}}<a class="btn ghost sm" href="{{.First}}">{{t "page.first"}}</a>{{end}}{{if .Prev}}<a class="btn sm" href="{{.Prev}}" rel="prev">‹ {{t "page.prev"}}</a>{{end}}{{if .PageNo}}<span class="muted small pager-no">{{printf (t "page.n") .PageNo}}</span>{{end}}{{if .Next}}<a class="btn sm" href="{{.Next}}" rel="next">{{t "page.next"}} ›</a>{{end}}{{end}}

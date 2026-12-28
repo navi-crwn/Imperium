@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -187,11 +188,60 @@ func (d *DB) AddAudit(ctx context.Context, a *Audit) {
 	}
 }
 
+// AuditQuery picks lines of the activity log, newest first.
+type AuditQuery struct {
+	Before  int64    // only lines older than this one; 0 is from the newest
+	Limit   int      // how many lines at most
+	Text    string   // found in who, the app, the action, what it was done to, its name or the reason
+	Actions []string // actions that match Text by the words the reader sees for them
+	HideIP  bool     // leave the lines about a network address out of a search
+}
+
 func (d *DB) Audits(ctx context.Context, before int64, limit int) ([]Audit, error) {
-	if before <= 0 {
-		before = 1 << 62
+	return d.AuditSearch(ctx, AuditQuery{Before: before, Limit: limit})
+}
+
+// AuditActions are the different actions in the log.
+func (d *DB) AuditActions(ctx context.Context) ([]string, error) {
+	rows, err := d.QueryContext(ctx, `SELECT DISTINCT action FROM audit`)
+	if err != nil {
+		return nil, err
 	}
-	rows, err := d.QueryContext(ctx, `SELECT id,at,actor_sub,actor_name,ip,app,action,target,detail,ok FROM audit WHERE id<? ORDER BY id DESC LIMIT ?`, before, limit)
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+func (d *DB) AuditSearch(ctx context.Context, q AuditQuery) ([]Audit, error) {
+	if q.Before <= 0 {
+		q.Before = 1 << 62
+	}
+	where, args := `id<?`, []any{q.Before}
+	if q.Text != "" {
+		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q.Text) + "%"
+		cols := []string{"actor_name", "app", "action", "target", "CASE WHEN json_valid(detail) THEN json_extract(detail,'$.reason') END", "CASE WHEN json_valid(detail) THEN json_extract(detail,'$.name') END"}
+		var or []string
+		for _, c := range cols {
+			or = append(or, c+` LIKE ? ESCAPE '\'`)
+			args = append(args, like)
+		}
+		for _, act := range q.Actions {
+			or = append(or, `action=?`)
+			args = append(args, act)
+		}
+		where += ` AND (` + strings.Join(or, ` OR `) + `)`
+		if q.HideIP {
+			where += ` AND action NOT LIKE 'ip.%'`
+		}
+	}
+	rows, err := d.QueryContext(ctx, `SELECT id,at,actor_sub,actor_name,ip,app,action,target,detail,ok FROM audit WHERE `+where+` ORDER BY id DESC LIMIT ?`, append(args, q.Limit)...)
 	if err != nil {
 		return nil, err
 	}

@@ -19,7 +19,10 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - **Backup, all apps.** The nightly backup now also holds the hub's and BioHop's uploaded files and .env (profile photos, feedback pictures, page pictures, audio, PDFs) and Imperium's database and settings. hop-restore.sh puts them back; older archives without them still restore. Run step 1 of scripts/tahap0-sudo.sh once: it adds the permissions to read these parts, and until then the backup names them as missing. Backups get larger by the size of those uploads.
 - **Backup, Telegram message.** When the nightly backup stops, or finishes with something missing, one message goes to the Telegram chat that Imperium already uses.
 
+- **Activity log, search and pages.** Find a line by who, what, the item or the reason. The HOP ID tab finds the lines about one id. Previous and Next lead through the whole log.
+
 ### Changed
+- **IP addresses.** Only owners and admins see the address of an uploader, a reporter or somebody who signed in. Moderators, support and the admin of one app no longer find it in the technical details, the Sessions tab, the activity log or the list of blocked addresses.
 - **All pages, waiting time.** A page waits about 5 seconds for all apps together, then shows what it has and names the app that could not be read. This used to be up to 15 seconds for each app. An app that did not answer is not asked again for 30 seconds, so the next click does not wait too; Try again asks at once.
 - **Actions, no answer.** When an app does not answer an action in time, the message says that it may have been carried out and links to the page where you can check. The activity log shows "No answer" for it. If nothing was sent, the message says that nothing was changed.
 - **Bulk actions.** A bulk action stops at the first item without an answer and after one minute. The message says how many were done and how many were not sent, and the activity log lists the ones that were not sent.
@@ -33,6 +36,7 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - **update.sh.** The script stops before it changes anything when the database could not be copied. It used to go on and rebuild. Without sqlite3 the copy now includes the -wal file, which holds the newest changes. Run ./update.sh --no-backup to update without a copy.
 
 ### Fixed
+- **Activity log, old lines.** Lines older than the newest 200 could not be reached: Show more jumped back to the first 25. Long lists under More had the same fault past 1,000 rows.
 - **Lists on a phone.** The checkbox of a row can be ticked again, so bulk actions work there. The first cell of the row was covering it.
 - **Reports, NoteHop.** Each report names the note and links to it, and the takedown dialog says what is deleted with it. The column was empty before.
 - **update.sh, database not found.** When the folder of the database could not be reached, or IMPERIUM_DB was missing from .env, the script said there was no database yet and went on without a copy. It now says so only when that is certain and stops otherwise. Without IMPERIUM_DB it copies imperium.db, which is what the program uses.

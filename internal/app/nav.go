@@ -168,6 +168,9 @@ func (a *App) appItems(r *http.Request, slug string, m *Manifest, path, typ stri
 		items = append(items, navItem{Label: a.Tr(r, "mod.settings"), Href: base + "/settings", Kind: "settings", On: path == base+"/settings"})
 	}
 	for _, ext := range m.Extensions {
+		if !canSeeExt(current(r), ext) {
+			continue
+		}
 		items = append(items, navItem{Label: extLabel(l, ext), Href: base + "/x/" + url.PathEscape(ext), Kind: "ext", On: path == base+"/x/"+ext})
 	}
 	return items

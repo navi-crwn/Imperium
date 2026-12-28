@@ -35,6 +35,7 @@ const lhOwnSecret = "linkhop-own-secret-that-is-long-enough-1"
 
 // fakeHop plays HOP ID: issues tickets, answers the admin API, records calls.
 type fakeHop struct {
+	audit          func(url.Values) string // the answer of GET /audit; empty when nil
 	srv            *httptest.Server
 	px             *httptest.Server // PixelHop, an app with its own admin API
 	pxmux          *http.ServeMux
@@ -330,6 +331,10 @@ func newFakeHop(t *testing.T) *fakeHop {
 		_, _ = w.Write([]byte(`{"ok":true,"data":{}}`))
 	}))
 	mux.HandleFunc("GET /api/hop/audit", api(func(w http.ResponseWriter, r *http.Request, _ []byte) {
+		if f.audit != nil {
+			_, _ = w.Write([]byte(f.audit(r.URL.Query())))
+			return
+		}
 		_, _ = w.Write([]byte(`{"ok":true,"data":[]}`))
 	}))
 	pxmux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ok")) })

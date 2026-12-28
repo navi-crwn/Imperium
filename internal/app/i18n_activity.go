@@ -5,6 +5,9 @@ package app
 var activityText = map[string][9]string{
 	"audit.done":             {"Done", "完成", "Erledigt", "Berhasil", "完了", "Concluído", "Hecho", "Fait", "Выполнено"},
 	"audit.failed":           {"Failed", "失败", "Fehlgeschlagen", "Gagal", "失敗", "Falhou", "Falló", "Échec", "Ошибка"},
+	"audit.err":              {"The activity log could not be read. Try again in a minute.", "无法读取活动记录。请稍后再试。", "Das Aktivitätsprotokoll konnte nicht gelesen werden. Versuche es in einer Minute noch einmal.", "Log aktivitas tidak bisa dibaca. Coba lagi sebentar lagi.", "アクティビティログを読み込めませんでした。しばらくしてからもう一度お試しください。", "Não foi possível ler o registro de atividade. Tente de novo em um minuto.", "No se pudo leer el registro de actividad. Inténtalo de nuevo en un minuto.", "Impossible de lire le journal d'activité. Réessayez dans une minute.", "Не удалось прочитать журнал действий. Попробуйте ещё раз через минуту."},
+	"audit.ph":               {"Who, action, item or reason…", "人员、操作、对象或原因…", "Person, Aktion, Objekt oder Grund…", "Orang, tindakan, objek, atau alasan…", "人、操作、対象、理由…", "Pessoa, ação, item ou motivo…", "Persona, acción, elemento o motivo…", "Personne, action, élément ou motif…", "Кто, действие, объект или причина…"},
+	"audit.ph_hop":           {"Exact id from the Target column…", "“目标”列中的完整 ID…", "Genaue ID aus der Spalte „Ziel“…", "ID persis dari kolom Sasaran…", "「対象」列の ID(完全一致)…", "ID exato da coluna Alvo…", "ID exacto de la columna Destino…", "Identifiant exact de la colonne Cible…", "Точный ID из столбца «Объект»…"},
 	"col.result":             {"Result", "结果", "Ergebnis", "Hasil", "結果", "Resultado", "Resultado", "Résultat", "Результат"},
 	"col.open":               {"Open", "打开", "Öffnen", "Buka", "開く", "Abrir", "Abrir", "Ouvrir", "Открыть"},
 	"col.clicks":             {"Clicks", "点击", "Klicks", "Klik", "クリック", "Cliques", "Clics", "Clics", "Клики"},

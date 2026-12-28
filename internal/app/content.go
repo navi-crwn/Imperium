@@ -815,6 +815,10 @@ func (a *App) extension(w http.ResponseWriter, r *http.Request) {
 	if !ok || !a.needModule(w, r, ap, contains(m.Extensions, r.PathValue("ext"))) {
 		return
 	}
+	if !canSeeExt(current(r), r.PathValue("ext")) {
+		a.forbidden(w, r)
+		return
+	}
 	ext := r.PathValue("ext")
 	q := r.URL.Query().Get("q")
 	var data any
@@ -823,8 +827,8 @@ func (a *App) extension(w http.ResponseWriter, r *http.Request) {
 		errMsg = failLine(a.langOf(r), ap.Name, err)
 	}
 	n := extStep
-	if v, err := strconv.Atoi(r.URL.Query().Get("n")); err == nil && v >= extStep && v <= 1000 {
-		n = v / extStep * extStep
+	if v, err := strconv.Atoi(r.URL.Query().Get("n")); err == nil && v >= extStep { // the app already sent every row
+		n = min(v, 1_000_000) / extStep * extStep
 	}
 	tbls := pageTables(tables(a.langOf(r), data), q, n)
 	active := ""

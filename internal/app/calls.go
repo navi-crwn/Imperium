@@ -92,6 +92,9 @@ func (a *App) send(ctx context.Context, s *db.Session, to hopproto.App, method, 
 			go a.askAgain(to.Slug)
 		}
 	}
+	if env != nil && s != nil && !seesAddresses(s) {
+		env.Data = withoutAddresses(env.Data)
+	}
 	return env, err
 }
 
