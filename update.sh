@@ -143,11 +143,11 @@ main() {
 # ---------------------------------------------------------------------------
 # Update Imperium (Go): a copy of its database, the new code, a rebuild.
 # ---------------------------------------------------------------------------
-FORCE=0
+FORCE=0; NOBACKUP=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    -y|--yes) YES=1 ;; --dry-run) DRY=1 ;; --force) FORCE=1 ;;
-    -h|--help) say "Usage: ./update.sh [--yes] [--force] [--dry-run]"; exit 0 ;;
+    -y|--yes) YES=1 ;; --dry-run) DRY=1 ;; --force) FORCE=1 ;; --no-backup) NOBACKUP=1 ;;
+    -h|--help) say "Usage: ./update.sh [--yes] [--force] [--no-backup] [--dry-run]"; exit 0 ;;
     *) bad "Unknown option: $1"; exit 2 ;;
   esac; shift
 done
@@ -163,13 +163,33 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ] && [ "$FORCE" = 0 ]; 
   die "You changed files here (listed above). Commit or stash them, or run ./update.sh --force."
 fi
 confirm "Update now? (a copy of the database is saved first)" y || { say "Nothing was changed."; exit 0; }
+# The new version may change the database when it starts, so without a copy the update stops here.
+no_backup() {
+  # $1 = what went wrong. Only a person at the keyboard, or --no-backup, may say "go on".
+  warn "$1"
+  if [ "$NOBACKUP" = 1 ]; then warn "Going on without a database copy (--no-backup)."; return 0; fi
+  if [ "$YES" = 1 ] || [ "$INTERACTIVE" = 0 ]; then die "No database copy could be made, so nothing was changed. Make one yourself and run this again, or run ./update.sh --no-backup to continue without it."; fi
+  confirm "Continue without a database copy?" n || { say "Nothing was changed."; exit 0; }
+}
+backup_sqlite() {
+  local dbf="$1" out; out="backups/imperium-$(date +%Y%m%d-%H%M%S).db"
+  mkdir -p backups || { no_backup "The backups folder cannot be made."; return 0; }
+  chmod 700 backups 2>/dev/null || true
+  if have sqlite3; then
+    (umask 077; sqlite3 "$dbf" ".backup '$out'") || { rm -f "$out"; no_backup "Copying the database failed."; return 0; }
+    [ "$(sqlite3 "$out" 'PRAGMA integrity_check;' 2>/dev/null)" = ok ] || { rm -f "$out"; no_backup "The database copy did not pass its integrity check."; return 0; }
+  else
+    warn "sqlite3 is not installed, so the files are copied as they are. Stop Imperium first if it is running."
+    # what was written last may still be in the -wal file, so it belongs to the copy
+    (umask 077; cp -p "$dbf" "$out" && { [ ! -f "$dbf-wal" ] || cp -p "$dbf-wal" "$out-wal"; }) || { rm -f "$out" "$out-wal"; no_backup "Copying the database failed."; return 0; }
+  fi
+  ok "Database copied to $out"
+}
 DBF="$(get_env .env IMPERIUM_DB)"
-if [ -n "$DBF" ] && [ -f "$DBF" ] && [ "$DRY" = 0 ]; then
-  OLD_UMASK="$(umask)"; umask 077
-  mkdir -p backups; OUT="backups/imperium-$(date +%Y%m%d-%H%M%S).db"
-  if have sqlite3; then sqlite3 "$DBF" ".backup '$OUT'" && ok "Database copied to $OUT"; else cp "$DBF" "$OUT" && ok "Database copied to $OUT"; fi
-  umask "$OLD_UMASK"
-fi
+if [ "$DRY" = 1 ]; then say "   (dry run) database copy skipped"
+elif [ "$NOBACKUP" = 1 ]; then no_backup "Database copy skipped."
+elif [ -n "$DBF" ] && [ -f "$DBF" ]; then backup_sqlite "$DBF"
+else warn "There is no database at '${DBF:-(IMPERIUM_DB is not set)}' yet, so there is nothing to copy."; fi
 git symbolic-ref -q HEAD >/dev/null || die "This checkout is not on a branch. Run:  git checkout main  and try again."
 step "Fetching the new version" git pull --ff-only
 VERSION="$(git describe --tags --always --dirty 2>/dev/null || echo dev)"
