@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/url"
@@ -632,5 +633,34 @@ func TestFeedbackSenderNameFollowsAliases(t *testing.T) {
 	_, page := e.get(t, "/feedback/3")
 	if strings.Contains(page, ">helena<") || !strings.Contains(page, "superadmin") {
 		t.Error("the report page shows the real sender name")
+	}
+}
+
+// Previous goes back one page, also from the third page and after a look at one report.
+func TestFeedbackPagesKeepTheirTrail(t *testing.T) {
+	e := newAnnEnv(t, "owner")
+	for i := range 80 {
+		e.hop.fb.Seed(fakehub.Report{App: "pixelhop", Kind: "problem", Status: "new", Message: fmt.Sprintf("Report number %02d", i+1)})
+	}
+	_, page := e.get(t, "/feedback")
+	for n := 2; n <= 4; n++ {
+		if _, page = e.get(t, linkIn(nextLink, page)); !strings.Contains(page, fmt.Sprintf("Page %d<", n)) {
+			t.Fatalf("page %d does not say its number", n)
+		}
+	}
+	report := regexp.MustCompile(`href="(/feedback/\d+\?[^"]*)"`).FindStringSubmatch(page)
+	if report == nil {
+		t.Fatal("no report on the last page")
+	}
+	_, one := e.get(t, html.UnescapeString(report[1]))
+	back := regexp.MustCompile(`href="(/feedback\?[^"]*prev=[^"]*)"`).FindStringSubmatch(one)
+	if back == nil {
+		t.Fatal("the report does not lead back to the same page")
+	}
+	_, page = e.get(t, html.UnescapeString(back[1]))
+	for n := 3; n >= 1; n-- {
+		if _, page = e.get(t, linkIn(prevLink, page)); !strings.Contains(page, fmt.Sprintf("Page %d<", n)) {
+			t.Fatalf("Previous does not lead to page %d", n)
+		}
 	}
 }

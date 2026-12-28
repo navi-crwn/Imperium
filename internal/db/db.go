@@ -246,6 +246,17 @@ func (d *DB) AuditActions(ctx context.Context) ([]string, error) {
 	return out, rows.Err()
 }
 
+// LastAudit is the newest action of these that was logged for an app, "" when there is none.
+func (d *DB) LastAudit(ctx context.Context, app string, actions ...string) string {
+	args := []any{app}
+	for _, act := range actions {
+		args = append(args, act)
+	}
+	var out string
+	_ = d.QueryRowContext(ctx, `SELECT action FROM audit WHERE app=? AND action IN (?`+strings.Repeat(",?", len(actions)-1)+`) ORDER BY id DESC LIMIT 1`, args...).Scan(&out)
+	return out
+}
+
 func (d *DB) AuditSearch(ctx context.Context, q AuditQuery) ([]Audit, error) {
 	if q.Before <= 0 {
 		q.Before = 1 << 62

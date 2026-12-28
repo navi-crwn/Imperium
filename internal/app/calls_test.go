@@ -396,3 +396,35 @@ func TestStoppedBackgroundJobsAreShownAndToldOnce(t *testing.T) {
 		t.Error("Today still shows it")
 	}
 }
+
+// An app that is already down when Imperium starts (the server was rebooted) is told after the second check, once. After
+// a restart in the middle of an outage it is not told again, but its end is.
+func TestWatcherTellsWhatWasDownBeforeItStarted(t *testing.T) {
+	e := waitEnv(t, "owner")
+	sent := telegram(t, e.a)
+	e.hop.hangOn(func(r *http.Request) bool { return onPixelHop(e.hop, r) })
+	restart := func() { e.a.watched, e.a.early = map[string]bool{}, map[string]int{} }
+	e.a.probeAndAlert(t.Context())
+	if s := sent(0); len(s) != 0 {
+		t.Fatalf("told while the app may still be starting: %q", s)
+	}
+	e.a.probeAndAlert(t.Context())
+	e.a.probeAndAlert(t.Context())
+	if s := sent(1); len(s) != 1 || !strings.Contains(s[0], "🔴 PixelHop") {
+		t.Fatalf("alerts: %q", s)
+	}
+	restart()
+	e.a.probeAndAlert(t.Context())
+	e.a.probeAndAlert(t.Context())
+	if s := sent(1); len(s) != 1 {
+		t.Fatalf("told again after a restart: %q", s)
+	}
+	restart()
+	e.hop.hangOn(nil)
+	e.a.probeAndAlert(t.Context())
+	restart()
+	e.a.probeAndAlert(t.Context())
+	if s := sent(2); len(s) != 2 || !strings.Contains(s[1], "🟢 PixelHop") {
+		t.Fatalf("the end: %q", s)
+	}
+}

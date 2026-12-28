@@ -276,6 +276,11 @@ func fbFilters(v url.Values) url.Values {
 	}
 	if x := v.Get("cursor"); fbCursorRE.MatchString(x) {
 		out.Set("cursor", x)
+		for _, back := range v["prev"] { // the pages before this one, for Previous and the page number
+			if back == "-" || fbCursorRE.MatchString(back) {
+				out.Add("prev", back)
+			}
+		}
 	}
 	return out
 }

@@ -125,12 +125,20 @@ func (a *App) probeAndAlert(ctx context.Context) {
 		// has to go out all the same.
 		a.alertStuck(ctx, h)
 		wasOK, known := a.watched[h.Slug]
+		if !known { // since Imperium started: go on from what was told last
+			wasOK = a.db.LastAudit(ctx, h.Slug, "health.up", "health.down") != "health.down"
+			if wasOK && !h.OK { // after a reboot the app may still be starting, so a second check decides
+				if a.early[h.Slug]++; a.early[h.Slug] < stuckChecks {
+					continue
+				}
+			}
+		}
 		a.watched[h.Slug] = h.OK
 		switch {
-		case known && wasOK && !h.OK:
+		case wasOK && !h.OK:
 			a.notify(fmt.Sprintf("🔴 %s bermasalah: %s\n%s", h.Name, h.Detail, h.URL))
 			a.db.AddAudit(ctx, &dbAudit{ActorSub: "system", ActorName: "watch", App: h.Slug, Action: "health.down", Detail: map[string]any{"detail": h.Detail}, OK: false})
-		case known && !wasOK && h.OK:
+		case !wasOK && h.OK:
 			a.notify(fmt.Sprintf("🟢 %s pulih (%d ms)\n%s", h.Name, h.Latency.Milliseconds(), h.URL))
 			a.db.AddAudit(ctx, &dbAudit{ActorSub: "system", ActorName: "watch", App: h.Slug, Action: "health.up", OK: true})
 		}
