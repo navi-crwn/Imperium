@@ -66,7 +66,7 @@ Tetap di hel.ink sebagai server akun, diperluas.
 42. **Gambar/media** [M+B]: semua gambar/video/PDF, filter (pemilik, guest, IP, ukuran, jenis, hidden, private, password, expiring, listed, backend), grid/tabel, aksi: hide/unhide, delete (soft-delete 30 hari **baru**, lalu purge), ban IP + hapus, pindah pemilik, ubah expiry, ubah visibilitas, paksa re-strip EXIF, lihat referrer dan views, bulk.
 43. **Album** [B]: daftar, detail, hapus, pindah pemilik.
 44. **Laporan** [M]: masuk antrean terpadu (B21), aksi dismiss/hide/delete tetap.
-45. **User PixelHop** [M]: kuota (GB), status, role (dihapus: peran dari HOP), warning, hapus profil, lihat storage, lihat API key dan webhook user, cabut; cari username (bug sekarang).
+45. **User PixelHop** [M]: kuota (GB), status, role (dihapus: peran dari HOP), warning, hapus profil, lihat storage, lihat API key dan webhook user, cabut; cari username (bug sekarang). **Sudah ada:** peringatan, kuota (MB), kunci, tangguhkan, aktifkan, keluarkan dari semua perangkat, hapus kunci API, hapus akun; di halaman pengguna (tab Konten) dan `/apps/pixelhop/people/{id}`. Belum: daftar akun, karena PixelHop belum punya `GET /hop/users`.
 46. **Storage** [B]: pemakaian disk/S3, biaya perkiraan, file yatim (storage tanpa baris DB) dan baris yatim (DB tanpa file), bersihkan, varian cache ukuran, migrasi local→S3 per batch.
 47. **AI tools** [M+B]: status `pixelhop-ai` service, model yang dimuat, idle, antrean, pemakaian per tool per hari per user, limit per user/global bisa diubah, nyalakan/matikan per tool.
 48. **Media worker** [B]: antrean ffmpeg (media_jobs), job macet, retry, batas CPU.
@@ -78,7 +78,7 @@ Tetap di hel.ink sebagai server akun, diperluas.
 
 52. **Catatan** [M(CLI)+B][ZK]: daftar metadata (token/slug, pemilik, encrypted/public, mode link, ukuran, views/max_views, expiry, frozen, created/updated/last_open, fitur aktif dari config, jumlah entry/versi/lampiran/inbox), filter, cari slug/pemilik; aksi: takedown (hold 365 hari), hapus, ubah expiry, lepas hold slug, bekukan (frozen), matikan inbox/watch, lihat isi **hanya jika publik**, buka via link `#k=` yang dikirim pelapor (dalam sandbox, tidak disimpan).
 53. **Fitur lapor di NoteHop** [B]: tombol lapor di halaman catatan (kirim token + alasan, opsional link lengkap), masuk antrean terpadu.
-54. **User NoteHop** [B]: daftar (password vs SSO), sesi aktif + cabut, hapus akun, hapus semua catatan, status dari HOP, vault_check reset (user kehilangan dashboard tapi bukan catatan).
+54. **User NoteHop** [B]: daftar (password vs SSO), sesi aktif + cabut, hapus akun, hapus semua catatan, status dari HOP, vault_check reset (user kehilangan dashboard tapi bukan catatan). **Sudah ada:** daftar dan halaman akun (juga akun tanpa HOP ID), keluarkan dari semua perangkat, hapus semua catatan, atur ulang vault, peran untuk akun lokal, hapus akun. Belum: tangguhkan akun lokal, karena NoteHop belum punya aksinya.
 55. **Nama** [B]: reserved dan blocked list bisa diedit (sekarang file embedded), slug_holds lihat/lepas, takedown holds, username rules disamakan ke HOP.
 56. **Lampiran** [B]: pemakaian vs FILES_TOTAL_MB, per IP, hapus file, TTL bisa diubah.
 57. **Real-time & nearby** [B]: room live aktif (jumlah peer), nearby rooms, tutup room, batas peer/pesan bisa diubah.

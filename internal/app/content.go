@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -25,6 +26,7 @@ type Manifest struct {
 	Name         string              `json:"name"`
 	Icon         string              `json:"icon"`
 	BaseURL      string              `json:"base_url"`
+	Version      string              `json:"version"` // PixelHop tells it here; completeManifest reads it
 	Capabilities []string            `json:"capabilities"`
 	ContentTypes []ContentType       `json:"content_types"`
 	Extensions   []string            `json:"extensions"`
@@ -37,6 +39,7 @@ type ContentType struct {
 	Type    string   `json:"type"`
 	Label   string   `json:"label"`
 	Actions []string `json:"actions"`
+	NoBulk  []string `json:"-"` // the actions that stay on the item page (completeManifest)
 }
 
 type SettingDef struct {
@@ -142,6 +145,8 @@ func (a *App) manifest(ctx context.Context, s *db.Session, ap *db.App, force boo
 	if err := json.Unmarshal(env.Data, &m); err != nil {
 		return nil, err
 	}
+	completeManifest(ap.Slug, &m)
+	dropUnknownActions(ap.Slug, &m)
 	m.FetchedAt = time.Now()
 	a.manifests.Lock()
 	a.manifests.m[ap.Slug] = &m
@@ -197,6 +202,9 @@ func (r *row) UnmarshalJSON(b []byte) error {
 	for _, k := range []string{"id", "type", "title", "owner", "status", "created_at", "url", "preview", "flags", "size", "clicks", "views"} {
 		delete(r.Extra, k)
 	}
+	if contains(r.Flags, "adult") { // PixelHop and NoteHop send "adult" and "nsfw" for one and the same warning
+		r.Flags = slices.DeleteFunc(r.Flags, func(f string) bool { return f == "adult" && contains(p.Flags, "nsfw") })
+	}
 	if r.Created == "" {
 		r.Created = str(r.Extra["created"])
 	}
@@ -209,6 +217,9 @@ func (r row) OwnerName() string {
 	}
 	if u := str(r.Owner["username"]); u != "" {
 		return "@" + u
+	}
+	if n := strings.TrimSpace(str(r.Owner["name"])); n != "" {
+		return n
 	}
 	return str(r.Owner["sub"])
 }
@@ -410,23 +421,33 @@ func (a *App) itemAction(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	reason := strings.TrimSpace(r.FormValue("reason"))
-	err := a.call(r.Context(), s, ap, "POST", "/content/"+url.PathEscape(typ)+"/"+url.PathEscape(id)+"/actions", map[string]any{"action": action, "reason": reason, "params": params}, nil)
-	a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: typ + "." + action, Target: id,
-		Detail: map[string]any{"reason": reason, "params": params, "error": errString(err)}, OK: err == nil})
+	detail := map[string]any{"reason": reason, "params": params}
+	// A content warning goes back to the one before it, so that one is read first. In an app that shows the reason to
+	// visitors, Undo brings the old reason along; the log keeps "Undo: …".
+	rev, fields, sent := reverseAction(action), [][2]string(nil), reason
+	if contains(markActions, action) {
+		rev = ""
+		if old, ok := r.Form["shown_reason"]; ok && r.FormValue("undo") == "1" && showsReason(ap.Slug, action) {
+			sent = strings.TrimSpace(old[0])
+			detail["shown_reason"] = sent
+		} else if warning, was, ok := a.itemWarning(r, ap, typ, id); ok {
+			rev, fields = markUndo(ap.Slug, warning, was)
+		}
+	}
+	err := a.call(r.Context(), s, ap, "POST", "/content/"+url.PathEscape(typ)+"/"+url.PathEscape(id)+"/actions", map[string]any{"action": action, "reason": sent, "params": params}, nil)
+	detail["error"] = errString(err)
+	a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: ap.Slug, Action: typ + "." + action, Target: id, Detail: detail, OK: err == nil})
 	if err != nil {
 		a.flashFail(w, r, ap.Name, err, "/apps/"+ap.Slug+"/content/"+url.PathEscape(typ)+"/"+url.PathEscape(id))
 	} else {
 		a.flash(w, a.Tr(r, "action.done"))
-		if rev := reverseAction(action); !a.undoDone(w, r) && rev != "" && contains(ct.Actions, rev) {
-			a.offerUndo(w, r, r.URL.Path, action, rev, reason, nil)
+		if !a.undoDone(w, r) && rev != "" && contains(ct.Actions, rev) {
+			a.offerUndo(w, r, r.URL.Path, action, rev, reason, fields)
 		}
-		if action == "delete" || action == "purge" {
-			back = "/apps/" + ap.Slug + "/content?type=" + typ
+		if removesContent(ap.Slug, action) {
+			http.Redirect(w, r, "/apps/"+ap.Slug+"/content?type="+typ, http.StatusFound)
+			return
 		}
-	}
-	if action == "delete" || action == "purge" {
-		http.Redirect(w, r, back, http.StatusFound)
-		return
 	}
 	http.Redirect(w, r, returnTo(r, back), http.StatusFound)
 }
@@ -617,7 +638,7 @@ func bulkContentActions(ct *ContentType) []string {
 	}
 	var out []string
 	for _, action := range ct.Actions {
-		if !paramActions[action] {
+		if !paramActions[action] && !contains(ct.NoBulk, action) {
 			out = append(out, action)
 		}
 	}

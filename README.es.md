@@ -9,6 +9,7 @@ Qué hace:
 - Inicia la sesión de los administradores con HOP ID (el hub, [HEL.ink](https://github.com/navi-crwn/HEL.ink)); solo entran las cuentas con rol de administrador, con inicio de sesión en dos pasos por defecto.
 - Lee la lista de apps desde el hub y se comunica con cada una a través de su API de administración firmada (el HOP App Protocol en `protocol/`).
 - Muestra por app el estado, las cifras, los usuarios, el contenido, las denuncias de abuso y los ajustes; agrupa los errores HTTP 500 que informan las apps; envía alertas opcionales por Telegram.
+- Actúa sobre personas y contenido dentro de cada app, hasta donde la app lo permite: cuentas de PixelHop (aviso, límite de almacenamiento, bloqueo, suspensión, claves de API, eliminación), cuentas de NoteHop (eliminar notas, restablecer la caja fuerte, eliminación), también las de NoteHop sin HOP ID, y avisos de contenido.
 
 Qué hay en este repositorio:
 

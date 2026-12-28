@@ -108,9 +108,9 @@ func (a *App) contentHub(w http.ResponseWriter, r *http.Request) {
 		if fr.When.IsZero() {
 			when = txt(dayOf(it.Created))
 		}
-		ur := uiRow{Cells: []uiCell{{template.HTML(item), "cut"}, {template.HTML(where), "small nw"}, {ownerCell(l, it, globalRole(current(r))), "nw"}, {template.HTML(status), "nw"}, {when, "small muted nw"}, {visitButtons(l, it.URL), "nw w-visit"}}}
+		ur := uiRow{Cells: []uiCell{{template.HTML(item), "cut"}, {template.HTML(where), "small nw"}, {a.ownerCell(r, ap.Slug, it), "nw"}, {template.HTML(status), "nw"}, {when, "small muted nw"}, {visitButtons(l, it.URL), "nw w-visit"}}}
 		if canActIn(s, ap.Slug) {
-			ur.Actions = a.itemActions(l, ap.Slug, it.Type, it.ID, name, i, fr.CT.Actions, it.Status, it.Flags, false)
+			ur.Actions = a.itemActions(l, ap.Slug, it.Type, it.ID, name, i, fr.CT.Actions, it.Status, it.Flags, it.Extra, false)
 			if len(ur.Actions) > 0 {
 				p.HasMenu = true
 			}

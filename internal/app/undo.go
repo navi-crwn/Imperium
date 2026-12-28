@@ -30,7 +30,7 @@ type undoOffer struct {
 // reverseAction is the action that takes another back, "" when there is none.
 func reverseAction(action string) string {
 	for pos, neg := range positiveActions {
-		if strings.HasPrefix(pos, "unmark_") || pos == "restore" { // flags and LinkHop's "restore" are not simple switches
+		if pos == "restore" { // LinkHop's "restore" is not a simple switch
 			continue
 		}
 		if action == pos {
@@ -63,7 +63,7 @@ func (a *App) offerUndo(w http.ResponseWriter, r *http.Request, url, done, rever
 		what += " · " + t
 	}
 	o := undoOffer{URL: url, Action: reverse, Msg: what, Reason: fmt.Sprintf(tl(l, "undo.reason"), reason), Fields: fields, At: time.Now().Unix()}
-	if done == "suspend" {
+	if done == "suspend" && strings.HasPrefix(url, "/users/") { // at HOP ID; suspending in one app leaves the keys alone
 		o.Note = tl(l, "undo.note_tokens") // Imperium also takes the tokens away on suspend; activating does not give them back
 	}
 	b, _ := json.Marshal(o)

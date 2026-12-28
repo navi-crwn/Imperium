@@ -175,6 +175,8 @@ document.querySelectorAll('.dash-tabs').forEach(nav => {
         dlg.className = 'confirm';
         const f = document.createElement('form'); f.method = 'dialog';
         const h = document.createElement('h2'); h.textContent = text; f.append(h);
+        const note = action.options[action.selectedIndex].dataset.note;
+        if (note) { const p = document.createElement('p'); p.className = 'dlg-what'; p.textContent = note; f.append(p); }
         const lab = document.createElement('label'); lab.textContent = bar.dataset.reason || ''; lab.htmlFor = 'bulk-dlg-reason'; f.append(lab);
         const inp = document.createElement('input'); inp.type = 'text'; inp.id = 'bulk-dlg-reason'; inp.required = true; inp.maxLength = 255; inp.value = reason ? reason.value : ''; f.append(inp);
         const row = document.createElement('div'); row.className = 'dlg-actions';
@@ -242,7 +244,7 @@ document.querySelectorAll('.dash-tabs').forEach(nav => {
         if (!d || typeof d.showModal !== 'function') return;
         const menu = t.closest('details'); if (menu) menu.removeAttribute('open');
         d.showModal();
-        const first = d.querySelector('input[type=text]'); if (first) first.focus();
+        const first = d.querySelector('input:not([type=hidden]), textarea, select'); if (first) first.focus();
     });
 })();
 

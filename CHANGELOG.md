@@ -5,6 +5,13 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- **A person, PixelHop account.** The Content tab has an Actions menu next to PixelHop: send a warning, change the storage limit, lock, suspend, sign out, delete API keys, or delete the PixelHop account with all its files. The dialog says how much the person loses, and deleting asks you to type the name. Warnings, storage limits, locks and suspensions can be undone.
+- **A person, NoteHop account.** The same menu next to NoteHop: sign out, delete all notes, reset the vault, or delete the NoteHop account. Reset vault destroys the encrypted notes for good, so use it only when the vault key is lost. The dialog says how many notes go and how many stay.
+- **NoteHop, People.** A list of every NoteHop account, also the ones made in NoteHop itself without a HOP ID, which could not be reached from Imperium before. Each account has a page with its actions. The owner of a note or picture links to it. NoteHop has no way to suspend an account without a HOP ID yet, and the page says so.
+- **Admins of one app.** Somebody who is admin of only PixelHop or NoteHop can open the accounts of that app and act on them, without e-mail addresses. People who hold a role stay with the owner.
+- **Content, warnings.** Pictures, albums and notes can be marked adult or sensitive, one at a time or in bulk. PixelHop and NoteHop show your reason to visitors, and the dialog says so. Undo brings back the earlier warning with its text.
+- **Content, PixelHop pictures.** "Delete and block the file" removes a picture and keeps the same file from being uploaded again.
+- **Content, NoteHop inbox.** "Allow inbox again" lets an owner switch a note's inbox back on after an admin turned it off. It needs a NoteHop that offers it.
 - **A person, API keys.** The Profile tab counts the person's API keys, and the Sessions tab lists them with what each may do, when it was last used and when it expires, as far as HOP ID sends it. Keys an app made for itself, such as BioHop's key for shortening links, have their own list and are not counted with the person's. An older key without chosen permissions says "All links and bio pages".
 - **Today and Apps, stopped background jobs.** When an app answers but its queue has stopped, its tile says so and Today lists it. E-mail, messages between apps and account deletions wait in that queue. Telegram gets one message after two checks in a row and one when the jobs run again. Apps that do not report a queue are left out.
 - **Error pages.** A page that could not reach an app has a Try again button.
@@ -16,11 +23,15 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - **Actions, no answer.** When an app does not answer an action in time, the message says that it may have been carried out and links to the page where you can check. The activity log shows "No answer" for it. If nothing was sent, the message says that nothing was changed.
 - **Bulk actions.** A bulk action stops at the first item without an answer and after one minute. The message says how many were done and how many were not sent, and the activity log lists the ones that were not sent.
 - **Revoke API keys.** The dialog says what stops working: scripts, ShareX and other tools that use the keys. BioHop's own key goes too, and BioHop makes a new one when it needs it. The pages now say "API keys" instead of "API tokens".
+- **Content, actions that fit.** A menu leaves out what would change nothing, such as a content warning the item already has, and "Release slug" for a note, which always failed. Reserved names are released under More, Names. An action Imperium does not know, for instance from a newer app, is not shown.
+- **Content, dialogs.** Freeze, takedown, the inbox actions and "Delete and block the uploader's address" say what they do. The last one also deletes the picture and blocks the same file, which it did not mention.
 - **install.sh.** Run over an Imperium that is already there, it copies the database before it touches the hub, and stops when that fails.
 - **update.sh.** The script stops before it changes anything when the database could not be copied. It used to go on and rebuild. Without sqlite3 the copy now includes the -wal file, which holds the newest changes. Run ./update.sh --no-backup to update without a copy.
 
 ### Fixed
 - **update.sh, database not found.** When the folder of the database could not be reached, or IMPERIUM_DB was missing from .env, the script said there was no database yet and went on without a copy. It now stops, and without IMPERIUM_DB it copies imperium.db, which is what the program uses.
+- **Content, owner without a HOP ID.** The owner's name is shown. It used to say "guest".
+- **Content, after a takedown.** After a takedown, or after blocking an uploader's address, you return to the list. Imperium used to open the page of the deleted item, which was not found.
 - **People, somebody with a role.** An admin no longer gets Suspend, Activate and Delete for a person who holds a role. HOP ID keeps those for the owner, so the buttons could only fail. Signing the person out and revoking API keys still work.
 - **Menu for an admin of one app.** Content and Reports are left out of the menu when the app has neither, as with FileHop and PayHop. The links led to a page that was not found.
 - **A person, on a phone.** Sign-ins and API keys show as cards with the full text. The names and dates used to be cut off.

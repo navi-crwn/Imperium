@@ -9,6 +9,7 @@ Yang dilakukannya:
 - Memasukkan admin lewat HOP ID (hub, [HEL.ink](https://github.com/navi-crwn/HEL.ink)); hanya akun dengan peran admin yang bisa masuk, dengan login dua faktor sebagai bawaan.
 - Membaca daftar aplikasi dari hub dan berkomunikasi dengan setiap aplikasi lewat API admin bertanda tangan milik aplikasi itu (HOP App Protocol di `protocol/`).
 - Menampilkan kesehatan, angka, pengguna, konten, laporan penyalahgunaan, dan pengaturan per aplikasi; mengelompokkan error HTTP 500 yang dilaporkan aplikasi; mengirim peringatan Telegram opsional.
+- Menindak orang dan konten di dalam setiap aplikasi, sejauh didukung aplikasinya: akun PixelHop (peringatan, batas penyimpanan, kunci, penangguhan, kunci API, hapus), akun NoteHop (hapus catatan, atur ulang vault, hapus), juga akun NoteHop tanpa HOP ID, dan peringatan konten.
 
 Isi repositori ini:
 

@@ -12,7 +12,7 @@
   <div class="scroll-x"><table class="fit"><tr><th>{{t "table.item"}}</th><th>{{t "table.owner"}}</th><th>{{t "table.status"}}</th><th></th><th>{{t "chart.date"}}</th></tr>
   {{range $d.Latest}}<tr>
     <td class="cut">{{if .Preview}}<img class="thumb sm" src="{{.Preview}}" alt=""> {{end}}<a href="/apps/{{$d.App.Slug}}/content/{{.Type}}/{{.ID}}">{{if .Title}}{{.Title}}{{else}}{{.ID}}{{end}}</a></td>
-    <td class="small nw">{{if and .OwnerSub $.SeesUsers}}<a href="/users/{{.OwnerSub}}">{{.OwnerName}}</a>{{else if .OwnerSub}}{{.OwnerName}}{{else}}<span class="muted">{{t "table.guest"}}</span>{{end}}</td>
+    <td class="small nw">{{call $d.OwnerCell .}}</td>
     <td class="nw"><span class="chip {{.Status}}">{{label .Status}}</span>{{range .Flags}}<span class="chip">{{label .}}</span>{{end}}</td>
     <td class="small muted nw">{{if .Clicks}}{{n .Clicks}}{{else if .Views}}{{n .Views}}{{else if .Size}}{{bytes .Size}}{{end}}</td>
     <td class="small muted nw">{{day .Created}}</td>

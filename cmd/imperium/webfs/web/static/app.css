@@ -716,3 +716,11 @@ table.fit th.w-item { width:34%; }
   table.cards tr > td:nth-child(1 of :not(.w-chk)) { padding-inline-start:0; padding-inline-end:76px; font-weight:600; font-size:15px; }
   table.cards tr > td:nth-child(1 of :not(.w-chk))::before { display:none; }
 }
+
+/* A section with a menu of its own: what one app can do to the person of the page. */
+.sect-head { display:flex; justify-content:space-between; align-items:center; gap:12px; margin:0 0 12px; }
+.sect-head h2 { margin:0; }
+dialog.confirm textarea, dialog.confirm select, dialog.confirm input[type=number] { width:100%; max-width:none; }
+/* A long entry ("Delete and block the uploader's address") makes the menu wider, then takes a second line. */
+.menu-list { width:max-content; max-width:min(21rem, calc(100vw - 2rem)); }
+.menu-item { height:auto; min-height:var(--hop-ctl-h); padding-block:6px; }

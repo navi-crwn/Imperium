@@ -9,6 +9,7 @@ HOP 应用家族（LinkHop、BioHop、PixelHop、NoteHop、FileHop、PayHop）�
 - 通过 HOP ID（即中心服务，[HEL.ink](https://github.com/navi-crwn/HEL.ink)）为管理员登录；只有具备管理员角色的账号才能进入，默认启用双因素登录。
 - 从中心服务读取应用列表，并通过每个应用的签名管理 API（`protocol/` 中的 HOP App Protocol）与其通信。
 - 按应用显示运行状况、统计数字、用户、内容、滥用举报和设置；将各应用上报的 HTTP 500 错误分组；可选发送 Telegram 提醒。
+- 在应用支持的范围内处理应用内的用户和内容：PixelHop 账户（警告、存储上限、锁定、停用、API 密钥、删除）、NoteHop 账户（删除笔记、重置保险库、删除，也包括没有 HOP ID 的 NoteHop 账户），以及内容警告。
 
 本仓库包含：
 

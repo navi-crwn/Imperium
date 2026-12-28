@@ -47,14 +47,15 @@ Semua waktu ISO-8601 UTC. Id user selalu **HOP ID** (string `sub` dari tiket), b
 | Endpoint | Jawaban |
 |---|---|
 | `GET /hop/health` | `{app, version, commit, uptime_s, db: "ok", storage: "ok", sso: "ok", checks: [{name, ok, detail}]}` |
-| `GET /hop/manifest` | Deskripsi diri: `{app, name, icon, base_url, capabilities: [...], content_types: [...], settings_schema: [...], actions: {...}}`. Imperium merender UI dari sini. |
+| `GET /hop/manifest` | Deskripsi diri: `{app, name, icon, base_url, capabilities: [...], content_types: [...], settings_schema: [...], actions: {...}}`. Imperium merender UI dari sini. `actions.user` berisi aksi akun yang benar-benar didukung. Nama aksi yang tidak dikenal versi Imperium itu tidak ditampilkan dan ditolak server; namanya dicatat di log. |
 | `GET /hop/stats?since=&until=&step=day` | `{kpi: {users, content, active_today, …}, series: {<kpi>: [[ts, n], …]}}` |
 | `GET /hop/users/{hop_id}` | Ringkasan user di aplikasi ini: status lokal, kuota, jumlah konten, sesi aktif, api keys, webhooks, catatan admin, `last_seen` |
 | `POST /hop/users/{hop_id}/actions` | `{action, reason, params}`; action wajib: `suspend`, `lock`, `activate`, `revoke_sessions`, `revoke_keys`, `warn`, `set_quota`, `purge` (hapus semua data user di aplikasi ini), `export` (kembalikan URL unduhan sementara) |
+| `GET /hop/users?q=&cursor=&limit=` | Opsional: daftar semua akun di aplikasi ini, termasuk yang tidak punya HOP ID. Baris sama dengan `GET /hop/users/{hop_id}` ditambah `id`: HOP ID, atau `local:<n>` untuk akun yang hanya ada di aplikasi ini (`sub` kosong). `local:<n>` juga berlaku di dua alamat di atas dan di `owner=`. Imperium menampilkan tab People bila manifest memuat kapabilitas `user_list` (NoteHop selalu). |
 | `POST /hop/profile` | Terima profil terbaru `{hop_id, username, name, bio, website, avatar_url, locale, show_owner, roles, status, profile_version}`; idempoten; aplikasi menyimpan salinan |
 | `GET /hop/content?type=&q=&owner=&status=&cursor=&limit=` | Daftar konten generik: `[{id, type, title, owner, status, created, size, url, flags, preview}]`. `type` dari manifest (mis. `link`, `bio`, `image`, `album`, `note`) |
 | `GET /hop/content/{type}/{id}` | Detail + aksi yang tersedia |
-| `POST /hop/content/{type}/{id}/actions` | `{action, reason, params}`; action umum: `hide`, `unhide`, `disable`, `enable`, `delete`, `takedown`, `transfer` (ke hop_id lain) |
+| `POST /hop/content/{type}/{id}/actions` | `{action, reason, params}`; action umum: `hide`, `unhide`, `disable`, `enable`, `delete`, `takedown`, `transfer` (ke hop_id lain), `mark_nsfw`, `mark_sensitive`, `unmark_nsfw` (peringatan konten; PixelHop dan NoteHop menampilkan `reason` ke pengunjung), `disable_inbox` dan `allow_inbox` (NoteHop) |
 | `GET /hop/reports?status=&cursor=` | Laporan abuse di aplikasi ini (atau `[]` kalau aplikasi push ke Imperium) |
 | `POST /hop/reports/{id}/actions` | `dismiss`, `resolve`, `escalate` |
 | `GET /hop/settings` | `[{key, type, value, default, description, restart_required}]` (nilai rahasia dimask) |

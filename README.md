@@ -9,6 +9,7 @@ What it does:
 - Signs admins in through HOP ID (the hub, [HEL.ink](https://github.com/navi-crwn/HEL.ink)); only accounts with an admin role get in, with two-factor sign-in by default.
 - Reads the list of apps from the hub and talks to each one through its signed admin API (the HOP App Protocol in `protocol/`).
 - Shows health, numbers, users, content, abuse reports and settings per app; groups the HTTP 500 errors the apps report; sends optional Telegram alerts.
+- Acts on people and content inside each app, as far as the app supports it: PixelHop accounts (warning, storage limit, lock, suspend, API keys, delete), NoteHop accounts (delete notes, reset the vault, delete), also accounts without a HOP ID in NoteHop, and content warnings.
 
 What is in this repository:
 

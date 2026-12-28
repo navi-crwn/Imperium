@@ -120,6 +120,7 @@ func (a *App) funcs(l string) template.FuncMap {
 		"json":          jsonPretty,
 		"lower":         strings.ToLower,
 		"list":          func(items ...string) []string { return items },
+		"inputOf":       func(id string, in uiInput) map[string]any { return map[string]any{"ID": id, "In": in} },
 		"bytes":         humanBytes,
 		"day":           dayOf,
 		"utc":           func(t time.Time) string { return t.UTC().Format("2006-01-02 15:04:05") },
@@ -225,6 +226,9 @@ func (a *App) Handler() http.Handler {
 	m.HandleFunc("POST /apps/{app}/content/actions", a.member(a.contentBulkAction))
 	m.HandleFunc("GET /apps/{app}/content/{type}/{id}", a.member(a.item))
 	m.HandleFunc("POST /apps/{app}/content/{type}/{id}/actions", a.member(a.itemAction))
+	m.HandleFunc("GET /apps/{app}/people", a.member(a.appPeople))
+	m.HandleFunc("GET /apps/{app}/people/{id}", a.member(a.appPerson))
+	m.HandleFunc("POST /apps/{app}/people/{id}/actions", a.member(a.appPersonAction))
 	m.HandleFunc("GET /apps/{app}/reports", a.member(a.reports))
 	m.HandleFunc("POST /apps/{app}/reports/{id}/actions", a.member(a.reportAction))
 	m.HandleFunc("POST /apps/{app}/reports/actions", a.member(a.reportsBulkAction))

@@ -22,7 +22,10 @@ type uiCol struct{ Label, Class string }
 type uiInput struct {
 	Name, Label string
 	Required    bool
-	Type        string // "text" when empty; "date" for an optional end date
+	Type        string // "text" when empty; "date" for an optional end date, "number", "textarea" or "select"
+	Value       string // what the field starts with
+	Max         string // the largest number, or the most characters of a textarea
+	Options     [][2]string
 }
 
 // uiAction is one entry of an Actions menu. Every entry opens a confirmation dialog that asks for a reason (required),
@@ -34,6 +37,7 @@ type uiAction struct {
 	Inputs                         []uiInput
 	Fields                         [][2]string
 	Danger                         bool
+	What                           string // what will happen, when the sentence for the action alone (dlgWhat) says too little
 }
 
 type uiRow struct {
@@ -70,6 +74,7 @@ type listPage struct {
 	BulkURL      string
 	BulkActions  [][2]string // action, label
 	BulkHidden   [][2]string
+	BulkNotes    map[string]string // by action: a sentence the bulk dialog adds
 	Cols         []uiCol
 	Rows         []uiRow
 	Empty        string
@@ -99,6 +104,8 @@ type uiSection struct {
 	Table *uiTable
 	HTML  template.HTML
 	Empty string
+	// Actions is the section's own menu, next to its title: what one app can do to the person of the page.
+	Actions []uiAction
 }
 
 type detailPage struct {
@@ -120,7 +127,7 @@ type detailPage struct {
 // confirmed in a dialog, and the server refuses it without that confirmation.
 func destructiveAction(action string) bool {
 	switch action {
-	case "delete", "purge", "takedown", "ban_ip", "clear_custom_css", "release_slug":
+	case "delete", "purge", "takedown", "ban_ip", "clear_custom_css", "release_slug", "delete_notes", "reset_vault", "disable_inbox":
 		return true
 	}
 	return false
@@ -163,7 +170,7 @@ func idSafe(s string) string {
 
 // pairs: the two halves of a switch; a menu offers the half that fits the item's state.
 var (
-	positiveActions = map[string]string{"unhide": "hide", "enable": "disable", "publish": "unpublish", "activate": "suspend", "restore": "confirm", "unmark_nsfw": "mark_nsfw", "unmark_sensitive": "mark_sensitive"}
+	positiveActions = map[string]string{"unhide": "hide", "enable": "disable", "publish": "unpublish", "activate": "suspend", "restore": "confirm"}
 	inactiveStates  = map[string]bool{"hidden": true, "disabled": true, "unpublished": true, "draft": true, "suspended": true, "takedown": true, "removed": true}
 	activeStates    = map[string]bool{"active": true, "live": true, "published": true, "visible": true, "enabled": true, "open": true, "public": true, "ok": true, "approved": true}
 )
@@ -172,6 +179,7 @@ var (
 // inactive state, the negative one (Hide, Disable, Unpublish) when it is in an active one. A status that is
 // neither is not guessed: both halves are offered, so no action is ever out of reach.
 func pairedActions(actions []string, status string, flags []string) []string {
+	actions = fittingMarks(actions, flags)
 	if !inactiveStates[status] && !activeStates[status] {
 		return actions
 	}
@@ -180,33 +188,17 @@ func pairedActions(actions []string, status string, flags []string) []string {
 		have[a] = true
 	}
 	inactive := inactiveStates[status]
-	flagged := func(a string) bool {
-		for _, f := range flags {
-			if strings.Contains(strings.ToLower(f), strings.TrimPrefix(strings.TrimPrefix(a, "mark_"), "unmark_")) {
-				return true
-			}
-		}
-		return false
-	}
 	var out []string
 	for _, a := range actions {
 		if neg, ok := positiveActions[a]; ok && have[neg] { // a positive half
-			if strings.HasPrefix(a, "unmark_") {
-				if flagged(a) {
-					out = append(out, a)
-				}
-			} else if inactive {
+			if inactive {
 				out = append(out, a)
 			}
 			continue
 		}
 		for pos, neg := range positiveActions { // a negative half
 			if neg == a && have[pos] {
-				if strings.HasPrefix(a, "mark_") {
-					if !flagged(pos) {
-						out = append(out, a)
-					}
-				} else if !inactive {
+				if !inactive {
 					out = append(out, a)
 				}
 				goto next
@@ -222,11 +214,14 @@ var paramInputs = map[string][]string{"transfer": {"p_to", "item.to"}, "set_expi
 
 // itemActions builds the menu of one content item: paired actions collapse to one, the ones that need a
 // value ask for it in a dialog, irreversible ones go last.
-func (a *App) itemActions(l, slug, typ, id, target string, n int, actions []string, status string, flags []string, withParams bool) []uiAction {
+func (a *App) itemActions(l, slug, typ, id, target string, n int, actions []string, status string, flags []string, extra map[string]any, withParams bool) []uiAction {
 	var normal, last []uiAction
-	for _, act := range pairedActions(actions, status, flags) {
-		ua := uiAction{Label: actionLabel(l, act), Action: act, Target: target,
+	for _, act := range pairedActions(fittingInbox(actions, extra), status, flags) {
+		ua := uiAction{Label: contentActionLabel(l, slug, act), Action: act, Target: target, What: contentWhat(l, slug, typ, act, target),
 			URL: "/apps/" + slug + "/content/" + url.PathEscape(typ) + "/" + url.PathEscape(id) + "/actions", ID: dlgID(n, typ, id, act), Danger: destructiveAction(act)}
+		if act == "disable_inbox" && contains(actions, "allow_inbox") { // this NoteHop also keeps the owner from switching it on again
+			ua.What = fmt.Sprintf(tl(l, "dlg.what.block_inbox"), target)
+		}
 		if p, ok := paramInputs[act]; ok {
 			if !withParams {
 				continue

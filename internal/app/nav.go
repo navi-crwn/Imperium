@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"html/template"
 	"net/http"
 	"net/url"
 	"sort"
@@ -156,6 +157,9 @@ func (a *App) appItems(r *http.Request, slug string, m *Manifest, path, typ stri
 	// content (Images, Albums, Links, …) are picked inside Content; every extension is under More.
 	if len(m.ContentTypes) > 0 {
 		items = append(items, navItem{Label: tl(l, "mod.content"), Href: base + "/content", Kind: "content", On: strings.HasPrefix(path, base+"/content")})
+	}
+	if listsAccounts(slug, m) {
+		items = append(items, navItem{Label: a.Tr(r, "nav.users"), Href: base + "/people", Kind: "people", On: strings.HasPrefix(path, base+"/people")})
 	}
 	if m.HasReports() {
 		items = append(items, navItem{Label: a.Tr(r, "mod.reports"), Href: base + "/reports", Kind: "reports", On: strings.HasPrefix(path, base+"/reports")})
@@ -463,7 +467,7 @@ func (a *App) dashboard(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, "dashboard.html", ap.Name, map[string]any{
 		"App": ap, "M": m, "Health": health, "Items": a.appItems(r, ap.Slug, m, r.URL.Path, ""),
 		"KPIs": all, "Attention": attention, "Series": seriesAll, "StatsErr": statsErr,
-		"CT": firstCT, "Latest": latest, "LatestErr": latestErr,
+		"CT": firstCT, "OwnerCell": func(it row) template.HTML { return a.ownerCell(r, ap.Slug, it) }, "Latest": latest, "LatestErr": latestErr,
 		"Reports": reports, "ReportsErr": reportsErr, "HasReports": m.HasReports(),
 		"Ops": ops, "CanAct": canActIn(s, ap.Slug),
 	})

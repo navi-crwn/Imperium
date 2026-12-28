@@ -338,7 +338,7 @@ func (a *App) contentGroups(r *http.Request, q string, rows []fanRow) []searchGr
 		}
 		sr.Sub = template.HTML(strings.Join(parts, " · "))
 		if canActIn(s, ap.Slug) {
-			sr.Inline, sr.Menu = splitInline(a.itemActions(l, ap.Slug, it.Type, it.ID, name, 1000+n, fr.CT.Actions, it.Status, it.Flags, false))
+			sr.Inline, sr.Menu = splitInline(a.itemActions(l, ap.Slug, it.Type, it.ID, name, 1000+n, fr.CT.Actions, it.Status, it.Flags, it.Extra, false))
 		}
 		n++
 		g.Rows = append(g.Rows, sr)

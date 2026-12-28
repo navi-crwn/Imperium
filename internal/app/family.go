@@ -415,6 +415,9 @@ func auditText(l string, e db.Audit) string {
 	if _, name, ok := strings.Cut(target, ":"); ok && name != "" && !strings.Contains(name, ":") {
 		target = name // "5:adi" is the id and the name; the name is enough here
 	}
+	if name := str(e.Detail["name"]); name != "" { // an account inside an app: its name says more than "local:5"
+		target = name
+	}
 	var s string
 	if f := tl(l, "aud."+e.Action); f != "aud."+e.Action {
 		if strings.Contains(f, "%s") {

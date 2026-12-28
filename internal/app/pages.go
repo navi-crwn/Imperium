@@ -14,17 +14,6 @@ import (
 
 func txt(s string) template.HTML { return template.HTML(esc(s)) }
 
-// ownerCell links the owner to their page when the reader may open it (link), and shows the plain name otherwise.
-func ownerCell(l string, r row, link bool) template.HTML {
-	if r.OwnerSub() != "" {
-		if !link {
-			return txt(r.OwnerName())
-		}
-		return hLink("/users/"+url.PathEscape(r.OwnerSub()), r.OwnerName())
-	}
-	return template.HTML(`<span class="muted">` + esc(tl(l, "table.guest")) + `</span>`)
-}
-
 // metricCell is the one number a content row shows: clicks, views or size. The column header names the unit.
 func metricCell(l string, r row) string {
 	switch {
@@ -192,9 +181,9 @@ func (a *App) contentPage(r *http.Request, ap *db.App, m *Manifest, typ string, 
 		for _, f := range it.Flags {
 			status += hChip("", keyLabel(l, f))
 		}
-		row := uiRow{Pick: it.ID, PickLabel: tl(l, "bulk.pick_item") + " " + name, Cells: []uiCell{{template.HTML(item), "cut"}, {ownerCell(l, it, globalRole(current(r))), "nw"}, {template.HTML(status), "nw"}, {txt(metricCell(l, it)), "small nw num"}, {txt(dayOf(it.Created)), "small muted nw"}, {visitButtons(l, it.URL), "nw w-visit"}}}
+		row := uiRow{Pick: it.ID, PickLabel: tl(l, "bulk.pick_item") + " " + name, Cells: []uiCell{{template.HTML(item), "cut"}, {a.ownerCell(r, ap.Slug, it), "nw"}, {template.HTML(status), "nw"}, {txt(metricCell(l, it)), "small nw num"}, {txt(dayOf(it.Created)), "small muted nw"}, {visitButtons(l, it.URL), "nw w-visit"}}}
 		if can && ct != nil {
-			row.Actions = a.itemActions(l, ap.Slug, it.Type, it.ID, name, len(p.Rows), ct.Actions, it.Status, it.Flags, false)
+			row.Actions = a.itemActions(l, ap.Slug, it.Type, it.ID, name, len(p.Rows), ct.Actions, it.Status, it.Flags, it.Extra, false)
 		}
 		p.Rows = append(p.Rows, row)
 	}
@@ -202,6 +191,12 @@ func (a *App) contentPage(r *http.Request, ap *db.App, m *Manifest, typ string, 
 	if can && len(bulk) > 0 && len(rows) > 0 {
 		p.BulkURL = base + "/actions"
 		p.BulkActions = a.bulkChoices(l, bulk)
+		p.BulkNotes = map[string]string{}
+		for _, act := range bulk {
+			if showsReason(ap.Slug, act) {
+				p.BulkNotes[act] = tl(l, "bulk.note.shown")
+			}
+		}
 		p.BulkHidden = [][2]string{{"type", typ}, {"q", q.Get("q")}, {"status", status}, {"owner", q.Get("owner")}}
 	} else {
 		for i := range p.Rows {
@@ -318,10 +313,8 @@ func appSummarySection(l, name string, u map[string]any, errText string, kind st
 		chip := func(v any) template.HTML { return template.HTML(stChip(l, str(v))) }
 		kv := []uiKV{{tl(l, "col.status"), chip(u["status"])}}
 		switch kind {
-		case "pixel":
-			kv = append(kv, uiKV{tl(l, "col.images"), txt(humanAnyL(l, u["images"]) + suffix(l, u["albums"], "unit.albums"))}, uiKV{tl(l, "col.storage"), txt(humanBytes(u["storage_bytes"]))})
-		case "note":
-			kv = append(kv, uiKV{tl(l, "col.notes"), txt(humanAnyL(l, u["notes"]) + suffix(l, u["notes_public"], "chip.public"))}, uiKV{tl(l, "user.vault"), txt(map[bool]string{true: tl(l, "chip.set"), false: tl(l, "chip.unset")}[u["vault_set"] == true])})
+		case "pixel", "note":
+			kv = append(append(kv, summaryFacts(l, u)...), accountFacts(l, u)...)
 		default:
 			kv = append(kv, uiKV{tl(l, "col.first_sign_in"), datesz(l, fmt.Sprint(u["created_at"]))}, uiKV{tl(l, "col.last_seen"), datesz(l, fmt.Sprint(u["last_seen_at"]))})
 		}
@@ -389,8 +382,11 @@ func (a *App) userDetailPage(r *http.Request, in userDetailIn) detailPage {
 			kv = append(kv, uiKV{keyLabel(l, k), txt(humanIntL(l, u.Counts[k]))})
 		}
 		d.Sections = append(d.Sections, uiSection{KV: kv, Empty: map[bool]string{true: tl(l, "none")}[len(kv) == 0]})
-		d.Sections = append(d.Sections, appSummarySection(l, "PixelHop", in.Pixel, in.PixelErr, "pixel"), appSummarySection(l, "NoteHop", in.NoteU, in.NoteErr, "note"),
-			appSummarySection(l, "FileHop", in.File, in.FileErr, "file"), appSummarySection(l, "PayHop", in.Pay, in.PayErr, "file"))
+		pixel, note := appSummarySection(l, "PixelHop", in.Pixel, in.PixelErr, "pixel"), appSummarySection(l, "NoteHop", in.NoteU, in.NoteErr, "note")
+		file, pay := appSummarySection(l, "FileHop", in.File, in.FileErr, "file"), appSummarySection(l, "PayHop", in.Pay, in.PayErr, "file")
+		a.addAccountMenus(r, &u, map[string]*uiSection{"pixelhop": &pixel, "notehop": &note, "filehop": &file, "payhop": &pay},
+			map[string]map[string]any{"pixelhop": in.Pixel, "notehop": in.NoteU, "filehop": in.File, "payhop": in.Pay})
+		d.Sections = append(d.Sections, pixel, note, file, pay)
 		t := &uiTable{}
 		for _, row := range u.RecentLinks {
 			t.Rows = append(t.Rows, []template.HTML{txt(str(row["slug"])), txt(str(row["target_url"])), template.HTML(stChip(l, str(row["status"]))), txt(fmt.Sprint(row["clicks"]))})
@@ -572,7 +568,7 @@ func (a *App) itemDetailPage(r *http.Request, ap *db.App, m *Manifest, typ, id s
 		d.Chips = append(d.Chips, uiChip{keyLabel(l, f), ""})
 	}
 	if ct := m.ContentType(typ); can && ct != nil {
-		d.Actions = a.itemActions(l, ap.Slug, typ, id, name, 0, ct.Actions, it.Status, it.Flags, true)
+		d.Actions = a.itemActions(l, ap.Slug, typ, id, name, 0, ct.Actions, it.Status, it.Flags, it.Extra, true)
 	}
 	kv := []uiKV{{tl(l, "col.item_id"), template.HTML(`<span class="mono">` + esc(it.ID) + `</span>`)}}
 	if it.URL != "" {
@@ -583,13 +579,24 @@ func (a *App) itemDetailPage(r *http.Request, ap *db.App, m *Manifest, typ, id s
 		}
 		kv = append(kv, e)
 	}
-	kv = append(kv, uiKV{tl(l, "col.owner"), ownerCell(l, it, globalRole(current(r)))}, uiKV{tl(l, "col.created"), datesz(l, it.Created)})
+	kv = append(kv, uiKV{tl(l, "col.owner"), a.ownerCell(r, ap.Slug, it)}, uiKV{tl(l, "col.created"), datesz(l, it.Created)})
 	sess := current(r)
 	admin := sess != nil && isAdmin(sess)
 	for _, k := range sortedAnyKeys(it.Extra) {
 		// The menu's actions and the creation time are already on the page, an empty value says nothing, and an
 		// address of the uploader is for owners and admins only (as on Feedback).
 		if k == "actions" || k == "created" || emptyValue(it.Extra[k]) || (!admin && isIPKey(k)) {
+			continue
+		}
+		// The content warning is a word of the apps ("adult", "none"), a switch is On or Off.
+		if v, ok := it.Extra[k].(bool); ok {
+			kv = append(kv, uiKV{keyLabel(l, k), txt(tl(l, map[bool]string{true: "settings.on", false: "settings.off"}[v]))})
+			continue
+		}
+		if k == "content_warning" {
+			if v := str(it.Extra[k]); v != "none" {
+				kv = append(kv, uiKV{keyLabel(l, k), txt(keyLabel(l, v))})
+			}
 			continue
 		}
 		// An address in the extra fields (direct_url, …) is a link with Visit and Copy too, not plain text.
