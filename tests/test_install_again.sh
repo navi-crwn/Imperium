@@ -74,7 +74,9 @@ plain() { rc=0; : > "$T/hub.log"; ( cd "$T/app" && bash ./install.sh --yes --no-
 cp "$T/app/.env" "$T/env"; plain; [ "$rc" = 0 ] || fail "again without a flag: exit $rc"
 is "$P" "http://localhost:$P" "again without a flag"; cmp -s "$T/env" "$T/app/.env" || fail "again without a flag: .env changed"
 # The database stays where it is, also in a folder of its own; an empty one next to it is never started unasked.
-mkdir "$T/other"; echo rows > "$T/other/admin.db"; sed -i.bak "s#^IMPERIUM_DB=.*#IMPERIUM_DB=$T/other/admin.db#" "$T/app/.env"
+mkdir "$T/other"   # with sqlite3 on the computer it is copied and checked first, so it has to be a real one
+if command -v sqlite3 >/dev/null; then sqlite3 "$T/other/admin.db" "create table t(x); insert into t values('rows');"; else echo rows > "$T/other/admin.db"; fi
+sed -i.bak "s#^IMPERIUM_DB=.*#IMPERIUM_DB=$T/other/admin.db#" "$T/app/.env"
 plain; [ "$rc" = 0 ] && grep -q "^IMPERIUM_DB=$T/other/admin.db\$" "$T/app/.env" && grep -q "Data  *$T/other/admin.db" "$T/log" || fail "the database in another folder is not kept"
 cp "$T/app/.env" "$T/env"; plain --data "$T/app/fresh"
 [ "$rc" != 0 ] && grep -q "Nothing was changed. To move the database" "$T/log" && [ ! -e "$T/app/fresh" ] && [ ! -s "$T/hub.log" ] && cmp -s "$T/env" "$T/app/.env" || fail "an empty database is started next to the old one"
