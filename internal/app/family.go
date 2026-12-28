@@ -33,9 +33,9 @@ func (a *App) menuPages(r *http.Request) []navItem {
 	if global {
 		out = append(out, navItem{Label: a.Tr(r, "nav.users"), Href: "/users", Kind: "users", On: path == "/users" || strings.HasPrefix(path, "/users/") || path == "/apps/hub/content"})
 	}
-	out = append(out,
-		navItem{Label: a.Tr(r, "nav.content"), Href: "/content", Kind: "content", On: path == "/content" || (inApp("content") && path != "/apps/hub/content")},
-		navItem{Label: a.Tr(r, "nav.reports"), Href: "/reports", Kind: "reports", On: path == "/reports" || inApp("reports")})
+	out = append(out, a.withoutEmpty(r, []navItem{
+		{Label: a.Tr(r, "nav.content"), Href: "/content", Kind: "content", On: path == "/content" || (inApp("content") && path != "/apps/hub/content")},
+		{Label: a.Tr(r, "nav.reports"), Href: "/reports", Kind: "reports", On: path == "/reports" || inApp("reports")}})...)
 	if global {
 		out = append(out, navItem{Label: a.Tr(r, "nav.announcements"), Href: "/announcements", Kind: "announcements", On: strings.HasPrefix(path, "/announcements")})
 	}
@@ -49,6 +49,30 @@ func (a *App) menuPages(r *http.Request) []navItem {
 	}
 	if global {
 		out = append(out, navItem{Label: a.Tr(r, "nav.audit"), Href: "/audit", Kind: "audit", On: path == "/audit"})
+	}
+	return out
+}
+
+// withoutEmpty drops Content and Reports for an admin of apps that have neither (FileHop and PayHop keep nothing to
+// read): the page behind the link would only be a 404. An app that never told what it has keeps the links.
+func (a *App) withoutEmpty(r *http.Request, items []navItem) []navItem {
+	if globalRole(current(r)) {
+		return items
+	}
+	apps, _ := a.db.Apps(r.Context())
+	var out []navItem
+	for _, it := range items {
+		keep := false
+		for _, ap := range visibleApps(current(r), apps) {
+			if ap.Status == "off" || ap.Slug == "hub" || !ap.Can("admin_api") {
+				continue
+			}
+			m := a.lastManifest(ap.Slug)
+			keep = keep || m == nil || m.offers(it.Kind)
+		}
+		if keep {
+			out = append(out, it)
+		}
 	}
 	return out
 }

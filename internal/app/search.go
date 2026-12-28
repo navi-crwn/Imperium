@@ -231,7 +231,9 @@ func (a *App) peopleGroup(r *http.Request, q string, hits []hit, people []userRo
 				act := func(name string) uiAction {
 					return uiAction{Label: actionLabel(l, name), Action: name, URL: "/users/" + url.PathEscape(sub) + "/actions", ID: dlgID(n, "sp", sub, name), Target: label}
 				}
-				if u.Status == "suspended" {
+				if ownerOnly(s, u.Roles, "suspend") {
+					// HOP ID refuses this to anybody but the owner
+				} else if u.Status == "suspended" {
 					sr.Inline = []uiAction{act("activate")}
 				} else {
 					sr.Inline = []uiAction{act("suspend")}

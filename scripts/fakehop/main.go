@@ -499,6 +499,7 @@ var demoPeople = map[string]struct {
 	"3": {"support", "sari", "Sari", []string{"support"}},
 	"4": {"pixelhop-admin", "rama", "Rama", []string{"admin:pixelhop"}},
 	"5": {"admin", "adi", "Adi", []string{"admin"}},
+	"6": {"payhop-admin", "bayu", "Bayu", []string{"admin:payhop"}},
 }
 
 func demoSub(r *http.Request) string {

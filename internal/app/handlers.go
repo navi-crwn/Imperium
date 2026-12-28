@@ -237,6 +237,12 @@ type user360 struct {
 	RecentLinks []map[string]any `json:"recent_links"`
 }
 
+// ownerOnly says whether HOP ID keeps this action for the owner: suspending, activating or deleting somebody who holds
+// a role. The button is then left out for an admin; it could only fail.
+func ownerOnly(s *db.Session, roles []string, action string) bool {
+	return len(roles) > 0 && !isOwner(s) && contains([]string{"suspend", "activate", "delete"}, action)
+}
+
 // apiKeys sorts the account's API keys into the person's own and the ones an app made for itself (BioHop's key for
 // LinkHop). An older HOP ID does not say which is which: split is then false and own holds them all.
 func (u user360) apiKeys() (own, service []map[string]any, split bool) {
@@ -443,7 +449,12 @@ func (a *App) userAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if target.protected() {
-		a.flashError(w, "Superadmin accounts are permanent and read-only, including for the account itself.")
+		a.flashError(w, a.Tr(r, "err.owner_account"))
+		http.Redirect(w, r, "/users/"+url.PathEscape(id), http.StatusFound)
+		return
+	}
+	if ownerOnly(s, target.Roles, action) {
+		a.flashError(w, a.Tr(r, "err.role_owner"))
 		http.Redirect(w, r, "/users/"+url.PathEscape(id), http.StatusFound)
 		return
 	}
@@ -561,6 +572,11 @@ func (a *App) usersBulkAction(w http.ResponseWriter, r *http.Request) {
 		if target.protected() {
 			run.skipped++
 			audit(nil, map[string]any{"skipped": "protected"})
+			continue
+		}
+		if ownerOnly(s, target.Roles, action) {
+			run.skipped++
+			audit(nil, map[string]any{"skipped": "role"})
 			continue
 		}
 		_, err := a.callHop(r.Context(), s, "POST", "/users/"+url.PathEscape(id)+"/actions", map[string]any{"action": action, "reason": reason, "params": map[string]any{}}, nil)

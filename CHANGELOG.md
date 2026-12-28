@@ -20,6 +20,10 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - **update.sh.** The script stops before it changes anything when the database could not be copied. It used to go on and rebuild. Without sqlite3 the copy now includes the -wal file, which holds the newest changes. Run ./update.sh --no-backup to update without a copy.
 
 ### Fixed
+- **People, somebody with a role.** An admin no longer gets Suspend, Activate and Delete for a person who holds a role. HOP ID keeps those for the owner, so the buttons could only fail. Signing the person out and revoking API keys still work.
+- **Menu for an admin of one app.** Content and Reports are left out of the menu when the app has neither, as with FileHop and PayHop. The links led to a page that was not found.
+- **A person, on a phone.** Sign-ins and API keys show as cards with the full text. The names and dates used to be cut off.
+- **Error messages.** Pages say in your language what went wrong with an app. Announcements, Feedback, an app's page and a person's page used to show the raw error, and an app's page said "HOP ID could not be reached" when it was the app.
 - **Backup, nginx sites.** The archive holds the contents of the nginx sites. It used to hold only links to them when sites-enabled contains links, so a new server got no sites and the check of the archive failed there.
 - **Activity log.** An action is written to the activity log also when the browser was closed before the app answered, and a bulk action goes on to its end. A line that cannot be written goes to the server's log.
 - **Restarting Imperium.** A restart waits for the action that is being carried out, so its line reaches the activity log.

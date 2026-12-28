@@ -124,7 +124,10 @@ func (a *App) usersPage(r *http.Request, rows []userRow, errMsg, next string, ap
 			if u.Status == "suspended" {
 				toggle = act("activate")
 			}
-			row.Actions = []uiAction{toggle, act("revoke_sessions"), act("revoke_tokens")}
+			row.Actions = []uiAction{act("revoke_sessions"), act("revoke_tokens")}
+			if !ownerOnly(s, u.Roles, toggle.Action) {
+				row.Actions = append([]uiAction{toggle}, row.Actions...)
+			}
 		}
 		p.Rows = append(p.Rows, row)
 	}
@@ -365,9 +368,11 @@ func (a *App) userDetailPage(r *http.Request, in userDetailIn) detailPage {
 		if str(p["status"]) == "suspended" {
 			toggle = act("activate")
 		}
-		d.Actions = []uiAction{toggle, act("revoke_sessions"), act("revoke_tokens"),
-			{Label: tl(l, "action.delete") + " " + "@" + str(p["username"]), Action: "delete", URL: base + "/actions", ID: dlgID(0, "u", uid, "delete"), Danger: true, Typed: "@" + str(p["username"]), Target: "@" + str(p["username"])}}
-		d.Actions[3].Label = tl(l, "action.delete")
+		d.Actions = []uiAction{act("revoke_sessions"), act("revoke_tokens")}
+		if !ownerOnly(current(r), u.Roles, "delete") {
+			d.Actions = append(append([]uiAction{toggle}, d.Actions...),
+				uiAction{Label: tl(l, "action.delete"), Action: "delete", URL: base + "/actions", ID: dlgID(0, "u", uid, "delete"), Danger: true, Typed: who, Target: who})
+		}
 	}
 	switch in.Tab {
 	case "content":

@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -70,5 +71,57 @@ func TestRevokeDialogSaysWhatStops(t *testing.T) {
 		if !strings.Contains(page, want) {
 			t.Errorf("the dialog lacks %q", want)
 		}
+	}
+}
+
+// HOP ID lets only the owner suspend, activate or delete somebody who holds a role, so an admin gets no button that can
+// only fail, and a posted form is answered with the reason.
+func TestAdminSeesNoButtonThatHopIdRefuses(t *testing.T) {
+	for role, sees := range map[string]bool{"admin": false, "owner": true} {
+		e := newAnnEnv(t, role)
+		e.hop.member = func(sub string) (int, string) {
+			return 200, `{"ok":true,"data":{"profile":{"sub":"` + sub + `","username":"sari","status":"active"},"counts":{},"roles":["moderator"]}}`
+		}
+		e.hop.users = func(url.Values) string {
+			return `{"ok":true,"data":[{"sub":"28","username":"sari","status":"active","roles":["moderator"],"verified":true}],"page":{"next":null,"total":1}}`
+		}
+		for _, path := range []string{"/users/28", "/users"} {
+			_, page := e.get(t, path)
+			if strings.Contains(page, `name="action" value="suspend"`) != sees {
+				t.Errorf("%s as %s: suspend shown = %t", path, role, !sees)
+			}
+			if !strings.Contains(page, `name="action" value="revoke_sessions"`) {
+				t.Errorf("%s as %s lacks signing out everywhere", path, role)
+			}
+		}
+	}
+	e := newAnnEnv(t, "admin")
+	e.hop.member = func(sub string) (int, string) {
+		return 200, `{"ok":true,"data":{"profile":{"sub":"` + sub + `","username":"sari","status":"active"},"counts":{},"roles":["moderator"]}}`
+	}
+	_, loc, _ := e.post(t, "/users/28/actions", url.Values{"action": {"suspend"}, "reason": {"spam"}, "ack": {"yes"}})
+	if _, page := e.get(t, loc); !strings.Contains(page, "only the owner can suspend") {
+		t.Error("the refusal does not say why")
+	}
+}
+
+// An admin of an app without content and reports has no such links in the menu; both pages would be a 404.
+func TestMenuLeavesOutPagesTheAppDoesNotHave(t *testing.T) {
+	e := newAnnEnv(t, "admin:pixelhop")
+	waitRegistrySynced(t, e.a, e.hop)
+	has := func(page string) bool {
+		return strings.Contains(page, `href="/content"`) || strings.Contains(page, `href="/reports"`)
+	}
+	e.a.manifests.Lock()
+	e.a.manifests.m = map[string]*Manifest{"pixelhop": {App: "pixelhop"}}
+	e.a.manifests.Unlock()
+	if _, page := e.get(t, "/me"); has(page) {
+		t.Error("the menu links to pages the app does not have")
+	}
+	e.a.manifests.Lock()
+	delete(e.a.manifests.m, "pixelhop")
+	e.a.manifests.Unlock()
+	if _, page := e.get(t, "/me"); !has(page) {
+		t.Error("the links go missing while nobody knows what the app has")
 	}
 }
