@@ -3,6 +3,7 @@
 # night, each from its own hop-<stamp> folder, and checks what the retention leaves. Then a run whose off-site copy
 # fails must still clear old local folders. Uses restic from PATH, else the docker image.
 set -euo pipefail
+export TZ=UTC   # restic in the container counts days in UTC; shortly after midnight another zone gives another day
 script=$(cd "$(dirname "$0")/.." && pwd)/scripts/hop-backup.sh
 image=restic/restic:0.18.0
 docker image inspect "$image" >/dev/null 2>&1 || ! docker image inspect restic/restic:latest >/dev/null 2>&1 || image=restic/restic:latest
