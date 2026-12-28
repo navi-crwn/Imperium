@@ -19,14 +19,18 @@ func (a *App) loginPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
-	// Which door the visitor came through: the Tailscale host or the Cloudflare Access one.
-	kind := "Tailscale"
-	if a.cfg.AltHost != "" && strings.EqualFold(r.Host, a.cfg.AltHost) {
-		kind = "Cloudflare Access"
+	// Which door the visitor came through, the Tailscale host or the Cloudflare Access one. An install with one address
+	// may sit behind anything, so it names none.
+	kind := ""
+	if a.cfg.AltHost != "" {
+		kind = "Tailscale"
+		if strings.EqualFold(r.Host, a.cfg.AltHost) {
+			kind = "Cloudflare Access"
+		}
 	}
 	a.render(w, r, "login.html", a.Tr(r, "login.title"), map[string]any{
 		"Enabled": a.cfg.SSOEnabled(), "Next": safeNext(r.URL.Query().Get("next")),
-		"Door": r.Host, "DoorKind": kind,
+		"Door": r.Host, "DoorKind": kind, "MFA": a.cfg.RequireMFA,
 	})
 }
 

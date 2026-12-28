@@ -6,6 +6,7 @@ package app
 // named so that its init runs after the other catalogue files.
 var familyText = map[string][9]string{
 	// Menu and shell.
+	"login.mfa_needed":     {"2FA is required.", "必须启用 2FA。", "2FA ist erforderlich.", "2FA wajib.", "2FAが必要です。", "2FA é obrigatório.", "Se requiere 2FA.", "La 2FA est obligatoire.", "Требуется 2FA."},
 	"tagline":              {"Admin", "管理", "Admin", "Admin", "管理", "Admin", "Admin", "Admin", "Админ"},
 	"nav.home":             {"Today", "今天", "Heute", "Hari ini", "今日", "Hoje", "Hoy", "Aujourd'hui", "Сегодня"},
 	"nav.users":            {"People", "用户", "Personen", "Pengguna", "ユーザー", "Pessoas", "Personas", "Personnes", "Люди"},
