@@ -212,10 +212,20 @@ hub_join_check() {
   JOINING=1
 }
 hub_join_backup() {
-  [ "${JOINING:-0}" = 1 ] && [ "$DRY" = 0 ] && [ -n "${JOIN_DB:-}" ] && [ -f "$JOIN_DB" ] || return 0
-  mkdir -p backups && chmod 700 backups
+  [ "${JOINING:-0}" = 1 ] && [ "$DRY" = 0 ] && [ -n "${JOIN_DB:-}" ] || return 0
+  if [ ! -f "$JOIN_DB" ]; then
+    # never started: nothing to copy. A folder this account cannot look into is another matter.
+    if [ -d "$(dirname "$JOIN_DB")" ] && [ -x "$(dirname "$JOIN_DB")" ]; then warn "There is no database at $JOIN_DB yet, so there is nothing to copy."; return 0; fi
+    die "The database at $JOIN_DB cannot be reached from here, so it cannot be copied first. $APP did not join the hub."
+  fi
   local out; out="backups/$HOP_SLUG-before-hub-$(date +%Y%m%d-%H%M%S).db"
-  if have sqlite3; then sqlite3 "$JOIN_DB" ".backup '$out'"; else cp "$JOIN_DB" "$out"; fi && chmod 600 "$out" && ok "Database copied to $out before joining the hub"
+  # without a copy there is no way back, so a failed one stops here (the -wal file holds what was saved last)
+  if ! (
+    umask 077; mkdir -p backups && chmod 700 backups || exit 1
+    if have sqlite3; then sqlite3 "$JOIN_DB" ".backup '$out'" && [ "$(sqlite3 "$out" 'PRAGMA integrity_check;' 2>/dev/null)" = ok ]
+    else cp "$JOIN_DB" "$out" && { [ ! -f "$JOIN_DB-wal" ] || cp "$JOIN_DB-wal" "$out-wal"; }; fi
+  ); then rm -f "$out" "$out"-*; die "The database could not be copied (see above), so $APP did not join the hub. Free some space or check the permissions of $JOIN_DB, then run this again."; fi
+  ok "Database copied to $out before joining the hub"
 }
 # HUB=new: install the hub (or use the one that is there), without its own app checklist.
 hub_install_new() {
@@ -388,14 +398,24 @@ if ! cd "$DIR" 2>/dev/null; then
   if [ "$DRY" = 1 ]; then say "   (dry run) the steps below run in $DIR once it is downloaded"; else die "Cannot enter $DIR"; fi
 fi
 
-# --- 5. The hub ---------------------------------------------------------------------
+# --- 5. A copy of the database ------------------------------------------------------
+# Run again over an Imperium that is already here, the self-test below starts the new version on its database, and
+# that may change it. The copy comes first, so that a failed one leaves the hub and Imperium as they were.
+JOINING=1
+if [ -f .env ]; then JOIN_DB="$(get_env .env IMPERIUM_DB)"; JOIN_DB="${JOIN_DB:-imperium.db}"; hub_join_backup; fi   # imperium.db: the program's own default
+if [ -f "$DATA/imperium.db" ] && ! [ "$DATA/imperium.db" -ef "${JOIN_DB:-}" ]; then
+  [ -z "${JOIN_DB:-}" ] || sleep 1   # the name of a copy holds the time to the second
+  JOIN_DB="$DATA/imperium.db"; hub_join_backup
+fi
+
+# --- 6. The hub ---------------------------------------------------------------------
 if [ "$HUB" = new ]; then
   hub_install_new
   hdr "Back to Imperium"
 fi
 hub_register   # with the hub on this computer: add Imperium there (a hidden admin client) and take its secret
 
-# --- 6. Install --------------------------------------------------------------------
+# --- 7. Install --------------------------------------------------------------------
 hdr "Installing"
 [ "$DRY" = 1 ] || mkdir -p "$DATA" bin
 VERSION="$(git describe --tags --always --dirty 2>/dev/null || echo dev)"
@@ -423,7 +443,7 @@ if [ "$DRY" = 0 ]; then
   ok "Connected .env to the hub $HUB_URL"
 fi
 
-# --- 7. Run script and self-test -----------------------------------------------------------
+# --- 8. Run script and self-test -----------------------------------------------------------
 if [ "$DRY" = 0 ]; then
   cat >start.sh <<'START'
 #!/usr/bin/env bash

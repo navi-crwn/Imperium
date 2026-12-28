@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# update.sh must not fetch or build anything when the copy of the database failed. Runs it in a scratch clone with a
-# stand-in go and sqlite3; nothing is downloaded.
+# update.sh must not fetch or build anything when the copy of the database failed, and install.sh must not touch the
+# hub. Runs them in a scratch clone with a stand-in go and sqlite3; nothing is downloaded.
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 T=$(mktemp -d); trap 'rm -rf "${T:?}"' EXIT
@@ -34,4 +34,36 @@ run --yes; [ "$rc" = 0 ] && [ -e "$T/app/new-file" ] && [ -e "$T/built" ] || fai
 grep -q last-writes "$T"/app/backups/imperium-*.db-wal || fail "the -wal file is not in the copy"
 sqlite 'exit 1'; chmod +x "$T/bin/sqlite3"; rm "$T/built"
 run --yes --no-backup; [ "$rc" = 0 ] && [ -e "$T/built" ] || fail "--no-backup did not go on"
+
+# A database that cannot be found is not the same as "no database yet".
+again() { ( cd "$T/app"; g reset -q --hard HEAD~1; rm -rf backups ); rm -f "$T/built"; }
+good='case "$2" in .backup*) cat "$1" > "$(echo "$2" | sed "s/.*'\''\(.*\)'\''/\1/")";; *) echo ok;; esac'
+sqlite "$good"
+again; echo "IMPERIUM_DB=/nowhere-imperium-test/i.db" > "$T/app/.env"; run --yes; untouched "a folder that is not there"
+if [ "$(id -u)" != 0 ]; then
+  mkdir "$T/locked"; echo x > "$T/locked/i.db"; chmod 000 "$T/locked"; echo "IMPERIUM_DB=$T/locked/i.db" > "$T/app/.env"
+  run --yes; chmod 700 "$T/locked"; untouched "a folder of somebody else"
+fi
+echo "IMPERIUM_ADDR=x" > "$T/app/.env"; echo default > "$T/app/imperium.db"; echo imperium.db >> "$T/app/.git/info/exclude"
+run --yes; [ "$rc" = 0 ] && grep -q default "$T"/app/backups/imperium-*.db || fail "without IMPERIUM_DB the default database is not copied"
+again; rm "$T/app/imperium.db"; run --yes; [ "$rc" = 0 ] && [ -e "$T/built" ] && grep -q "nothing to copy" "$T/log" || fail "no database yet: the update did not run"
+
+# install.sh over an Imperium that is already here: the part from "A copy of the database" up to the hub.
+{ echo 'set -eu; have() { command -v "$1" >/dev/null 2>&1; }; ok() { echo "$*"; }; warn() { echo "$*"; }; die() { echo "$*"; exit 1; }'
+  echo "APP=Imperium HOP_SLUG=imperium DRY=0 DATA=$T/app/data"
+  sed -n 's/^get_env() .*/&/p; /^hub_join_backup() {/,/^}/p; /^# --- 5\. A copy/,/^# --- 6\./p' "$repo/install.sh"
+  echo 'echo reached the hub'; } > "$T/copy.sh"
+grep -q '^hub_join_backup() {' "$T/copy.sh" && grep -q '^JOINING=1' "$T/copy.sh" || fail "install.sh has no copy step"
+inst() { rc=0; rm -rf "$T/app/backups"; ( cd "$T/app" && PATH="$T/bin" bash "$T/copy.sh" ) > "$T/log" 2>&1 || rc=$?; }
+stopped() { [ "$rc" != 0 ] && ! grep -q "reached the hub" "$T/log" || fail "install.sh, $1: went on"; [ -z "$(ls "$T/app/backups" 2>/dev/null)" ] || fail "install.sh, $1: a broken copy is left behind"; }
+copies() { [ "$rc" = 0 ] && grep -q "reached the hub" "$T/log" && [ "$(ls "$T/app/backups" 2>/dev/null | wc -l)" -eq "$2" ] || fail "install.sh, $1"; }
+ln -sf "$(command -v sleep)" "$T/bin/sleep"
+echo "IMPERIUM_DB=$T/app/data/i.db" > "$T/app/.env"
+sqlite 'echo "Error: database or disk is full" >&2; exit 1'; inst; stopped "failing sqlite3"
+sqlite 'case "$2" in .backup*) exit 0;; *) echo "row 3 missing from index";; esac'; inst; stopped "a copy that is not whole"
+sqlite "$good"; inst; copies "one database" 1
+echo other > "$T/app/data/imperium.db"; inst; copies "the database of .env and another one in the data folder" 2
+echo "IMPERIUM_DB=/nowhere-imperium-test/i.db" > "$T/app/.env"; inst; stopped "a folder that is not there"
+rm "$T/app/.env" "$T/app/data/imperium.db"; inst; copies "a first install" 0
+awk '/^# --- 5\. A copy/{c=NR} /^  hub_install_new$/{n=NR} /^hub_register /{r=NR} END{exit !(c && c<n && c<r)}' "$repo/install.sh" || fail "install.sh touches the hub before the copy"
 echo ok

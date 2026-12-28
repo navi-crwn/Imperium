@@ -8,7 +8,6 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - **A person, API keys.** The Profile tab counts the person's API keys, and the Sessions tab lists them with what each may do, when it was last used and when it expires, as far as HOP ID sends it. Keys an app made for itself, such as BioHop's key for shortening links, have their own list and are not counted with the person's. An older key without chosen permissions says "All links and bio pages".
 - **Today and Apps, stopped background jobs.** When an app answers but its queue has stopped, its tile says so and Today lists it. E-mail, messages between apps and account deletions wait in that queue. Telegram gets one message after two checks in a row and one when the jobs run again. Apps that do not report a queue are left out.
 - **Error pages.** A page that could not reach an app has a Try again button.
-
 - **Backup, all apps.** The nightly backup now also holds the hub's and BioHop's uploaded files and .env (profile photos, feedback pictures, page pictures, audio, PDFs) and Imperium's database and settings. hop-restore.sh puts them back; older archives without them still restore. Run step 1 of scripts/tahap0-sudo.sh once: it adds the permissions to read these parts, and until then the backup names them as missing. Backups get larger by the size of those uploads.
 - **Backup, Telegram message.** When the nightly backup stops, or finishes with something missing, one message goes to the Telegram chat that Imperium already uses.
 
@@ -17,9 +16,11 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - **Actions, no answer.** When an app does not answer an action in time, the message says that it may have been carried out and links to the page where you can check. The activity log shows "No answer" for it. If nothing was sent, the message says that nothing was changed.
 - **Bulk actions.** A bulk action stops at the first item without an answer and after one minute. The message says how many were done and how many were not sent, and the activity log lists the ones that were not sent.
 - **Revoke API keys.** The dialog says what stops working: scripts, ShareX and other tools that use the keys. BioHop's own key goes too, and BioHop makes a new one when it needs it. The pages now say "API keys" instead of "API tokens".
+- **install.sh.** Run over an Imperium that is already there, it copies the database before it touches the hub, and stops when that fails.
 - **update.sh.** The script stops before it changes anything when the database could not be copied. It used to go on and rebuild. Without sqlite3 the copy now includes the -wal file, which holds the newest changes. Run ./update.sh --no-backup to update without a copy.
 
 ### Fixed
+- **update.sh, database not found.** When the folder of the database could not be reached, or IMPERIUM_DB was missing from .env, the script said there was no database yet and went on without a copy. It now stops, and without IMPERIUM_DB it copies imperium.db, which is what the program uses.
 - **People, somebody with a role.** An admin no longer gets Suspend, Activate and Delete for a person who holds a role. HOP ID keeps those for the owner, so the buttons could only fail. Signing the person out and revoking API keys still work.
 - **Menu for an admin of one app.** Content and Reports are left out of the menu when the app has neither, as with FileHop and PayHop. The links led to a page that was not found.
 - **A person, on a phone.** Sign-ins and API keys show as cards with the full text. The names and dates used to be cut off.

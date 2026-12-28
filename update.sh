@@ -185,11 +185,12 @@ backup_sqlite() {
   fi
   ok "Database copied to $out"
 }
-DBF="$(get_env .env IMPERIUM_DB)"
+DBF="$(get_env .env IMPERIUM_DB)"; DBF="${DBF:-imperium.db}"   # the program's own default
 if [ "$DRY" = 1 ]; then say "   (dry run) database copy skipped"
 elif [ "$NOBACKUP" = 1 ]; then no_backup "Database copy skipped."
-elif [ -n "$DBF" ] && [ -f "$DBF" ]; then backup_sqlite "$DBF"
-else warn "There is no database at '${DBF:-(IMPERIUM_DB is not set)}' yet, so there is nothing to copy."; fi
+elif [ -f "$DBF" ]; then backup_sqlite "$DBF"
+elif [ -d "$(dirname "$DBF")" ] && [ -x "$(dirname "$DBF")" ]; then warn "There is no database at $DBF yet, so there is nothing to copy."
+else no_backup "The database at $DBF cannot be reached from here (another user's folder, or a wrong IMPERIUM_DB in .env)."; fi
 git symbolic-ref -q HEAD >/dev/null || die "This checkout is not on a branch. Run:  git checkout main  and try again."
 step "Fetching the new version" git pull --ff-only
 VERSION="$(git describe --tags --always --dirty 2>/dev/null || echo dev)"
