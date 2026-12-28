@@ -47,9 +47,10 @@ func newContentBulkSetup(t *testing.T, fail map[string]bool) (*fakeHop, *bulkUps
 }
 
 func TestContentPageOffersBulkWithoutParamActions(t *testing.T) {
-	_, _, _, srv := newContentBulkSetup(t, map[string]bool{})
+	hop, _, a, srv := newContentBulkSetup(t, map[string]bool{})
 	c := client(t)
 	body(login(t, c, srv))
+	waitRegistrySynced(t, a, hop)
 	page := body(bulkGet(t, c, srv.URL+"/apps/linkhop/content?type=link"))
 	for _, want := range []string{`id="bulk-form"`, `action="/apps/linkhop/content/actions"`, `name="pick" value="11"`, `name="pick" value="13"`, `<option value="disable">`, `<option value="delete">`, `data-bulk-all`} {
 		if !strings.Contains(page, want) {
@@ -67,9 +68,10 @@ func TestContentPageOffersBulkWithoutParamActions(t *testing.T) {
 }
 
 func TestContentBulkActionPartialFailureAndAudit(t *testing.T) {
-	_, up, a, srv := newContentBulkSetup(t, map[string]bool{"12": true})
+	hop, up, a, srv := newContentBulkSetup(t, map[string]bool{"12": true})
 	c := client(t)
 	body(login(t, c, srv))
+	waitRegistrySynced(t, a, hop)
 	res, err := c.PostForm(srv.URL+"/apps/linkhop/content/actions", url.Values{
 		"type": {"link"}, "pick": {"11", "12", "11", " "}, "action": {"disable"}, "confirm": {"yes"}, "reason": {"kit sweep"}, "q": {"kit"},
 	})
@@ -105,9 +107,10 @@ func TestContentBulkActionPartialFailureAndAudit(t *testing.T) {
 }
 
 func TestContentBulkActionRefusals(t *testing.T) {
-	_, up, _, srv := newContentBulkSetup(t, map[string]bool{})
+	hop, up, a, srv := newContentBulkSetup(t, map[string]bool{})
 	c := client(t)
 	body(login(t, c, srv))
+	waitRegistrySynced(t, a, hop)
 	cases := []url.Values{
 		{"type": {"link"}, "pick": {"11"}, "action": {"disable"}},                      // destructive, no confirmation
 		{"type": {"link"}, "pick": {"11"}, "action": {"transfer"}, "confirm": {"yes"}}, // needs a value per item
@@ -142,10 +145,11 @@ func TestContentBulkActionRefusals(t *testing.T) {
 }
 
 func TestContentBulkHiddenForReadOnlyRole(t *testing.T) {
-	hop, up, _, srv := newContentBulkSetup(t, map[string]bool{})
+	hop, up, a, srv := newContentBulkSetup(t, map[string]bool{})
 	hop.ticket["roles"] = []string{"support"}
 	c := client(t)
 	body(login(t, c, srv))
+	waitRegistrySynced(t, a, hop)
 	page := body(bulkGet(t, c, srv.URL+"/apps/linkhop/content?type=link"))
 	if strings.Contains(page, `id="bulk-form"`) || strings.Contains(page, `bulk-pick`) {
 		t.Fatal("support is read-only: no bulk controls")

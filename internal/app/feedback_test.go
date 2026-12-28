@@ -664,3 +664,10 @@ func TestFeedbackPagesKeepTheirTrail(t *testing.T) {
 		}
 	}
 }
+
+// fbClear forgets every count, as a restart does.
+func (a *App) fbClear() {
+	a.fb.mu.Lock()
+	a.fb.m = nil
+	a.fb.mu.Unlock()
+}

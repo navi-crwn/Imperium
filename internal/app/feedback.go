@@ -132,12 +132,6 @@ func fbScopeKey(s *db.Session) string {
 	return strings.Join(fbScopeApps(s), ",")
 }
 
-func (a *App) fbClear() {
-	a.fb.mu.Lock()
-	a.fb.m = nil
-	a.fb.mu.Unlock()
-}
-
 // fbStale marks every count old, so the next page of anybody shows the old number at once and renews it in the
 // background (nobody waits for the hub). The session that just acted gets its own count renewed here, so it sees
 // what its action did.

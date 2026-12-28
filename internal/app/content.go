@@ -135,19 +135,6 @@ func (a *App) source(ctx context.Context, slug string) (*db.App, bool) {
 	return ap, true
 }
 
-// sources lists every readable app, HOP ID first.
-func (a *App) sources(ctx context.Context) []db.App {
-	lh, _ := a.source(ctx, "hub")
-	out := []db.App{*lh}
-	apps, _ := a.db.Apps(ctx)
-	for _, ap := range apps {
-		if ap.Slug != "hub" && ap.Can("admin_api") && ap.Secret != "" && ap.Status != "off" {
-			out = append(out, ap)
-		}
-	}
-	return out
-}
-
 // manifest fetches (and caches for ten minutes) an app's manifest.
 func (a *App) manifest(ctx context.Context, s *db.Session, ap *db.App, force bool) (*Manifest, error) {
 	a.manifests.Lock()

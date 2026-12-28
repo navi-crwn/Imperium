@@ -251,15 +251,6 @@ func (a *App) bulkChoices(l string, actions []string) [][2]string {
 	return out
 }
 
-func fmtCount(l string, n int64) string {
-	if n <= 0 {
-		return ""
-	}
-	return humanIntL(l, n)
-}
-
-func plural(l, key string, n int) string { return fmt.Sprintf(tl(l, key), n) }
-
 // refuseNoReason answers a form that came without a reason (empty after trimming): a flash and a redirect, like
 // a missing confirmation, and nothing is sent or logged. It reports whether it refused.
 func (a *App) refuseNoReason(w http.ResponseWriter, r *http.Request, back, reason string) bool {

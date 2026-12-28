@@ -47,9 +47,10 @@ func dialogOf(t *testing.T, page, id string) string {
 }
 
 func TestContentRowActionNeedsAReason(t *testing.T) {
-	_, up, a, srv := newContentBulkSetup(t, map[string]bool{})
+	hop, up, a, srv := newContentBulkSetup(t, map[string]bool{})
 	c := client(t)
 	body(login(t, c, srv))
+	waitRegistrySynced(t, a, hop)
 	page := body(bulkGet(t, c, srv.URL+"/apps/linkhop/content?type=link"))
 	d := dialogOf(t, page, "dlg-0-link-11-disable")
 	if !strings.Contains(page, `href="#dlg-0-link-11-disable"`) || !strings.Contains(d, `name="reason" required`) {
@@ -148,9 +149,10 @@ func TestReportRowActionNeedsAReason(t *testing.T) {
 
 func TestBulkActionsNeedAReason(t *testing.T) {
 	// content
-	_, up, a, srv := newContentBulkSetup(t, map[string]bool{})
+	hop, up, a, srv := newContentBulkSetup(t, map[string]bool{})
 	c := client(t)
 	body(login(t, c, srv))
+	waitRegistrySynced(t, a, hop)
 	page := body(bulkGet(t, c, srv.URL+"/apps/linkhop/content?type=link"))
 	if !strings.Contains(page, `id="bulk-reason" type="text" name="reason" required`) {
 		t.Error("the reason of the bulk bar must be required")

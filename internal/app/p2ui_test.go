@@ -90,10 +90,11 @@ func TestUsersBulkSaysNoActionBeforeConfirmation(t *testing.T) {
 }
 
 func TestContentBulkSaysNoActionAndCountsRowsFirst(t *testing.T) {
-	hop, up, _, srv := newContentBulkSetup(t, map[string]bool{})
+	hop, up, a, srv := newContentBulkSetup(t, map[string]bool{})
 	defer hop.srv.Close()
 	c := client(t)
 	body(login(t, c, srv))
+	waitRegistrySynced(t, a, hop)
 
 	res, err := c.PostForm(srv.URL+"/apps/linkhop/content/actions", url.Values{"type": {"link"}, "pick": {"11"}})
 	if err != nil {
@@ -302,5 +303,18 @@ func TestPhoneCheckboxIsAboveTheFirstCell(t *testing.T) {
 	}
 	if _, rule, _ := strings.Cut(string(css), "table.cards td.w-chk {"); !strings.Contains(strings.Split(rule, "}")[0], "z-index:1") {
 		t.Error("the checkbox of a row can't be tapped on a phone")
+	}
+}
+
+// The tabs above a list (one for each app on Reports) take a second line on a phone; in one line they made the page wider than the screen.
+func TestListTabsWrapOnAPhone(t *testing.T) {
+	css, err := fs.ReadFile(webfs.FS, "web/static/app.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rule, _ := strings.Cut(string(css), "\n.seg {")
+	rule, _, _ = strings.Cut(rule, "}")
+	if !strings.Contains(rule, "flex-wrap:wrap") || !strings.Contains(rule, "max-width:100%") {
+		t.Errorf(".seg {%s} can be wider than the screen", rule)
 	}
 }
