@@ -190,7 +190,7 @@ type queueRow struct {
 func (a *App) reportsQueue(w http.ResponseWriter, r *http.Request) {
 	l, s := a.langOf(r), current(r)
 	appFilter := r.URL.Query().Get("app")
-	apps, rows, failed := a.openReports(r, appFilter)
+	apps, rows, failed, cut := a.openReports(r, appFilter)
 
 	p := listPage{Title: tl(l, "nav.reports"), Path: "/reports", Empty: tl(l, "rep.none")}
 	p.Err = missingLine(l, failed)
@@ -229,27 +229,35 @@ func (a *App) reportsQueue(w http.ResponseWriter, r *http.Request) {
 	if len(rows) > 0 {
 		p.Count = humanIntL(l, int64(len(rows)))
 	}
+	if len(cut) > 0 {
+		p.Count += "+"
+		p.Note = txt(fmt.Sprintf(tl(l, "rep.cut"), reportsLimit, strings.Join(cut, ", ")))
+	}
 	a.render(w, r, "list.html", tl(l, "nav.reports"), map[string]any{"P": p, "Queue": true})
 }
 
+// reportsLimit is how many reports one app is asked for.
+const reportsLimit = 100
+
 // openReports reads the open reports of every app the reader may see (or of one app), newest first, and names the
-// apps that did not answer.
-func (a *App) openReports(r *http.Request, appFilter string) ([]modApp, []queueRow, []string) {
+// apps that did not answer and the ones that may have more reports than they were asked for.
+func (a *App) openReports(r *http.Request, appFilter string) (apps []modApp, rows []queueRow, failed, cut []string) {
 	s := current(r)
 	var mu sync.Mutex
-	var rows []queueRow
-	var failed []string
 	apps, silent := a.eachModuleApp(r, "reports", func(x modApp) {
 		if appFilter != "" && x.App.Slug != appFilter {
 			return
 		}
 		var got []map[string]any
-		err := a.call(r.Context(), s, x.App, "GET", "/reports?status=open&limit=100", nil, &got)
+		err := a.call(r.Context(), s, x.App, "GET", fmt.Sprintf("/reports?status=open&limit=%d", reportsLimit), nil, &got)
 		mu.Lock()
 		defer mu.Unlock()
 		if err != nil {
 			failed = append(failed, x.App.Name)
 			return
+		}
+		if len(got) >= reportsLimit {
+			cut = append(cut, x.App.Name)
 		}
 		for _, row := range got {
 			rows = append(rows, queueRow{App: x, Row: row, When: parseWhen(str(row["created_at"]) + str(row["created"]))})
@@ -258,7 +266,8 @@ func (a *App) openReports(r *http.Request, appFilter string) ([]modApp, []queueR
 	failed = append(failed, silent...)
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].When.After(rows[j].When) })
 	sort.Strings(failed)
-	return apps, rows, failed
+	sort.Strings(cut)
+	return apps, rows, failed, cut
 }
 
 // reportPreview is the subject of a report as a link to the item (and a small picture for an image), plus a short
@@ -384,19 +393,20 @@ var reasonPresets = []string{"rsn.spam", "rsn.illegal", "rsn.copyright", "rsn.ab
 type todo struct {
 	Label, Href string
 	N           int64
+	Plus        bool // there may be more than N
 }
 
 // needsAttention gathers what needs a person: open reports and flags, new feedback, new app problems, apps that are down.
 func needsAttention(l string, openReports, newFeedback, newProblems int, health []Health) []todo {
 	var out []todo
 	if openReports > 0 {
-		out = append(out, todo{tl(l, "todo.reports"), "/reports", int64(openReports)})
+		out = append(out, todo{Label: tl(l, "todo.reports"), Href: "/reports", N: int64(openReports)})
 	}
 	if newFeedback > 0 {
-		out = append(out, todo{tl(l, "todo.feedback"), "/feedback", int64(newFeedback)})
+		out = append(out, todo{Label: tl(l, "todo.feedback"), Href: "/feedback", N: int64(newFeedback)})
 	}
 	if newProblems > 0 {
-		out = append(out, todo{tl(l, "todo.problems"), "/notifications?status=new", int64(newProblems)})
+		out = append(out, todo{Label: tl(l, "todo.problems"), Href: "/notifications?status=new", N: int64(newProblems)})
 	}
 	var down, stuck int64
 	for _, h := range health {
@@ -408,10 +418,10 @@ func needsAttention(l string, openReports, newFeedback, newProblems int, health 
 		}
 	}
 	if down > 0 {
-		out = append(out, todo{tl(l, "todo.offline"), "/apps", down})
+		out = append(out, todo{Label: tl(l, "todo.offline"), Href: "/apps", N: down})
 	}
 	if stuck > 0 {
-		out = append(out, todo{tl(l, "todo.stuck"), "/apps", stuck})
+		out = append(out, todo{Label: tl(l, "todo.stuck"), Href: "/apps", N: stuck})
 	}
 	return out
 }

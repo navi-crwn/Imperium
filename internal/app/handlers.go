@@ -57,8 +57,8 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	var reps []queueRow
-	var silent []string
-	run(func() { _, reps, silent = a.openReports(r, "") })
+	var silent, cut []string
+	run(func() { _, reps, silent, cut = a.openReports(r, "") })
 	var fb int
 	run(func() { fb = a.feedbackBadge(r) })
 	wg.Wait()
@@ -77,9 +77,13 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 			ok++
 		}
 	}
+	todos := needsAttention(l, len(reps), fb, probs, health)
+	if len(cut) > 0 { // open reports come first
+		todos[0].Plus = true
+	}
 	a.render(w, r, "home.html", a.Tr(r, "nav.home"), map[string]any{
 		"ReportsErr": missingLine(l, silent),
-		"Greeting":   greeting(l, s.Username, time.Now()), "Todo": needsAttention(l, len(reps), fb, probs, health), "AppsOK": ok,
+		"Greeting":   greeting(l, s.Username, time.Now()), "Todo": todos, "AppsOK": ok,
 		"Health": health, "Stats": st, "StatsErr": statsErr, "KPIOrder": kpiOrder, "Attention": attention,
 		"Series": a.seriesViews(a.langOf(r), st.Series), "NewErrors": probs, "HubWide": hubWide,
 	})

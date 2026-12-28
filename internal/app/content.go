@@ -485,10 +485,14 @@ func (a *App) reports(w http.ResponseWriter, r *http.Request) {
 	}
 	var rows []map[string]any
 	var errMsg string
-	if err := a.call(r.Context(), current(r), ap, "GET", "/reports?status="+url.QueryEscape(status)+"&limit=100", nil, &rows); err != nil {
+	if err := a.call(r.Context(), current(r), ap, "GET", fmt.Sprintf("/reports?status=%s&limit=%d", url.QueryEscape(status), reportsLimit), nil, &rows); err != nil {
 		errMsg = failLine(a.langOf(r), ap.Name, err)
 	}
-	a.render(w, r, "list.html", ap.Name+" · "+a.Tr(r, "mod.reports"), map[string]any{"App": ap, "M": m, "Switch": a.appSwitch(r, "reports", ap.Slug), "P": a.reportsPage(r, ap, m, rows, errMsg, status, canActIn(current(r), ap.Slug), reportActionChoices(m, rows))})
+	p := a.reportsPage(r, ap, m, rows, errMsg, status, canActIn(current(r), ap.Slug), reportActionChoices(m, rows))
+	if len(rows) >= reportsLimit {
+		p.Note = txt(fmt.Sprintf(a.Tr(r, map[bool]string{true: "rep.cut", false: "rep.cut_closed"}[status == "open"]), reportsLimit, ap.Name))
+	}
+	a.render(w, r, "list.html", ap.Name+" · "+a.Tr(r, "mod.reports"), map[string]any{"App": ap, "M": m, "Switch": a.appSwitch(r, "reports", ap.Slug), "P": p})
 }
 
 // POST /apps/{app}/reports/{id}/actions  (form field kind = report|flag|"" picks the upstream path)

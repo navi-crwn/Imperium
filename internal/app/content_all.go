@@ -1,11 +1,14 @@
 package app
 
 import (
+	"fmt"
 	"html/template"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
+	"strings"
 )
 
 // The Content page is one list across apps: links, bio pages, images and notes together, newest first. A type
@@ -68,15 +71,14 @@ func (a *App) contentHub(w http.ResponseWriter, r *http.Request) {
 		fan = a.fanContent(r, typ, app, q.Get("q"), n)
 	}
 	rows := fan.Rows
-	sort.SliceStable(rows, func(i, j int) bool {
-		if order == "old" {
-			return rows[i].When.Before(rows[j].When)
-		}
-		return rows[i].When.After(rows[j].When)
-	})
+	// The apps give their newest items first and nothing else, so "oldest first" turns the newest n around.
+	sort.SliceStable(rows, func(i, j int) bool { return rows[i].When.After(rows[j].When) })
 	more := fan.More || len(rows) > n
 	if len(rows) > n {
 		rows = rows[:n]
+	}
+	if order == "old" {
+		slices.Reverse(rows)
 	}
 
 	p := listPage{Title: tl(l, "nav.content"), Path: "/content", Empty: tl(l, "content.none")}
@@ -113,6 +115,15 @@ func (a *App) contentHub(w http.ResponseWriter, r *http.Request) {
 		}
 		p.Rows = append(p.Rows, ur)
 	}
+	if more && n >= maxBulk { // the pages of one app go on past this
+		var links []string
+		for _, x := range apps {
+			if app == "" || app == x.App.Slug {
+				links = append(links, string(hLink("/apps/"+x.App.Slug+"/content", x.App.Name)))
+			}
+		}
+		p.Note = template.HTML(esc(fmt.Sprintf(tl(l, "cnt.cut"), maxBulk)) + " " + strings.Join(links, " · "))
+	}
 	if more && n < maxBulk {
 		mv := url.Values{}
 		for k, v := range q {
@@ -121,6 +132,9 @@ func (a *App) contentHub(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		mv.Set("n", strconv.Itoa(n+contentStep))
+		if order == "old" {
+			p.Note = txt(fmt.Sprintf(tl(l, "cnt.old_part"), len(rows)))
+		}
 		p.More = "/content?" + mv.Encode()
 	}
 	a.render(w, r, "list.html", tl(l, "nav.content"), map[string]any{"P": p, "Switch": a.appSwitch(r, "content", "")})

@@ -85,7 +85,8 @@ type listPage struct {
 	HasMenu      bool
 	New          string // a primary button next to the title, for example "New announcement"
 	NewLabel     string
-	More         string // "Show more": the same list with a longer window
+	More         string        // "Show more": the same list with a longer window
+	Note         template.HTML // below the list: where it ends and where the rest is
 }
 
 type uiKV struct {
