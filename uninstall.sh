@@ -95,7 +95,12 @@ set_env() {
   mv -f "$_ENV_TMP" "$f" || { cleanup_env_tmp; return 1; }
   _ENV_TMP=''
 }
-get_env() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -1 | sed -e '/^"/!b' -e 's/^"//; s/"$//; s/\\\(["$`\\]\)/\1/g'; }   # the reverse of set_env
+# get_env FILE KEY: the reverse of set_env. No file or no key gives nothing, and never an error: under "set -e" and
+# "pipefail" that would end the script without a word.
+get_env() {
+  [ -f "$1" ] || return 0
+  sed -n "s/^$2=//p" "$1" 2>/dev/null | head -1 | sed -e '/^"/!b' -e 's/^"//; s/"$//; s/\\\(["$`\\]\)/\1/g'
+}
 
 port_free() {
   if have lsof; then ! lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1

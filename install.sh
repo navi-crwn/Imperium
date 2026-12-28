@@ -98,7 +98,12 @@ set_env() {
   mv -f "$_ENV_TMP" "$f" || { cleanup_env_tmp; return 1; }
   _ENV_TMP=''
 }
-get_env() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -1 | sed -e '/^"/!b' -e 's/^"//; s/"$//; s/\\\(["$`\\]\)/\1/g'; }   # the reverse of set_env
+# get_env FILE KEY: the reverse of set_env. No file or no key gives nothing, and never an error: under "set -e" and
+# "pipefail" that would end the script without a word.
+get_env() {
+  [ -f "$1" ] || return 0
+  sed -n "s/^$2=//p" "$1" 2>/dev/null | head -1 | sed -e '/^"/!b' -e 's/^"//; s/"$//; s/\\\(["$`\\]\)/\1/g'
+}
 
 port_free() {
   if have lsof; then ! lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
@@ -355,6 +360,10 @@ HUB_NOTE=''
 usage() { say "Usage: ./install.sh [options]"; say ""; common_usage; say "      --data DIR          Where Imperium's database lives (default <folder>/data)"; say "      --lang CODE         Language of the panel: en, id, de, es, fr, ja, pt-BR, ru, zh-CN (default en)"; }
 while [ $# -gt 0 ]; do
   case "$1" in
+    --dir|--name|--url|--port|--run|--hub|--hub-url|--hub-secret|--data|--hub-dir|--hub-port|--apps|--lang)
+      case "${2:-}" in ''|--*) bad "$1 needs a value"; usage; exit 2 ;; esac ;;
+  esac
+  case "$1" in
     -y|--yes) YES=1 ;; --dry-run) DRY=1 ;; --star) STAR=yes ;; --no-star) STAR=no ;;
     --dir) DIR="$2"; shift ;; --name) NAME="$2"; shift ;; --url) URL="$2"; shift ;; --port) PORT="$2"; shift ;;
     --run) RUN="$2"; shift ;; --hub) HUB="$2"; shift ;; --hub-url) HUB_URL="$2"; shift ;; --hub-secret) HUB_SECRET="$2"; shift ;;
@@ -422,6 +431,11 @@ elif [ -n "$OLD_DB" ] && [ ! -f "$DB_NEW" ] && ! { [ ! -f "$OLD_DB" ] && no_db_y
   warn "Imperium has a database here: $OLD_DB. There is none in $DATA."
   confirm "Start again with an empty database in $DATA?" n \
     || die "Nothing was changed. To move the database: stop Imperium, move $OLD_DB (with -wal and -shm, if they are there) to $DB_NEW, then run this again."
+fi
+# The settings name a database that is not there: its disk may not be connected. Without this a new, empty one would be made in its place.
+if [ -n "$OLD_DB_SET" ] && [ ! -f "$OLD_DB" ] && [ "$DB_NEW" = "$OLD_DB_SET" ] && [ "$DB_UNSURE" = 0 ]; then
+  warn "The .env says that Imperium's database is $OLD_DB, but it is not there. If it is on a disk or share, connect that first."
+  confirm "Start with an empty database there?" n || die "Nothing was changed. If you do want an empty database, run this again without --yes and answer y."
 fi
 ask LANG_UI "Language of the panel (en, id, de, es, fr, ja, pt-BR, ru, zh-CN)?" "en"
 hub_questions

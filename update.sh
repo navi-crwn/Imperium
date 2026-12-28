@@ -95,7 +95,12 @@ set_env() {
   mv -f "$_ENV_TMP" "$f" || { cleanup_env_tmp; return 1; }
   _ENV_TMP=''
 }
-get_env() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -1 | sed -e '/^"/!b' -e 's/^"//; s/"$//; s/\\\(["$`\\]\)/\1/g'; }   # the reverse of set_env
+# get_env FILE KEY: the reverse of set_env. No file or no key gives nothing, and never an error: under "set -e" and
+# "pipefail" that would end the script without a word.
+get_env() {
+  [ -f "$1" ] || return 0
+  sed -n "s/^$2=//p" "$1" 2>/dev/null | head -1 | sed -e '/^"/!b' -e 's/^"//; s/"$//; s/\\\(["$`\\]\)/\1/g'
+}
 
 port_free() {
   if have lsof; then ! lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
@@ -208,7 +213,7 @@ find_db "$SELF_DIR"; DBF="$FOUND_DB"
 if [ "$DRY" = 1 ]; then say "   (dry run) database copy skipped"
 elif [ "$NOBACKUP" = 1 ]; then no_backup "Database copy skipped."
 elif [ -f "$DBF" ]; then backup_sqlite "$DBF"
-elif no_db_yet "$DBF"; then warn "There is no database at $DBF yet, so there is nothing to copy."
+elif no_db_yet "$DBF"; then warn "There is no database at $DBF, so there is nothing to copy. If it is on a disk or share that is not connected, connect that before you start Imperium: it would make an empty one."
 elif [ "$DB_UNSURE" = 1 ]; then no_backup "The .env says the database is $DBF, but it is not there. If that is a path inside a container, compose.local.yml does not say which folder it is on this computer."
 else no_backup "The database at $DBF cannot be reached from here (another user's folder, or a wrong IMPERIUM_DB in .env)."; fi
 git symbolic-ref -q HEAD >/dev/null || die "This checkout is not on a branch. Run:  git checkout main  and try again."
