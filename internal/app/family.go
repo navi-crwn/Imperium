@@ -207,7 +207,10 @@ func (a *App) reportsQueue(w http.ResponseWriter, r *http.Request) {
 		}
 		subject, name := reportPreview(l, ap.Slug, row)
 		summary := strings.TrimSpace(str(row["reason"]) + " " + str(row["summary"]) + " " + str(row["note"]))
-		kind := `<img class="app-mark sm" src="` + esc(appMark(ap.Slug)) + `" alt="" width="18" height="18"> ` + esc(ap.Name) + " · " + esc(keyLabel(l, ks))
+		kind := `<img class="app-mark sm" src="` + esc(appMark(ap.Slug)) + `" alt="" width="18" height="18"> ` + esc(ap.Name)
+		if ks != "" {
+			kind += " · " + esc(keyLabel(l, ks))
+		}
 		if sc := row["score"]; sc != nil {
 			kind += ` <span class="chip warn" title="` + esc(fmt.Sprintf(tl(l, "rep.score"), sc)) + `">` + esc(fmt.Sprint(sc)) + `/100</span>`
 		}
@@ -216,7 +219,7 @@ func (a *App) reportsQueue(w http.ResponseWriter, r *http.Request) {
 			p.HasMenu = true
 			for _, act := range m.ReportActions(row["kind"]) {
 				ur.Actions = append(ur.Actions, uiAction{Label: actionLabel(l, act), Action: act, URL: "/apps/" + ap.Slug + "/reports/" + url.PathEscape(id) + "/actions",
-					Fields: [][2]string{{"kind", ks}, {"next", "/reports"}}, ID: dlgID(i, "q", ap.Slug+ks, id, act), Target: name, Danger: destructiveAction(act)})
+					Fields: [][2]string{{"kind", ks}, {"next", "/reports"}}, ID: dlgID(i, "q", ap.Slug+ks, id, act), Target: name, What: reportWhat(l, ap.Slug, m, act, name), Danger: destructiveAction(act)})
 			}
 		}
 		p.Rows = append(p.Rows, ur)
@@ -285,7 +288,22 @@ func reportPreview(l, app string, row map[string]any) (template.HTML, string) {
 		}
 		return txt(text), text
 	}
-	return txt("–"), str(row["kind"]) + " " + str(row["id"])
+	if row["note_id"] != nil { // NoteHop: the row names the note itself, an encrypted one by its link
+		name := str(row["title"])
+		if name == "" {
+			name = str(row["token"])
+		}
+		name = strings.TrimSpace(keyLabel(l, "note") + " " + name)
+		if u := str(row["url"]); webURL(u) && row["note_exists"] != false {
+			return template.HTML(`<a href="` + esc(u) + `" target="_blank" rel="noopener noreferrer">` + esc(name) + ` ↗</a>`), name
+		}
+		return txt(name), name
+	}
+	id := str(row["id"])
+	if id == "" {
+		id = fmt.Sprint(row["id"])
+	}
+	return txt("–"), strings.TrimSpace(str(row["kind"]) + " " + id)
 }
 
 func isPicture(u string) bool {

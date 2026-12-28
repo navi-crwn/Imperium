@@ -219,11 +219,11 @@ func (a *App) itemActions(l, slug, typ, id, target string, n int, actions []stri
 	for _, act := range pairedActions(fittingInbox(actions, extra), status, flags) {
 		ua := uiAction{Label: contentActionLabel(l, slug, act), Action: act, Target: target, What: contentWhat(l, slug, typ, act, target),
 			URL: "/apps/" + slug + "/content/" + url.PathEscape(typ) + "/" + url.PathEscape(id) + "/actions", ID: dlgID(n, typ, id, act), Danger: destructiveAction(act)}
-		if slug == "notehop" && contains(actions, "allow_inbox") { // a NoteHop after 1.7.0 does more in two actions
+		if takesCopies(slug, actions) {
 			switch act {
 			case "disable_inbox": // the messages stay readable, and the owner can't switch it on again
 				ua.What = fmt.Sprintf(tl(l, "dlg.what.block_inbox"), target)
-			case "takedown": // the fixed copies go too
+			case "takedown":
 				ua.What = fmt.Sprintf(tl(l, "dlg.what.takedown_copies"), target)
 			}
 		}

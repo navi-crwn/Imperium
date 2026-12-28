@@ -30,6 +30,8 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - **update.sh.** The script stops before it changes anything when the database could not be copied. It used to go on and rebuild. Without sqlite3 the copy now includes the -wal file, which holds the newest changes. Run ./update.sh --no-backup to update without a copy.
 
 ### Fixed
+- **Lists on a phone.** The checkbox of a row can be ticked again, so bulk actions work there. The first cell of the row was covering it.
+- **Reports, NoteHop.** Each report names the note and links to it, and the takedown dialog says what is deleted with it. The column was empty before.
 - **update.sh, database not found.** When the folder of the database could not be reached, or IMPERIUM_DB was missing from .env, the script said there was no database yet and went on without a copy. It now says so only when that is certain and stops otherwise. Without IMPERIUM_DB it copies imperium.db, which is what the program uses.
 - **uninstall.sh --purge.** Without IMPERIUM_DB in .env it left the database behind. It now deletes imperium.db, and names the path when the database is not found there.
 - **Content, owner without a HOP ID.** The owner's name is shown. It used to say "guest".

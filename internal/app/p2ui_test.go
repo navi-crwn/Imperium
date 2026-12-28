@@ -293,3 +293,14 @@ func TestSettingsTemplateAndStylesheetFixTheColumnWidth(t *testing.T) {
 func escapeForTest(s string) string {
 	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&#34;", "'", "&#39;").Replace(s)
 }
+
+// On a phone the first cell of a row lies over the whole top of the card; the checkbox has to stay above it.
+func TestPhoneCheckboxIsAboveTheFirstCell(t *testing.T) {
+	css, err := fs.ReadFile(webfs.FS, "web/static/app.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, rule, _ := strings.Cut(string(css), "table.cards td.w-chk {"); !strings.Contains(strings.Split(rule, "}")[0], "z-index:1") {
+		t.Error("the checkbox of a row can't be tapped on a phone")
+	}
+}

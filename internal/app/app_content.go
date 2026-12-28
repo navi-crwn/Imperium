@@ -192,6 +192,30 @@ func contentWhat(l, slug, typ, action, target string) string {
 	return ""
 }
 
+// takesCopies tells a NoteHop after 1.7.0 by an action only that one has: its takedown also deletes the fixed copies,
+// and its disable_inbox keeps the owner from switching the inbox on again.
+func takesCopies(slug string, noteActions []string) bool {
+	return slug == "notehop" && contains(noteActions, "allow_inbox")
+}
+
+func noteActions(m *Manifest) []string {
+	if ct := m.ContentType("note"); ct != nil {
+		return ct.Actions
+	}
+	return nil
+}
+
+// reportWhat says what an action on a report does to the reported item, "" for the general sentence.
+func reportWhat(l, slug string, m *Manifest, action, target string) string {
+	switch {
+	case action != "takedown":
+		return ""
+	case takesCopies(slug, noteActions(m)):
+		return fmt.Sprintf(tl(l, "dlg.what.takedown_copies"), target)
+	}
+	return contentWhat(l, slug, "note", action, target)
+}
+
 // removesContent says that the item is gone after the action, so its page is no place to go back to. PixelHop deletes
 // the file of an address it blocks.
 func removesContent(slug, action string) bool {

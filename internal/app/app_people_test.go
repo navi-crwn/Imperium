@@ -535,8 +535,8 @@ func TestTakedownNamesTheOriginal(t *testing.T) {
 	e := newAcctEnv(t, "moderator")
 	const original = "https://note.example.test/orig"
 	path := "/apps/notehop/content/note/8"
-	if _, page := e.get(t, path); !strings.Contains(html.UnescapeString(page), "and its fixed copies for good") {
-		t.Error("the takedown dialog does not say that the copies go too")
+	if _, page := e.get(t, path); !strings.Contains(html.UnescapeString(page), "the original and all its copies go too when the original still has the same text") {
+		t.Error("the takedown dialog does not say what else goes")
 	}
 	takedown := func(extra map[string]any) string {
 		e.nh.mu.Lock()
@@ -565,5 +565,33 @@ func TestVersionFrom(t *testing.T) {
 		if versionFrom(v, 3, 9) != want {
 			t.Errorf("%q", v)
 		}
+	}
+}
+
+// A NoteHop report names its note, and its takedown says what goes with it, alone and in bulk.
+func TestNoteReportsNameTheNote(t *testing.T) {
+	const reports = `[{"id":1,"note_id":"6","token":"tok-6","title":"Belanja","url":"https://note.example.test/tok-6","note_exists":true,"reason":"spam","status":"open"},
+		{"id":2,"note_id":"7","token":"tok-7","title":"","url":"https://note.example.test/tok-7","note_exists":false,"reason":"spam","status":"open"}]`
+	for newer, want := range map[bool]string{false: "Deletes Note Belanja for good and keeps its link names blocked", true: "the original and all its copies go too"} {
+		m := &Manifest{ContentTypes: []ContentType{{Type: "note", Actions: []string{"delete", "takedown"}}}}
+		if newer {
+			m.ContentTypes[0].Actions = append(m.ContentTypes[0].Actions, "allow_inbox")
+		}
+		var rows []map[string]any
+		if err := json.Unmarshal([]byte(reports), &rows); err != nil {
+			t.Fatal(err)
+		}
+		if html, name := reportPreview("en", "notehop", rows[0]); name != "Note Belanja" || !strings.Contains(string(html), `href="https://note.example.test/tok-6"`) {
+			t.Errorf("subject: %q %s", name, html)
+		}
+		if html, name := reportPreview("en", "notehop", rows[1]); name != "Note tok-7" || strings.Contains(string(html), "href") {
+			t.Errorf("a note that is gone: %q %s", name, html)
+		}
+		if got := reportWhat("en", "notehop", m, "takedown", "Note Belanja"); !strings.Contains(got, want) || !strings.Contains(got, "Note Belanja") {
+			t.Errorf("newer %v: %s", newer, got)
+		}
+	}
+	if got := reportWhat("en", "linkhop", &Manifest{}, "delete", "x"); got != "" {
+		t.Errorf("other actions keep the general sentence: %s", got)
 	}
 }

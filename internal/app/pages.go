@@ -231,25 +231,32 @@ func (a *App) reportsPage(r *http.Request, ap *db.App, m *Manifest, rows []map[s
 		}
 		ks := str(kind)
 		when := datesz(l, str(row["created_at"])+str(row["created"]))
-		kindCell := hChip("", keyLabel(l, ks))
+		kindCell := ""
+		if ks != "" { // NoteHop has one kind and does not name it
+			kindCell = hChip("", keyLabel(l, ks))
+		}
 		if sc := row["score"]; sc != nil {
 			kindCell += " " + `<span class="chip locked" title="` + esc(fmt.Sprintf(tl(l, "rep.score"), sc)) + `">` + esc(fmt.Sprint(sc)) + `</span>`
 		}
-		subject := ""
+		subject := txt("")
+		preview, name := reportPreview(l, ap.Slug, row)
+		if row["note_id"] != nil {
+			subject = preview
+		}
 		if sub, ok := row["subject"].(map[string]any); ok {
-			subject = reportSubject(l, sub)
+			subject = txt(reportSubject(l, sub))
 		}
 		for _, k := range []string{"content", "image"} {
 			if c, ok := row[k].(map[string]any); ok && str(c["url"]) != "" {
-				subject = str(c["url"])
+				subject = txt(str(c["url"]))
 			}
 		}
 		summary := strings.TrimSpace(str(row["reason"]) + " " + str(row["summary"]) + " " + str(row["note"]))
-		ur := uiRow{Pick: id + "|" + ks, PickLabel: tl(l, "bulk.pick") + " " + ks + " " + id, Cells: []uiCell{{when, "small nw"}, {template.HTML(kindCell), "nw"}, {txt(subject), "small cut"}, {txt(summary), "small cut"}, {template.HTML(stChip(l, str(row["status"]))), "nw"}}}
+		ur := uiRow{Pick: id + "|" + ks, PickLabel: tl(l, "bulk.pick") + " " + name, Cells: []uiCell{{when, "small nw"}, {template.HTML(kindCell), "nw"}, {subject, "small cut"}, {txt(summary), "small cut"}, {template.HTML(stChip(l, str(row["status"]))), "nw"}}}
 		if can {
 			for _, act := range m.ReportActions(kind) {
 				ur.Actions = append(ur.Actions, uiAction{Label: actionLabel(l, act), Action: act, URL: base + "/" + url.PathEscape(id) + "/actions", Fields: [][2]string{{"kind", ks}},
-					ID: dlgID(len(p.Rows), "r", ks, id, act), Target: ks + " " + id, Danger: destructiveAction(act)})
+					ID: dlgID(len(p.Rows), "r", ks, id, act), Target: name, What: reportWhat(l, ap.Slug, m, act, name), Danger: destructiveAction(act)})
 			}
 		}
 		p.Rows = append(p.Rows, ur)
@@ -258,6 +265,9 @@ func (a *App) reportsPage(r *http.Request, ap *db.App, m *Manifest, rows []map[s
 		p.BulkURL = base + "/actions"
 		p.BulkActions = a.bulkChoices(l, choices)
 		p.BulkHidden = [][2]string{{"status", status}}
+		if takesCopies(ap.Slug, noteActions(m)) {
+			p.BulkNotes = map[string]string{"takedown": tl(l, "bulk.note.takedown")}
+		}
 	} else {
 		for i := range p.Rows {
 			p.Rows[i].Pick = ""

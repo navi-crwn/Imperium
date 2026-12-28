@@ -410,7 +410,7 @@ func notehop() http.Handler {
 	s("GET /hop/users/{id}", d.person)
 	s("POST /hop/users/{id}/actions", d.personAction)
 	s("GET /hop/reports", func(w http.ResponseWriter, r *http.Request) {
-		page(w, []map[string]any{{"id": "9", "kind": "note", "subject": map[string]any{"type": "note", "id": "3119"}, "reason": "spam", "status": "open", "created_at": day(0) + "T07:00:00Z"}}, 1)
+		page(w, []map[string]any{{"id": 9, "note_id": "3119", "token": "promo-pinjaman", "title": "Promo pinjaman", "note_exists": true, "encrypted": false, "url": "https://note.example.test/promo-pinjaman", "reason": "spam", "note": "", "status": "open", "created": day(0) + "T07:00:00Z"}}, 1)
 	})
 	s("GET /hop/settings", func(w http.ResponseWriter, r *http.Request) {
 		ok(w, []map[string]any{{"key": "rate_limit_per_min", "type": "int", "value": 60, "description": "Requests per minute per IP"}})
