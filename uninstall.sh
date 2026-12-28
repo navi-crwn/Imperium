@@ -175,9 +175,23 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 cd "$SELF_DIR"
 [ -f go.mod ] && [ -f cmd/imperium/main.go ] || die "Run this from the Imperium folder (cmd/imperium not found here)."
 hdr "Uninstalling Imperium from $SELF_DIR"
-DBF="$(get_env .env IMPERIUM_DB 2>/dev/null || true)"
+# Where the database of the Imperium in folder $1 is. A path under /data may be one inside a container; the file is
+# then in the folder that compose.local.yml mounts there. When that is not known, /data/... is kept as it stands: it may
+# be a real folder here, but when no database is in it, nobody can say that there is none.
+find_db() {
+  local mnt; DB_UNSURE=0
+  FOUND_DB="$(get_env "$1/.env" IMPERIUM_DB)"; FOUND_DB="${FOUND_DB:-imperium.db}"   # the program's own default
+  case "$FOUND_DB" in /data/*)
+    mnt="$(sed -n 's#.*"\(.*\):/data".*#\1#p' "$1/compose.local.yml" 2>/dev/null | head -1)" || mnt=""
+    if [ -n "$mnt" ]; then FOUND_DB="$mnt/${FOUND_DB#/data/}"; else DB_UNSURE=1; fi ;;
+  esac
+  case "$FOUND_DB" in /*) ;; *) FOUND_DB="$1/${FOUND_DB#./}" ;; esac
+}
+find_db "$SELF_DIR"; DBF="$FOUND_DB"
+# A path that may belong to a container is never deleted here, and a database that is not found is named.
+if [ "$DB_UNSURE" = 1 ] || [ ! -f "$DBF" ]; then DB_LEFT="$DBF"; DBF=""; else DB_LEFT=""; fi
 say "  Will remove:     bin/  start.sh   and take Imperium off the hub (admins can no longer sign in to it)"
-if [ "$PURGE" = 1 ]; then say "  ${R}Will also delete:${Z}  .env  backups/  ${DBF:-(no database found)}"; else say "  Will keep:       .env  ${DBF:-the database}  backups/   (run with --purge to remove them too)"; fi
+if [ "$PURGE" = 1 ]; then say "  ${R}Will also delete:${Z}  .env  backups/  ${DBF:-(no database found at $DB_LEFT)}"; else say "  Will keep:       .env  ${DBF:-$DB_LEFT}  backups/   (run with --purge to remove them too)"; fi
 proceed "Continue?" || { say "Nothing was changed."; exit 0; }
 if [ "$PURGE" = 1 ] && [ "$YES" = 0 ]; then
   ask CONFIRM_NAME "Type IMPERIUM to confirm deleting its data" ""
@@ -188,6 +202,7 @@ rm_() { for p in "$@"; do if [ -e "$p" ] || [ -L "$p" ]; then if [ "$DRY" = 1 ];
 rm_ bin start.sh
 if [ "$PURGE" = 1 ]; then rm_ .env backups; [ -n "$DBF" ] && rm_ "$DBF" "$DBF-wal" "$DBF-shm"; fi
 hdr "Done"
+if [ "$PURGE" = 1 ] && [ -n "$DB_LEFT" ]; then warn "No database was deleted: .env says it is $DB_LEFT, and it was not found there for certain. If you still have one, delete it yourself."; fi
 if [ "$DRY" = 1 ]; then ok "Dry run finished: nothing was removed"; else ok "Imperium was removed from this folder."; fi
 say "  The folder itself ($SELF_DIR) is still here: delete it yourself when you are sure:  rm -rf $SELF_DIR"
 

@@ -212,19 +212,19 @@ hub_join_check() {
   JOINING=1
 }
 hub_join_backup() {
-  [ "${JOINING:-0}" = 1 ] && [ "$DRY" = 0 ] && [ -n "${JOIN_DB:-}" ] || return 0
+  [ "${JOINING:-0}" = 1 ] && [ -n "${JOIN_DB:-}" ] || return 0
+  if [ "$DRY" = 1 ]; then say "   (dry run) copy $JOIN_DB to backups/"; return 0; fi
   if [ ! -f "$JOIN_DB" ]; then
-    # never started: nothing to copy. A folder this account cannot look into is another matter.
-    if [ -d "$(dirname "$JOIN_DB")" ] && [ -x "$(dirname "$JOIN_DB")" ]; then warn "There is no database at $JOIN_DB yet, so there is nothing to copy."; return 0; fi
-    die "The database at $JOIN_DB cannot be reached from here, so it cannot be copied first. $APP did not join the hub."
+    if no_db_yet "$JOIN_DB"; then say "   No database at $JOIN_DB yet, so there is nothing to copy."; return 0; fi
+    die "The database $JOIN_DB cannot be found or reached from this account, so it cannot be copied first and $APP did not join the hub."
   fi
-  local out; out="backups/$HOP_SLUG-before-hub-$(date +%Y%m%d-%H%M%S).db"
+  mkdir -p backups && chmod 700 backups || die "The folder backups/ cannot be made or changed, so the database cannot be copied first."
+  local out done=0; out="backups/$HOP_SLUG-before-hub-$(date +%Y%m%d-%H%M%S).db"
   # without a copy there is no way back, so a failed one stops here (the -wal file holds what was saved last)
-  if ! (
-    umask 077; mkdir -p backups && chmod 700 backups || exit 1
-    if have sqlite3; then sqlite3 "$JOIN_DB" ".backup '$out'" && [ "$(sqlite3 "$out" 'PRAGMA integrity_check;' 2>/dev/null)" = ok ]
-    else cp "$JOIN_DB" "$out" && { [ ! -f "$JOIN_DB-wal" ] || cp "$JOIN_DB-wal" "$out-wal"; }; fi
-  ); then rm -f "$out" "$out"-*; die "The database could not be copied (see above), so $APP did not join the hub. Free some space or check the permissions of $JOIN_DB, then run this again."; fi
+  if have sqlite3; then
+    if (umask 077; sqlite3 "$JOIN_DB" ".backup '$out'") && [ "$(sqlite3 "$out" 'PRAGMA integrity_check;' 2>/dev/null)" = ok ]; then done=1; fi
+  elif (umask 077; cp "$JOIN_DB" "$out" && { [ ! -f "$JOIN_DB-wal" ] || cp "$JOIN_DB-wal" "$out-wal"; }); then done=1; fi
+  if [ "$done" = 0 ]; then rm -f "$out" "$out-wal"; die "The database could not be copied (see above), so this app did not join the hub. Free some space or check the permissions of $JOIN_DB, then run this again."; fi
   ok "Database copied to $out before joining the hub"
 }
 # HUB=new: install the hub (or use the one that is there), without its own app checklist.
@@ -401,11 +401,25 @@ fi
 # --- 5. A copy of the database ------------------------------------------------------
 # Run again over an Imperium that is already here, the self-test below starts the new version on its database, and
 # that may change it. The copy comes first, so that a failed one leaves the hub and Imperium as they were.
+# Where the database of the Imperium in folder $1 is. A path under /data may be one inside a container; the file is
+# then in the folder that compose.local.yml mounts there. When that is not known, /data/... is kept as it stands: it may
+# be a real folder here, but when no database is in it, nobody can say that there is none.
+find_db() {
+  local mnt; DB_UNSURE=0
+  FOUND_DB="$(get_env "$1/.env" IMPERIUM_DB)"; FOUND_DB="${FOUND_DB:-imperium.db}"   # the program's own default
+  case "$FOUND_DB" in /data/*)
+    mnt="$(sed -n 's#.*"\(.*\):/data".*#\1#p' "$1/compose.local.yml" 2>/dev/null | head -1)" || mnt=""
+    if [ -n "$mnt" ]; then FOUND_DB="$mnt/${FOUND_DB#/data/}"; else DB_UNSURE=1; fi ;;
+  esac
+  case "$FOUND_DB" in /*) ;; *) FOUND_DB="$1/${FOUND_DB#./}" ;; esac
+}
+# Only a folder that can be looked into, and that is surely the right one, can show that there is no database yet.
+no_db_yet() { [ "$DB_UNSURE" = 0 ] && [ -d "$(dirname "$1")" ] && [ -x "$(dirname "$1")" ]; }
 JOINING=1
-if [ -f .env ]; then JOIN_DB="$(get_env .env IMPERIUM_DB)"; JOIN_DB="${JOIN_DB:-imperium.db}"; hub_join_backup; fi   # imperium.db: the program's own default
+if [ -f .env ]; then find_db "$(pwd)"; JOIN_DB="$FOUND_DB"; hub_join_backup; fi
 if [ -f "$DATA/imperium.db" ] && ! [ "$DATA/imperium.db" -ef "${JOIN_DB:-}" ]; then
   [ -z "${JOIN_DB:-}" ] || sleep 1   # the name of a copy holds the time to the second
-  JOIN_DB="$DATA/imperium.db"; hub_join_backup
+  JOIN_DB="$DATA/imperium.db"; DB_UNSURE=0; hub_join_backup
 fi
 
 # --- 6. The hub ---------------------------------------------------------------------

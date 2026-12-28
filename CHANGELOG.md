@@ -29,7 +29,8 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - **update.sh.** The script stops before it changes anything when the database could not be copied. It used to go on and rebuild. Without sqlite3 the copy now includes the -wal file, which holds the newest changes. Run ./update.sh --no-backup to update without a copy.
 
 ### Fixed
-- **update.sh, database not found.** When the folder of the database could not be reached, or IMPERIUM_DB was missing from .env, the script said there was no database yet and went on without a copy. It now stops, and without IMPERIUM_DB it copies imperium.db, which is what the program uses.
+- **update.sh, database not found.** When the folder of the database could not be reached, or IMPERIUM_DB was missing from .env, the script said there was no database yet and went on without a copy. It now says so only when that is certain and stops otherwise. Without IMPERIUM_DB it copies imperium.db, which is what the program uses.
+- **uninstall.sh --purge.** Without IMPERIUM_DB in .env it left the database behind. It now deletes imperium.db, and names the path when the database is not found there.
 - **Content, owner without a HOP ID.** The owner's name is shown. It used to say "guest".
 - **Content, after a takedown.** After a takedown, or after blocking an uploader's address, you return to the list. Imperium used to open the page of the deleted item, which was not found.
 - **People, somebody with a role.** An admin no longer gets Suspend, Activate and Delete for a person who holds a role. HOP ID keeps those for the owner, so the buttons could only fail. Signing the person out and revoking API keys still work.
