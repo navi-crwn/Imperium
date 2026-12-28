@@ -244,6 +244,8 @@ document.querySelectorAll('.dash-tabs').forEach(nav => {
         if (!d || typeof d.showModal !== 'function') return;
         const menu = t.closest('details'); if (menu) menu.removeAttribute('open');
         d.showModal();
+        // The link sits in a menu that has just closed, so the browser cannot give the focus back to it: the menu's button gets it.
+        d.addEventListener('close', () => { const back = menu ? menu.querySelector('summary') : t; if (back) back.focus(); }, {once: true});
         const first = d.querySelector('input:not([type=hidden]), textarea, select'); if (first) first.focus();
     });
 })();

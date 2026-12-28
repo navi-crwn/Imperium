@@ -43,6 +43,9 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - **Reports, NoteHop.** Each report names the note and links to it, and the takedown dialog says what is deleted with it. The column was empty before.
 - **update.sh, database not found.** When the folder of the database could not be reached, or IMPERIUM_DB was missing from .env, the script said there was no database yet and went on without a copy. It now says so only when that is certain and stops otherwise. Without IMPERIUM_DB it copies imperium.db, which is what the program uses.
 - **uninstall.sh --purge.** Without IMPERIUM_DB in .env it left the database behind. It now deletes imperium.db, and names the path when the database is not found there.
+- **Reports and Announcements, long texts.** A long reason or title now wraps, so the date and the action menu stay on the screen. An app's own Reports page shows the whole reason.
+- **Phones.** Reports and pages of people or files with a long name are no longer wider than the screen, and lists such as blocked addresses are shown as cards.
+- **Keyboard and contrast.** Closing the window of an action puts you back on the Actions menu it came from. Chips and warning numbers have enough contrast in the light theme. A chart is one stop for screen readers, with its values in the table below it.
 - **App settings, Save.** Only the settings you changed are sent and written to the activity log. A page opened earlier used to undo what another admin had changed in the meantime.
 - **Numbers of a million or more.** They are written in full in settings, reports and links. They used to read 1e+06, also when a setting was saved.
 - **People, roles.** The last role of a person can be taken away. With no role ticked HOP ID refused the change.
