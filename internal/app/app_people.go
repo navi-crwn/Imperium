@@ -20,7 +20,7 @@ import (
 // the app and HOP ID again and checks the same three things.
 
 // accountActionOrder is every account action Imperium knows, in the order of the menu: the ones that cannot be undone
-// come last. "export" is left out on purpose: PixelHop lists it and answers "not implemented".
+// come last. "export" is left out on purpose: PixelHop up to 3.15.0 lists it and answers "not implemented".
 var accountActionOrder = []string{"warn", "set_quota", "set_role", "revoke_sessions", "revoke_keys", "lock", "suspend", "activate", "delete_notes", "reset_vault", "purge"}
 
 // appAccount is one account as an app reports it.
