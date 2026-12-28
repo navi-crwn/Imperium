@@ -3,7 +3,7 @@
 <div class="page-head"><h1>{{if $d.Q}}{{printf (t "srch.results") $d.Q}}{{if $d.Total}} <span class="count">{{$d.Total}}</span>{{end}}{{else}}{{t "srch.title"}}{{end}}</h1></div>
 <p class="small muted srch-hint">{{t "srch.hint"}}</p>
 {{if $d.Err}}<p class="flash err">{{$d.Err}}</p>{{end}}
-{{if not $d.Q}}<p class="muted">{{t "srch.empty_q"}}</p>{{else if not $d.Groups}}<p class="muted srch-none">{{printf (t "srch.none") $d.Q}}</p>{{end}}
+{{if not $d.Q}}<p class="muted">{{t "srch.empty_q"}}</p>{{else if and (not $d.Groups) (not $d.Err)}}<p class="muted srch-none">{{printf (t "srch.none") $d.Q}}</p>{{end}}
 {{range $d.Groups}}<section class="srch-group" aria-labelledby="sg-{{.Kind}}" data-group="{{.Kind}}">
   <div class="srch-head"><h2 id="sg-{{.Kind}}">{{.Title}}{{if .Count}} <span class="count">{{.Count}}</span>{{end}}</h2>{{if .More}}<a class="small" href="{{.More}}">{{.MoreLabel}} ›</a>{{end}}</div>
   <ul class="srch-list">{{range .Rows}}<li class="srch-row">

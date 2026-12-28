@@ -246,7 +246,7 @@ func TestAnnouncementHubRefusalAndOutageAreShownAndAudited(t *testing.T) {
 	}
 	// A list that fails says so and keeps the page.
 	code, list := e.get(t, "/announcements")
-	if code != 200 || !strings.Contains(list, "http_500") {
+	if code != 200 || !strings.Contains(list, "HOP ID ran into a problem") {
 		t.Errorf("list on outage: %d", code)
 	}
 	e.hop.ann.FailWith(&fakehub.ErrSpec{Status: 404, Code: "not_found", Message: "No such announcement."})

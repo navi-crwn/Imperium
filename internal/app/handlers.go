@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -22,20 +21,16 @@ type stats struct {
 	Series map[string][][2]any `json:"series"` // [["2026-10-20", 3], …]
 }
 
-// homeWait bounds how long Today waits for the apps and HOP ID; a var so a test can shorten it.
-var homeWait = 8 * time.Second
-
 func (a *App) home(w http.ResponseWriter, r *http.Request) {
 	s := current(r)
 	apps, _ := a.db.Apps(r.Context())
 	if len(apps) == 0 {
-		_ = a.syncApps(s)
+		_ = a.syncApps(r.Context(), s)
 		apps, _ = a.db.Apps(r.Context())
 	}
-	// The health cards, HOP ID's numbers and the open reports are asked at the same time, under one
-	// deadline, so a hung app or hub delays Today by a few seconds instead of the sum of every timeout.
-	ctx, cancel := context.WithTimeout(r.Context(), homeWait)
-	defer cancel()
+	// The health cards, HOP ID's numbers, the open reports and the feedback count are asked at the same time, so a
+	// hung app or hub costs Today the page's one time limit and not the sum of every timeout.
+	ctx := r.Context()
 	var wg sync.WaitGroup
 	run := func(f func()) { wg.Add(1); go func() { defer wg.Done(); f() }() }
 	var health []Health
@@ -59,7 +54,10 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	var reps []queueRow
-	run(func() { _, reps, _ = a.openReports(r.WithContext(ctx), "") })
+	var silent []string
+	run(func() { _, reps, silent = a.openReports(r, "") })
+	var fb int
+	run(func() { fb = a.feedbackBadge(r) })
 	wg.Wait()
 	kpiOrder := []string{"users", "users_new_7d", "users_suspended"}
 	attention := map[string]int64{}
@@ -69,17 +67,18 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	l := a.langOf(r)
-	fb, probs := a.feedbackBadge(r), a.newErrors(r)
+	probs := a.newErrors(r)
 	ok := 0
 	for _, h := range health {
-		if h.OK {
+		if h.OK && !h.Stuck {
 			ok++
 		}
 	}
 	a.render(w, r, "home.html", a.Tr(r, "nav.home"), map[string]any{
-		"Greeting": greeting(l, s.Username, time.Now()), "Todo": needsAttention(l, len(reps), fb, probs, health), "AppsOK": ok,
+		"ReportsErr": missingLine(l, silent),
+		"Greeting":   greeting(l, s.Username, time.Now()), "Todo": needsAttention(l, len(reps), fb, probs, health), "AppsOK": ok,
 		"Health": health, "Stats": st, "StatsErr": statsErr, "KPIOrder": kpiOrder, "Attention": attention,
-		"Series": a.seriesViews(a.langOf(r), st.Series), "NewErrors": a.newErrors(r), "HubWide": hubWide,
+		"Series": a.seriesViews(a.langOf(r), st.Series), "NewErrors": probs, "HubWide": hubWide,
 	})
 }
 
@@ -224,15 +223,53 @@ func roleOptions(apps []db.App, held []string) []string {
 
 // user360 mirrors HOP ID's /api/hop/users/{id} answer; unknown fields stay as raw JSON for the debug panel.
 type user360 struct {
-	Profile     map[string]any   `json:"profile"`
-	Counts      map[string]int64 `json:"counts"`
-	Sessions    map[string]any   `json:"sessions"`
-	Logins      []map[string]any `json:"logins"`
-	Activity    []map[string]any `json:"activity"`
-	Roles       []string         `json:"roles"`
-	Notes       []map[string]any `json:"notes"`
-	Tokens      []map[string]any `json:"tokens"`
+	Profile   map[string]any   `json:"profile"`
+	Counts    map[string]int64 `json:"counts"`
+	Sessions  map[string]any   `json:"sessions"`
+	Logins    []map[string]any `json:"logins"`
+	Activity  []map[string]any `json:"activity"`
+	Roles     []string         `json:"roles"`
+	Notes     []map[string]any `json:"notes"`
+	Tokens    []map[string]any `json:"tokens"`
+	APILimits struct {
+		MaxKeys int64 `json:"max_keys"`
+	} `json:"api_limits"` // an older HOP ID has no limit and sends nothing
 	RecentLinks []map[string]any `json:"recent_links"`
+}
+
+// apiKeys sorts the account's API keys into the person's own and the ones an app made for itself (BioHop's key for
+// LinkHop). An older HOP ID does not say which is which: split is then false and own holds them all.
+func (u user360) apiKeys() (own, service []map[string]any, split bool) {
+	for _, t := range u.Tokens {
+		v, told := t["service"]
+		split = split || told
+		if str(v) != "" {
+			service = append(service, t)
+		} else {
+			own = append(own, t)
+		}
+	}
+	return own, service, split
+}
+
+// activeKeys counts the keys that have not expired: only those count towards the limit.
+func activeKeys(list []map[string]any) int64 {
+	var n int64
+	for _, t := range list {
+		if end := parseWhen(str(t["expires_at"])); end.IsZero() || end.After(time.Now()) {
+			n++
+		}
+	}
+	return n
+}
+
+// keyCount is "2", or "2 of 10" when HOP ID says how many an account may have.
+func (u user360) keyCount(l string, own []map[string]any) string {
+	n := activeKeys(own)
+	if u.APILimits.MaxKeys > 0 {
+		return fmt.Sprintf(tl(l, "keys.of"), humanIntL(l, n), humanIntL(l, u.APILimits.MaxKeys))
+	}
+	return humanIntL(l, n)
 }
 
 func (u user360) protected() bool {
@@ -261,6 +298,35 @@ func (a *App) user(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var u user360
 	var raw json.RawMessage
+	tab := r.URL.Query().Get("tab")
+	if !contains([]string{"profile", "content", "sessions", "activity"}, tab) {
+		tab = "profile"
+	}
+	// The Content tab also shows each app's own view of the person. The apps are asked while HOP ID is, so a slow
+	// HOP ID does not use up their time. An app that has no account for this HOP id answers not_found; any other
+	// error is shown as such, so a broken app never reads as "not linked".
+	summaries := map[string]*appSummary{"pixelhop": {}, "notehop": {}, "filehop": {}, "payhop": {}}
+	var wg sync.WaitGroup
+	if tab == "content" {
+		for slug, sum := range summaries {
+			ap, err := a.db.App(r.Context(), slug)
+			if err != nil || ap == nil || ap.Secret == "" {
+				continue
+			}
+			wg.Add(1)
+			go func(ap *db.App, sum *appSummary) {
+				defer wg.Done()
+				var resp map[string]any
+				err := a.call(r.Context(), current(r), ap, "GET", "/users/"+url.PathEscape(id), nil, &resp)
+				switch {
+				case err == nil && len(resp) > 0:
+					sum.User = resp
+				case err != nil && err.Error() != "not_found":
+					sum.Err = failLine(a.langOf(r), ap.Name, err)
+				}
+			}(ap, sum)
+		}
+	}
 	env, err := a.callHop(r.Context(), current(r), "GET", "/users/"+url.PathEscape(id), nil, &u)
 	if err != nil {
 		a.failApp(w, r, a.Tr(r, "users.title"), "HOP ID", err, "/users")
@@ -272,36 +338,9 @@ func (a *App) user(w http.ResponseWriter, r *http.Request) {
 		raw = nil
 	}
 
-	// Each app's own view of the person, fetched side by side. An app that has
-	// no account for this HOP id answers not_found; any other error is shown as
-	// such, so a broken app never reads as "not linked".
-	summaries := map[string]*appSummary{"pixelhop": {}, "notehop": {}, "filehop": {}, "payhop": {}}
-	var wg sync.WaitGroup
-	for slug, sum := range summaries {
-		ap, err := a.db.App(r.Context(), slug)
-		if err != nil || ap == nil || ap.Secret == "" {
-			continue
-		}
-		wg.Add(1)
-		go func(ap *db.App, sum *appSummary) {
-			defer wg.Done()
-			var resp map[string]any
-			err := a.call(r.Context(), current(r), ap, "GET", "/users/"+url.PathEscape(id), nil, &resp)
-			switch {
-			case err == nil && len(resp) > 0:
-				sum.User = resp
-			case err != nil && err.Error() != "not_found":
-				sum.Err = err.Error()
-			}
-		}(ap, sum)
-	}
 	wg.Wait()
 
 	apps, _ := a.db.Apps(r.Context())
-	tab := r.URL.Query().Get("tab")
-	if !contains([]string{"profile", "content", "sessions", "activity"}, tab) {
-		tab = "profile"
-	}
 	in := userDetailIn{ID: id, Raw: string(raw), Tab: tab, U: u, Protected: u.protected(), Admin: isAdmin(current(r)), Owner: isOwner(current(r)), Note: canNote(current(r)), Options: roleOptions(apps, u.Roles),
 		Pixel: summaries["pixelhop"].User, PixelErr: summaries["pixelhop"].Err, NoteU: summaries["notehop"].User, NoteErr: summaries["notehop"].Err,
 		File: summaries["filehop"].User, FileErr: summaries["filehop"].Err, Pay: summaries["payhop"].User, PayErr: summaries["payhop"].Err}
@@ -399,7 +438,7 @@ func (a *App) userAction(w http.ResponseWriter, r *http.Request) {
 	body := map[string]any{"action": action, "reason": reason, "params": params}
 	var target user360
 	if _, err := a.callHop(r.Context(), s, "GET", "/users/"+url.PathEscape(id), nil, &target); err != nil {
-		a.flashError(w, a.Tr(r, "action.failed")+": "+err.Error())
+		a.flashNotSent(w, r, "HOP ID", err)
 		http.Redirect(w, r, "/users/"+url.PathEscape(id), http.StatusFound)
 		return
 	}
@@ -427,7 +466,7 @@ func (a *App) userAction(w http.ResponseWriter, r *http.Request) {
 		a.revokeTokensAfterSuspend(r, s, id, reason, false) // HOP ID already did it; a refusal here is not a failure of the suspension
 	}
 	if err != nil {
-		a.flashError(w, a.Tr(r, "action.failed")+": "+err.Error())
+		a.flashFail(w, r, "HOP ID", err, "/users/"+url.PathEscape(id)+map[string]string{"revoke_sessions": "?tab=sessions", "revoke_tokens": "?tab=sessions", "note": "?tab=activity"}[action])
 	} else {
 		a.flash(w, a.Tr(r, "action.done"))
 		if !a.undoDone(w, r) && (action == "suspend" || action == "activate") {
@@ -441,9 +480,9 @@ func (a *App) userAction(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, returnTo(r, "/users/"+url.PathEscape(id)), http.StatusFound)
 }
 
-// revokeTokensAfterSuspend takes the API tokens of an account that was just suspended. HOP ID's own page does
-// this in the same step, but its admin API does not, so a suspended person's tokens would keep working.
-// It is its own audited action, so the trail shows both steps.
+// revokeTokensAfterSuspend takes the API keys of an account that was just suspended. HOP ID does this itself since
+// its admin API suspends in one step; the extra call is for an older HOP ID, where the keys would keep working. It is
+// its own audited action, so the trail shows both steps.
 func (a *App) revokeTokensAfterSuspend(r *http.Request, s *db.Session, id, reason string, bulk bool) {
 	_, err := a.callHop(r.Context(), s, "POST", "/users/"+url.PathEscape(id)+"/actions", map[string]any{"action": "revoke_tokens", "reason": reason, "params": map[string]any{}}, nil)
 	detail := map[string]any{"reason": reason, "with": "suspend", "error": errString(err)}
@@ -498,26 +537,29 @@ func (a *App) usersBulkAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reason := strings.TrimSpace(r.FormValue("reason"))
-	done, skipped, failed := 0, 0, 0
+	run := a.newBulk()
 	for _, id := range ids {
+		if !run.next(id) {
+			continue
+		}
 		audit := func(err error, detail map[string]any) {
 			detail["reason"], detail["bulk"], detail["error"] = reason, true, errString(err)
 			a.db.AddAudit(r.Context(), &db.Audit{ActorSub: s.Sub, ActorName: s.Username, IP: clientIP(r), App: "hub", Action: "user." + action, Target: id,
 				Detail: detail, OK: err == nil && detail["skipped"] == nil})
 		}
 		if sameAccount(id, s.Sub) {
-			skipped++
+			run.skipped++
 			audit(nil, map[string]any{"skipped": "self"})
 			continue
 		}
 		var target user360
 		if _, err := a.callHop(r.Context(), s, "GET", "/users/"+url.PathEscape(id), nil, &target); err != nil {
-			failed++
-			audit(err, map[string]any{})
+			run.notSent(err)
+			audit(err, map[string]any{"not_sent": true})
 			continue
 		}
 		if target.protected() {
-			skipped++
+			run.skipped++
 			audit(nil, map[string]any{"skipped": "protected"})
 			continue
 		}
@@ -526,25 +568,29 @@ func (a *App) usersBulkAction(w http.ResponseWriter, r *http.Request) {
 		if err == nil && action == "suspend" {
 			a.revokeTokensAfterSuspend(r, s, id, reason, true)
 		}
-		if err != nil {
-			failed++
-		} else {
-			done++
-		}
+		run.sent(err)
 	}
-	if failed > 0 {
-		a.flashError(w, fmt.Sprintf(a.Tr(r, "bulk.summary_failed"), done, failed, skipped))
-	} else {
-		a.flash(w, fmt.Sprintf(a.Tr(r, "bulk.summary"), done, skipped))
-	}
+	a.bulkSummary(w, r, run, "hub", "user."+action, back)
 	http.Redirect(w, r, back, http.StatusFound)
 }
 
+// errString is an error as the activity log keeps it. An action that got no answer is marked, because the log must not
+// call it a failure when it may have been carried out.
 func errString(err error) string {
-	if err == nil {
+	switch {
+	case err == nil:
 		return ""
+	case mayHaveRun(err):
+		return unsurePrefix + err.Error()
 	}
 	return err.Error()
+}
+
+const unsurePrefix = "no_answer: "
+
+// auditUnsure says whether a line of the activity log is about an action without an answer.
+func auditUnsure(e db.Audit) bool {
+	return !e.OK && e.Detail["not_sent"] == nil && strings.HasPrefix(str(e.Detail["error"]), unsurePrefix)
 }
 
 // ---- apps ----
@@ -575,9 +621,8 @@ func (a *App) apps(w http.ResponseWriter, r *http.Request) {
 		}
 		rows = append(rows, appRow{App: ap, Health: health[ap.Slug], Admin: ap.Can("admin_api") && ap.Secret != ""})
 	}
-	// The manifests are fetched side by side (cached for ten minutes); a slow app only loses its links.
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-	defer cancel()
+	// The manifests are fetched side by side (cached for ten minutes); an app that gives none keeps the links it had.
+	silent := make([]string, len(rows))
 	var wg sync.WaitGroup
 	for i := range rows {
 		if !rows[i].Admin {
@@ -586,15 +631,16 @@ func (a *App) apps(w http.ResponseWriter, r *http.Request) {
 		wg.Add(1)
 		go func(row *appRow) {
 			defer wg.Done()
-			m, err := a.manifest(ctx, s, &row.App, false)
+			m, err := a.manifest(r.Context(), s, &row.App, false)
 			if err != nil {
-				m = nil
+				m = a.lastManifest(row.App.Slug)
+				silent[i] = row.App.Name
 			}
 			row.Links = a.appItems(r, row.App.Slug, m, "", "")
 		}(&rows[i])
 	}
 	wg.Wait()
-	a.render(w, r, "apps.html", a.Tr(r, "apps.title"), map[string]any{"Rows": rows, "CanSync": isAdmin(s)})
+	a.render(w, r, "apps.html", a.Tr(r, "apps.title"), map[string]any{"Rows": rows, "Err": missingLine(a.langOf(r), nonEmpty(silent...)), "CanSync": isAdmin(s)})
 }
 
 func (a *App) appsSync(w http.ResponseWriter, r *http.Request) {
@@ -604,9 +650,9 @@ func (a *App) appsSync(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/apps", http.StatusFound)
 		return
 	}
-	err := a.syncApps(s)
+	err := a.syncApps(r.Context(), s)
 	if err != nil {
-		a.flashError(w, a.Tr(r, "err.hop")+": "+err.Error())
+		a.flashError(w, failLine(a.langOf(r), "HOP ID", err))
 	} else {
 		a.flash(w, a.Tr(r, "apps.synced"))
 	}

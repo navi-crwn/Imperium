@@ -190,9 +190,9 @@ func (a *App) settingsHub(w http.ResponseWriter, r *http.Request) {
 		a.forbidden(w, r)
 		return
 	}
-	apps := a.moduleApps(r, "settings")
+	apps, silent := a.moduleApps(r, "settings")
 	if len(apps) == 0 {
-		a.emptyPage(w, r, a.Tr(r, "mod.settings"), a.Tr(r, "set.none"))
+		a.emptyPage(w, r, a.Tr(r, "mod.settings"), a.Tr(r, "set.none"), silent)
 		return
 	}
 	to := "/apps/" + apps[0].App.Slug + "/settings"

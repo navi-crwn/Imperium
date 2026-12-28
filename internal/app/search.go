@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -37,8 +36,10 @@ type fanRow struct {
 	When time.Time
 }
 
-// fanResult is what fanContent brought back: the rows, the apps that failed, and whether any source had more.
+// fanResult is what fanContent brought back: the apps with content, the rows, the names of the apps that failed, and
+// whether any source had more.
 type fanResult struct {
+	Apps   []modApp
 	Rows   []fanRow
 	Failed []string
 	More   bool
@@ -46,67 +47,68 @@ type fanResult struct {
 
 // fanContent asks every (app, content type) pair for up to limit rows matching q, in parallel. typ and app narrow
 // the pairs ("" is all). An app that fails is named, the others still answer.
-func (a *App) fanContent(r *http.Request, apps []modApp, typ, app, q string, limit int) fanResult {
-	type job struct {
-		App modApp
-		CT  *ContentType
+func (a *App) fanContent(r *http.Request, typ, app, q string, limit int) fanResult {
+	s := current(r)
+	type part struct {
+		rows []fanRow
+		more bool
+		fail bool
 	}
-	var jobs []job
-	for _, x := range apps {
+	var mu sync.Mutex
+	parts := map[string][]part{} // by app; the order of the rows must not depend on who answers first
+	apps, silent := a.eachModuleApp(r, "content", func(x modApp) {
 		if app != "" && x.App.Slug != app {
-			continue
+			return
 		}
+		got := make([]part, len(x.M.ContentTypes))
+		var wg sync.WaitGroup
 		for i := range x.M.ContentTypes {
 			ct := &x.M.ContentTypes[i]
 			if typ != "" && ct.Type != typ {
 				continue
 			}
-			jobs = append(jobs, job{x, ct})
-		}
-	}
-	s := current(r)
-	out := make([][]fanRow, len(jobs))
-	more := make([]bool, len(jobs))
-	fail := make([]string, len(jobs))
-	var wg sync.WaitGroup
-	for i, j := range jobs {
-		wg.Add(1)
-		go func(i int, j job) {
-			defer wg.Done()
-			ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
-			defer cancel()
-			params := url.Values{"type": {j.CT.Type}, "q": {q}, "limit": {fmt.Sprint(limit)}}
-			env, err := a.hop.Call(ctx, a.target(*j.App.App), actorOf(s), "GET", "/content?"+params.Encode(), nil)
-			if err != nil {
-				fail[i] = j.App.App.Name
-				return
-			}
-			var rows []row
-			_ = json.Unmarshal(env.Data, &rows)
-			a.aliasRows(rows)
-			if len(rows) > limit {
-				rows = rows[:limit]
-			}
-			more[i] = (env.Page != nil && env.Page.Next != "") || len(rows) >= limit
-			for _, rw := range rows {
-				if rw.Type == "" {
-					rw.Type = j.CT.Type
+			wg.Add(1)
+			go func(p *part) {
+				defer wg.Done()
+				params := url.Values{"type": {ct.Type}, "q": {q}, "limit": {fmt.Sprint(limit)}}
+				env, err := a.send(r.Context(), s, a.target(*x.App), "GET", "/content?"+params.Encode(), nil)
+				if err != nil {
+					p.fail = true
+					return
 				}
-				out[i] = append(out[i], fanRow{App: j.App, CT: j.CT, Row: rw, When: parseWhen(rw.Created)})
-			}
-		}(i, j)
-	}
-	wg.Wait()
-	var res fanResult
-	seen := map[string]bool{}
-	for i := range jobs {
-		res.Rows = append(res.Rows, out[i]...)
-		res.More = res.More || more[i]
-		if fail[i] != "" && !seen[fail[i]] {
-			seen[fail[i]] = true
-			res.Failed = append(res.Failed, fail[i])
+				var rows []row
+				_ = json.Unmarshal(env.Data, &rows)
+				a.aliasRows(rows)
+				if len(rows) > limit {
+					rows = rows[:limit]
+				}
+				p.more = (env.Page != nil && env.Page.Next != "") || len(rows) >= limit
+				for _, rw := range rows {
+					if rw.Type == "" {
+						rw.Type = ct.Type
+					}
+					p.rows = append(p.rows, fanRow{App: x, CT: ct, Row: rw, When: parseWhen(rw.Created)})
+				}
+			}(&got[i])
+		}
+		wg.Wait()
+		mu.Lock()
+		parts[x.App.Slug] = got
+		mu.Unlock()
+	})
+	res := fanResult{Apps: apps}
+	for _, x := range apps {
+		failed := false
+		for _, p := range parts[x.App.Slug] {
+			res.Rows = append(res.Rows, p.rows...)
+			res.More = res.More || p.more
+			failed = failed || p.fail
+		}
+		if failed {
+			res.Failed = append(res.Failed, x.App.Name)
 		}
 	}
+	res.Failed = append(res.Failed, silent...)
 	return res
 }
 
@@ -155,7 +157,7 @@ func (a *App) search(w http.ResponseWriter, r *http.Request) {
 	l, s := a.langOf(r), current(r)
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	var groups []searchGroup
-	var errs []string
+	errMsg := ""
 	if q != "" {
 		var (
 			wg     sync.WaitGroup
@@ -176,11 +178,11 @@ func (a *App) search(w http.ResponseWriter, r *http.Request) {
 		}()
 		go func() {
 			defer wg.Done()
-			fan = a.fanContent(r, a.moduleApps(r, "content"), "", "", q, searchPerType)
+			fan = a.fanContent(r, "", "", q, searchPerType)
 		}()
 		wg.Wait()
-		if hitErr != nil && usrErr != nil {
-			errs = append(errs, failLine(l, "HOP ID", hitErr))
+		if hitErr != nil || usrErr != nil {
+			fan.Failed = append([]string{"HOP ID"}, fan.Failed...)
 		}
 		if g := a.peopleGroup(r, q, hits, people); len(g.Rows) > 0 {
 			groups = append(groups, g)
@@ -189,15 +191,13 @@ func (a *App) search(w http.ResponseWriter, r *http.Request) {
 			groups = append(groups, g)
 		}
 		groups = append(groups, a.contentGroups(r, q, fan.Rows)...)
-		if len(fan.Failed) > 0 {
-			errs = append(errs, fmt.Sprintf(tl(l, "rep.app_failed"), strings.Join(fan.Failed, ", ")))
-		}
+		errMsg = missingLine(l, fan.Failed)
 	}
 	total := 0
 	for _, g := range groups {
 		total += len(g.Rows)
 	}
-	a.render(w, r, "search.html", tl(l, "srch.title"), map[string]any{"Q": q, "Groups": groups, "Err": strings.Join(errs, " "), "Total": total})
+	a.render(w, r, "search.html", tl(l, "srch.title"), map[string]any{"Q": q, "Groups": groups, "Err": errMsg, "Total": total})
 }
 
 // peopleGroup joins HOP ID's search hits with its user list for the same words: the hit keeps HOP ID's label, the

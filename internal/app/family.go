@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"fmt"
 	"html/template"
 	"net/http"
@@ -60,9 +59,29 @@ type modApp struct {
 	M   *Manifest
 }
 
-// moduleApps lists the apps the reader may open that offer a module ("content" or "reports"), in the order of
-// the side menu of old: HOP ID first, then the registry. Manifests come from the cache, else are fetched at once.
-func (a *App) moduleApps(r *http.Request, module string) []modApp {
+// moduleApps is eachModuleApp for a page that only needs to know which apps there are.
+func (a *App) moduleApps(r *http.Request, module string) ([]modApp, []string) {
+	return a.eachModuleApp(r, module, nil)
+}
+
+// offers says whether the app has a module ("content", "reports" or "settings").
+func (m *Manifest) offers(module string) bool {
+	switch module {
+	case "content":
+		return len(m.ContentTypes) > 0
+	case "reports":
+		return m.HasReports()
+	case "settings":
+		return m.HasSettings()
+	}
+	return false
+}
+
+// eachModuleApp lists the apps the reader may open that offer a module, in the order of the registry, and calls
+// then for each of them. Every app has its own line: its manifest comes from the cache or is fetched, and then
+// starts right away, so an app that hangs never uses up the time of the others. then runs in parallel and may be nil.
+// The second result names the apps that gave no manifest and never gave one before, so nobody knows what they have.
+func (a *App) eachModuleApp(r *http.Request, module string, then func(modApp)) ([]modApp, []string) {
 	s := current(r)
 	var cands []*db.App
 	apps, _ := a.db.Apps(r.Context())
@@ -74,7 +93,7 @@ func (a *App) moduleApps(r *http.Request, module string) []modApp {
 			cands = append(cands, src)
 		}
 	}
-	out := make([]modApp, len(cands))
+	out, silent := make([]modApp, len(cands)), make([]string, len(cands))
 	var wg sync.WaitGroup
 	for i, ap := range cands {
 		wg.Add(1)
@@ -82,12 +101,18 @@ func (a *App) moduleApps(r *http.Request, module string) []modApp {
 			defer wg.Done()
 			m := a.cachedManifest(ap.Slug)
 			if m == nil {
-				ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-				defer cancel()
-				m, _ = a.manifest(ctx, s, ap, false)
+				if m, _ = a.manifest(r.Context(), s, ap, false); m == nil {
+					m = a.lastManifest(ap.Slug)
+				}
 			}
-			if m != nil && ((module == "content" && len(m.ContentTypes) > 0) || (module == "reports" && m.HasReports()) || (module == "settings" && m.HasSettings())) {
+			switch {
+			case m == nil:
+				silent[i] = ap.Name
+			case m.offers(module):
 				out[i] = modApp{ap, m}
+				if then != nil {
+					then(out[i])
+				}
 			}
 		}(i, ap)
 	}
@@ -98,18 +123,15 @@ func (a *App) moduleApps(r *http.Request, module string) []modApp {
 			keep = append(keep, x)
 		}
 	}
-	return keep
+	return keep, nonEmpty(silent...)
 }
 
 // emptyPage answers a cross-app page that found no app offering the module. When an app could not be asked
 // for its manifest, the page says so (502) instead of claiming there is nothing.
-func (a *App) emptyPage(w http.ResponseWriter, r *http.Request, title, none string) {
-	apps, _ := a.db.Apps(r.Context())
-	for _, ap := range visibleApps(current(r), apps) {
-		if ap.Status != "off" && ap.Slug != "hub" && ap.Can("admin_api") && a.cachedManifest(ap.Slug) == nil {
-			a.failPage(w, r, http.StatusBadGateway, title, a.Tr(r, "user.app_unreachable")+": "+ap.Name, "", "/apps")
-			return
-		}
+func (a *App) emptyPage(w http.ResponseWriter, r *http.Request, title, none string, silent []string) {
+	if len(silent) > 0 {
+		a.failPage(w, r, http.StatusBadGateway, title, missingLine(a.langOf(r), silent), "", "/apps")
+		return
 	}
 	a.failPage(w, r, http.StatusNotFound, title, none, "", "/")
 }
@@ -117,7 +139,8 @@ func (a *App) emptyPage(w http.ResponseWriter, r *http.Request, title, none stri
 // appSwitch is the row of app chips above a cross-app page: one per app that offers the module.
 func (a *App) appSwitch(r *http.Request, module, current string) []navItem {
 	var out []navItem
-	for _, x := range a.moduleApps(r, module) {
+	apps, _ := a.moduleApps(r, module)
+	for _, x := range apps {
 		out = append(out, navItem{Label: x.App.Name, Href: "/apps/" + x.App.Slug + "/" + module, On: x.App.Slug == current, Kind: x.App.Slug})
 	}
 	if len(out) < 2 {
@@ -144,9 +167,7 @@ func (a *App) reportsQueue(w http.ResponseWriter, r *http.Request) {
 	apps, rows, failed := a.openReports(r, appFilter)
 
 	p := listPage{Title: tl(l, "nav.reports"), Path: "/reports", Empty: tl(l, "rep.none")}
-	if len(failed) > 0 {
-		p.Err = fmt.Sprintf(tl(l, "rep.app_failed"), strings.Join(failed, ", "))
-	}
+	p.Err = missingLine(l, failed)
 	if len(apps) > 1 {
 		p.Subnav = append(p.Subnav, navItem{Label: tl(l, "rep.all_apps"), Href: "/reports", On: appFilter == ""})
 		for _, x := range apps {
@@ -186,32 +207,26 @@ func (a *App) reportsQueue(w http.ResponseWriter, r *http.Request) {
 // apps that did not answer.
 func (a *App) openReports(r *http.Request, appFilter string) ([]modApp, []queueRow, []string) {
 	s := current(r)
-	apps := a.moduleApps(r, "reports")
 	var mu sync.Mutex
 	var rows []queueRow
 	var failed []string
-	var wg sync.WaitGroup
-	for _, x := range apps {
+	apps, silent := a.eachModuleApp(r, "reports", func(x modApp) {
 		if appFilter != "" && x.App.Slug != appFilter {
-			continue
+			return
 		}
-		wg.Add(1)
-		go func(x modApp) {
-			defer wg.Done()
-			var got []map[string]any
-			err := a.call(r.Context(), s, x.App, "GET", "/reports?status=open&limit=100", nil, &got)
-			mu.Lock()
-			defer mu.Unlock()
-			if err != nil {
-				failed = append(failed, x.App.Name)
-				return
-			}
-			for _, row := range got {
-				rows = append(rows, queueRow{App: x, Row: row, When: parseWhen(str(row["created_at"]) + str(row["created"]))})
-			}
-		}(x)
-	}
-	wg.Wait()
+		var got []map[string]any
+		err := a.call(r.Context(), s, x.App, "GET", "/reports?status=open&limit=100", nil, &got)
+		mu.Lock()
+		defer mu.Unlock()
+		if err != nil {
+			failed = append(failed, x.App.Name)
+			return
+		}
+		for _, row := range got {
+			rows = append(rows, queueRow{App: x, Row: row, When: parseWhen(str(row["created_at"]) + str(row["created"]))})
+		}
+	})
+	failed = append(failed, silent...)
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].When.After(rows[j].When) })
 	sort.Strings(failed)
 	return apps, rows, failed
@@ -339,14 +354,20 @@ func needsAttention(l string, openReports, newFeedback, newProblems int, health 
 	if newProblems > 0 {
 		out = append(out, todo{tl(l, "todo.problems"), "/notifications?status=new", int64(newProblems)})
 	}
-	var down int64
+	var down, stuck int64
 	for _, h := range health {
+		if h.Stuck && h.Status != "maint" {
+			stuck++
+		}
 		if h.Known && !h.OK && h.Status != "maint" {
 			down++
 		}
 	}
 	if down > 0 {
 		out = append(out, todo{tl(l, "todo.offline"), "/apps", down})
+	}
+	if stuck > 0 {
+		out = append(out, todo{tl(l, "todo.stuck"), "/apps", stuck})
 	}
 	return out
 }

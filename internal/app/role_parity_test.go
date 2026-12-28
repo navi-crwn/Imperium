@@ -176,7 +176,7 @@ func TestSuspendIsDoneEvenIfTheTokenFollowUpIsRefused(t *testing.T) {
 func TestUserPageListsTokensWithoutSecrets(t *testing.T) {
 	e := newAnnEnv(t, "owner")
 	_, page := e.get(t, "/users/26?tab=sessions")
-	for _, want := range []string{"API tokens", "deploy script", "never used", "2026-11-10"} {
+	for _, want := range []string{"API keys", "deploy script", "never used", "2026-11-10"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("sessions tab lacks %q", want)
 		}

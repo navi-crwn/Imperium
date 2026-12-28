@@ -11,5 +11,5 @@
   <div class="dlg-actions"><a class="btn ghost" href="#" data-dialog-close>{{t "action.cancel"}}</a><button class="btn {{if .Danger}}destructive{{else}}primary{{end}}" type="submit">{{.Label}}</button></div>
 </form></dialog>{{end}}{{end}}
 {{define "appshell"}}{{$h := healthOf .App.Slug}}<div class="app-head"><img class="app-mark" src="{{appMark .App.Slug}}" alt="" width="32" height="32"><div><h1>{{.App.Name}}</h1>
-  <p class="small muted dash-meta"><span class="dot {{if eq $h.Status "maint"}}maint{{else if $h.OK}}ok{{else if $h.Known}}bad{{end}}"></span>{{healthLine $h}}{{if and $h.OK $h.Version}} · {{versionLabel $h.Version}}{{end}} · {{if webURL .App.URL}}<a href="{{.App.URL}}" target="_blank" rel="noopener">{{t "appinfo.open_site"}} ↗</a>{{end}}</p></div></div>
+  <p class="small muted dash-meta"><span class="dot {{healthDot $h}}"></span>{{healthLine $h}}{{if and $h.OK $h.Version}} · {{versionLabel $h.Version}}{{end}} · {{if webURL .App.URL}}<a href="{{.App.URL}}" target="_blank" rel="noopener">{{t "appinfo.open_site"}} ↗</a>{{end}}</p></div></div>
 {{template "appnav" .}}{{end}}

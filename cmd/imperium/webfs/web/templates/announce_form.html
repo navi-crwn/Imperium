@@ -3,7 +3,7 @@
 {{if .Data.App}}{{template "appshell" .Data}}{{end}}
 <p class="crumb"><a href="{{$f.Back}}">← {{t "back"}}</a></p>
 <div class="page-head"><h1>{{$f.Heading}}</h1></div>
-{{if $f.Err}}<p class="flash err" role="alert">{{$f.Err}}</p>{{end}}
+{{if $f.Err}}<p class="flash err" role="alert">{{$f.Err}}{{if $f.Check}} <a class="btn sm" href="{{$f.Check}}" target="_blank">{{t "act.check"}}</a>{{end}}</p>{{end}}
 {{if $f.Errs}}<p class="flash err" role="alert">{{t "ann.err.summary"}}</p>{{end}}
 <p class="muted small">{{t "ann.live_hint"}}</p>
 <form method="post" action="{{$f.Action}}" class="ann-form">

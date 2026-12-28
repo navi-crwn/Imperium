@@ -1,7 +1,7 @@
 {{template "head" .}}{{template "top" .}}
 {{if .Data.Switch}}<nav class="app-switch" aria-label="{{t "nav.apps"}}">{{range .Data.Switch}}<a class="chip-link{{if .On}} on{{end}}" href="{{.Href}}"{{if .On}} aria-current="page"{{end}}><img class="app-mark sm" src="{{appMark .Kind}}" alt="" width="18" height="18">{{.Label}}</a>{{end}}</nav>{{end}}
 {{template "appshell" .Data}}
-<div class="page-head"><h1>{{t "mod.settings"}}</h1>{{if .Data.IsAdmin}}<div class="head-actions"><button class="btn primary" type="submit" form="settings-form">{{t "save"}}</button></div>{{end}}</div>
+<div class="page-head"><h1>{{t "mod.settings"}}</h1>{{if and .Data.IsAdmin .Data.Groups}}<div class="head-actions"><button class="btn primary" type="submit" form="settings-form">{{t "save"}}</button></div>{{end}}</div>
 {{if .Data.Err}}<p class="flash err">{{.Data.Err}}</p>{{end}}
 {{if not .Data.IsAdmin}}<div class="note" role="note"><p>{{t "settings.only_admin"}}</p></div>{{end}}
 {{$multi := gt (len .Data.Groups) 1}}{{$owner := .Owner}}{{$slug := .Data.App.Slug}}
@@ -14,7 +14,7 @@
       {{if eq .Type "bool"}}<label class="switch set-switch"><input id="s-{{.Key}}" type="checkbox" role="switch" name="s_{{.Key}}" value="1" {{if .Value}}checked{{end}}><span class="track" aria-hidden="true"></span><span class="sw-on">{{t "settings.on"}}</span><span class="sw-off">{{t "settings.off"}}</span></label>{{else if eq .Type "text"}}<textarea id="s-{{.Key}}" name="s_{{.Key}}" rows="3">{{.Value}}</textarea>{{else}}<input id="s-{{.Key}}" type="text" name="s_{{.Key}}" value="{{.Value}}"{{if or (eq .Type "int") (eq .Type "float")}} inputmode="numeric" class="narrow"{{end}}>{{end}}{{end}}</div>
   </div>{{end}}</div>
   {{if $owner}}<details class="tech mt14"><summary>{{t "err.tech"}}</summary><div class="scroll-x"><table class="small"><tr><th>{{t "set.col_name"}}</th><th>{{t "set.col_key"}}</th><th>{{t "set.col_env"}}</th></tr>{{range .Rows}}<tr><td>{{.Label}}</td><td><code>{{.Key}}</code></td><td>{{if .Env}}<code>{{.Env}}</code>{{end}}</td></tr>{{end}}</table></div></details>{{end}}
-</section>{{else}}<p class="muted">{{t "none"}}</p>{{end}}
+</section>{{else}}{{if not $.Data.Err}}<p class="muted">{{t "none"}}</p>{{end}}{{end}}
 {{if .Data.IsAdmin}}<div class="set-unsaved" data-unsaved hidden role="status"><span>{{t "settings.unsaved"}}</span><button class="btn primary sm" type="submit">{{t "save"}}</button></div>{{end}}
 </form>
 {{template "foot" .}}

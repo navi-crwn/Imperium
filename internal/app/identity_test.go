@@ -79,7 +79,7 @@ func TestHealthDoesNotTreatBrokenPayloadOrDatabaseAsHealthy(t *testing.T) {
 		t.Run(body, func(t *testing.T) {
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, body) }))
 			defer upstream.Close()
-			h := a.probe(context.Background(), nil, db.App{Slug: "linkhop", URL: upstream.URL, Secret: secret, Capabilities: []string{"admin_api"}})
+			h, _ := a.probe(context.Background(), nil, db.App{Slug: "linkhop", URL: upstream.URL, Secret: secret, Capabilities: []string{"admin_api"}})
 			if h.OK || h.Detail == "" {
 				t.Fatalf("unhealthy response reported healthy: %+v", h)
 			}

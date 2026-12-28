@@ -26,7 +26,7 @@ func newInbox(t *testing.T) (*App, *httptest.Server, *fakeHop) {
 	t.Cleanup(func() { hop.srv.Close(); hop.px.Close() })
 	a, srv := newApp(t, hop)
 	t.Cleanup(srv.Close)
-	if err := a.syncApps(nil); err != nil {
+	if err := a.syncApps(t.Context(), nil); err != nil {
 		t.Fatal(err)
 	}
 	return a, srv, hop
