@@ -323,7 +323,7 @@ func (a *App) contentGroups(r *http.Request, q string, rows []fanRow) []searchGr
 		if name == "" {
 			name = it.ID
 		}
-		sr := searchRow{Title: name, Href: "/apps/" + ap.Slug + "/content/" + url.PathEscape(it.Type) + "/" + url.PathEscape(it.ID), Thumb: it.Preview, Visit: visitButtons(l, it.URL)}
+		sr := searchRow{Title: name, Href: "/apps/" + ap.Slug + "/content/" + url.PathEscape(it.Type) + "/" + url.PathEscape(it.ID), Thumb: it.Picture(), Visit: visitButtons(l, it.openURL())}
 		parts := []string{`<img class="app-mark sm" src="` + esc(appMark(ap.Slug)) + `" alt="" width="16" height="16"> ` + esc(ap.Name)}
 		if o := it.OwnerName(); o != "" {
 			parts = append(parts, esc(o))

@@ -173,16 +173,12 @@ func (a *App) contentPage(r *http.Request, ap *db.App, m *Manifest, typ string, 
 		if name == "" {
 			name = it.ID
 		}
-		item := ""
-		if it.Preview != "" {
-			item = `<img class="thumb sm" src="` + esc(it.Preview) + `" alt=""> `
-		}
-		item += `<a href="` + esc(base+"/"+url.PathEscape(it.Type)+"/"+url.PathEscape(it.ID)) + `" title="` + esc(name) + `">` + esc(name) + `</a>`
+		item := it.thumb() + `<a href="` + esc(base+"/"+url.PathEscape(it.Type)+"/"+url.PathEscape(it.ID)) + `" title="` + esc(name) + `">` + esc(name) + `</a>`
 		status := stChip(l, it.Status)
 		for _, f := range it.Flags {
 			status += hChip("", keyLabel(l, f))
 		}
-		row := uiRow{Pick: it.ID, PickLabel: tl(l, "bulk.pick_item") + " " + name, Cells: []uiCell{{template.HTML(item), "cut"}, {a.ownerCell(r, ap.Slug, it), "nw"}, {template.HTML(status), "nw"}, {txt(metricCell(l, it)), "small nw num"}, {txt(dayOf(it.Created)), "small muted nw"}, {visitButtons(l, it.URL), "nw w-visit"}}}
+		row := uiRow{Pick: it.ID, PickLabel: tl(l, "bulk.pick_item") + " " + name, Cells: []uiCell{{template.HTML(item), "cut"}, {a.ownerCell(r, ap.Slug, it), "nw"}, {template.HTML(status), "nw"}, {txt(metricCell(l, it)), "small nw num"}, {txt(dayOf(it.Created)), "small muted nw"}, {visitButtons(l, it.openURL()), "nw w-visit"}}}
 		if can && ct != nil {
 			row.Actions = a.itemActions(l, ap.Slug, it.Type, it.ID, name, len(p.Rows), ct.Actions, it.Status, it.Flags, it.Extra, false)
 		}
@@ -240,7 +236,7 @@ func (a *App) reportsPage(r *http.Request, ap *db.App, m *Manifest, rows []map[s
 			kindCell += " " + `<span class="chip locked" title="` + esc(fmt.Sprintf(tl(l, "rep.score"), sc)) + `">` + esc(fmt.Sprint(sc)) + `</span>`
 		}
 		subject := txt("")
-		preview, name := reportPreview(l, ap.Slug, row)
+		preview, name := reportPreview(l, ap.Slug, m, globalRole(current(r)), row)
 		if row["note_id"] != nil {
 			subject = preview
 		}
@@ -581,7 +577,7 @@ func (a *App) itemDetailPage(r *http.Request, ap *db.App, m *Manifest, typ, id s
 	if name == "" {
 		name = typ + " " + id
 	}
-	d := detailPage{Title: name, Back: "/apps/" + ap.Slug + "/content?type=" + url.QueryEscape(typ), BackLabel: tl(l, "back"), Link: it.URL}
+	d := detailPage{Title: name, Back: "/apps/" + ap.Slug + "/content?type=" + url.QueryEscape(typ), BackLabel: tl(l, "back"), Link: it.openURL()}
 	d.Chips = append(d.Chips, uiChip{keyLabel(l, it.Status), it.Status})
 	for _, f := range it.Flags {
 		d.Chips = append(d.Chips, uiChip{keyLabel(l, f), ""})
@@ -593,7 +589,7 @@ func (a *App) itemDetailPage(r *http.Request, ap *db.App, m *Manifest, typ, id s
 	if it.URL != "" {
 		e := uiKV{tl(l, "col.url"), txt(it.URL)}
 		// Only an http(s) address becomes a link; any other scheme (javascript:, data:) stays plain escaped text.
-		if webURL(it.URL) {
+		if webURL(it.openURL()) {
 			e.V = template.HTML(`<a href="`+esc(it.URL)+`" target="_blank" rel="noopener">`+esc(it.URL)+`</a> `) + visitButtons(l, it.URL)
 		}
 		kv = append(kv, e)
@@ -624,8 +620,8 @@ func (a *App) itemDetailPage(r *http.Request, ap *db.App, m *Manifest, typ, id s
 		kv = append(kv, uiKV{keyLabel(l, k), txt(jsonCompact(it.Extra[k]))})
 	}
 	sec := uiSection{KV: kv}
-	if it.Preview != "" {
-		sec.HTML = template.HTML(`<p><img class="preview" src="` + esc(it.Preview) + `" alt=""></p>`)
+	if it.Picture() != "" {
+		sec.HTML = template.HTML(`<p><img class="preview" src="` + esc(it.Picture()) + `" alt=""></p>`)
 	}
 	d.Sections = append(d.Sections, sec)
 	if raw != "" {

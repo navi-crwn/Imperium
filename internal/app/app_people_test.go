@@ -581,10 +581,10 @@ func TestNoteReportsNameTheNote(t *testing.T) {
 		if err := json.Unmarshal([]byte(reports), &rows); err != nil {
 			t.Fatal(err)
 		}
-		if html, name := reportPreview("en", "notehop", rows[0]); name != "Note Belanja" || !strings.Contains(string(html), `href="https://note.example.test/tok-6"`) {
+		if html, name := reportPreview("en", "notehop", nil, true, rows[0]); name != "Note Belanja" || !strings.Contains(string(html), `href="https://note.example.test/tok-6"`) {
 			t.Errorf("subject: %q %s", name, html)
 		}
-		if html, name := reportPreview("en", "notehop", rows[1]); name != "Note tok-7" || strings.Contains(string(html), "href") {
+		if html, name := reportPreview("en", "notehop", nil, true, rows[1]); name != "Note tok-7" || strings.Contains(string(html), "href") {
 			t.Errorf("a note that is gone: %q %s", name, html)
 		}
 		if got := reportWhat("en", "notehop", m, "takedown", "Note Belanja"); !strings.Contains(got, want) || !strings.Contains(got, "Note Belanja") {

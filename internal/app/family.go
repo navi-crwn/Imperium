@@ -205,7 +205,7 @@ func (a *App) reportsQueue(w http.ResponseWriter, r *http.Request) {
 		if id == "" {
 			id = fmt.Sprint(row["id"])
 		}
-		subject, name := reportPreview(l, ap.Slug, row)
+		subject, name := reportPreview(l, ap.Slug, m, globalRole(s), row)
 		summary := strings.TrimSpace(str(row["reason"]) + " " + str(row["summary"]) + " " + str(row["note"]))
 		kind := `<img class="app-mark sm" src="` + esc(appMark(ap.Slug)) + `" alt="" width="18" height="18"> ` + esc(ap.Name)
 		if ks != "" {
@@ -261,7 +261,7 @@ func (a *App) openReports(r *http.Request, appFilter string) ([]modApp, []queueR
 
 // reportPreview is the subject of a report as a link to the item (and a small picture for an image), plus a short
 // name for the dialog title.
-func reportPreview(l, app string, row map[string]any) (template.HTML, string) {
+func reportPreview(l, app string, m *Manifest, people bool, row map[string]any) (template.HTML, string) {
 	for _, k := range []string{"content", "image"} {
 		if c, ok := row[k].(map[string]any); ok && str(c["url"]) != "" {
 			u := str(c["url"])
@@ -284,7 +284,7 @@ func reportPreview(l, app string, row map[string]any) (template.HTML, string) {
 		}
 		if typ != "" && sub["id"] != nil && typ != "bio_page" {
 			name := keyLabel(l, typ) + " " + id
-			return template.HTML(`<a href="/apps/` + esc(app) + `/content/` + esc(url.PathEscape(typ)) + `/` + esc(url.PathEscape(id)) + `">` + esc(name) + `</a>`), name
+			return subjectLink(app, m, people, typ, id, name), name
 		}
 		return txt(text), text
 	}

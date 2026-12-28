@@ -94,11 +94,7 @@ func (a *App) contentHub(w http.ResponseWriter, r *http.Request) {
 		if name == "" {
 			name = it.ID
 		}
-		item := ""
-		if it.Preview != "" {
-			item = `<img class="thumb sm" src="` + esc(it.Preview) + `" alt=""> `
-		}
-		item += `<a href="` + esc("/apps/"+ap.Slug+"/content/"+url.PathEscape(it.Type)+"/"+url.PathEscape(it.ID)) + `" title="` + esc(name) + `">` + esc(name) + `</a>`
+		item := it.thumb() + `<a href="` + esc("/apps/"+ap.Slug+"/content/"+url.PathEscape(it.Type)+"/"+url.PathEscape(it.ID)) + `" title="` + esc(name) + `">` + esc(name) + `</a>`
 		where := `<img class="app-mark sm" src="` + esc(appMark(ap.Slug)) + `" alt="" width="18" height="18"> ` + esc(ap.Name) + ` · ` + esc(typeLabel(l, fr.CT.Type, fr.CT))
 		status := stChip(l, it.Status)
 		for _, f := range it.Flags {
@@ -108,7 +104,7 @@ func (a *App) contentHub(w http.ResponseWriter, r *http.Request) {
 		if fr.When.IsZero() {
 			when = txt(dayOf(it.Created))
 		}
-		ur := uiRow{Cells: []uiCell{{template.HTML(item), "cut"}, {template.HTML(where), "small nw"}, {a.ownerCell(r, ap.Slug, it), "nw"}, {template.HTML(status), "nw"}, {when, "small muted nw"}, {visitButtons(l, it.URL), "nw w-visit"}}}
+		ur := uiRow{Cells: []uiCell{{template.HTML(item), "cut"}, {template.HTML(where), "small nw"}, {a.ownerCell(r, ap.Slug, it), "nw"}, {template.HTML(status), "nw"}, {when, "small muted nw"}, {visitButtons(l, it.openURL()), "nw w-visit"}}}
 		if canActIn(s, ap.Slug) {
 			ur.Actions = a.itemActions(l, ap.Slug, it.Type, it.ID, name, i, fr.CT.Actions, it.Status, it.Flags, it.Extra, false)
 			if len(ur.Actions) > 0 {
