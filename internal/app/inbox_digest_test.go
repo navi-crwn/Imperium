@@ -338,7 +338,7 @@ func TestLinkHopDashboardShowsTheGuestDigest(t *testing.T) {
 		}
 	}
 	_, b = get(t, c, srv.URL+"/apps/linkhop/x/guest_digest")
-	for _, want := range []string{"site-00.example", "site-11.example", ">99<", "Guest link digest", "Spike threshold", "<th>Spikes</th>", "<th>Domain</th>"} {
+	for _, want := range []string{"site-00.example", "site-11.example", ">99<", "Guest link digest", "A sudden rise starts at (links)", "<th>Domains with a sudden rise</th>", "<th>Domain</th>"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("extension page lacks %q", want)
 		}

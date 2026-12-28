@@ -242,7 +242,7 @@ func humanBytes(v any) string {
 	return fmt.Sprintf("%.1f %cB", float64(n)/float64(div), "KMGTPE"[exp])
 }
 
-// dayOf keeps the date of an ISO timestamp ("2026-10-28T07:40:00Z" ÔåÆ "2026-10-28").
+// dayOf keeps the date of an ISO timestamp ("2026-10-28T07:40:00Z" gives "2026-10-28").
 func dayOf(v any) string {
 	s := str(v)
 	if len(s) >= 10 && s[4] == '-' && s[7] == '-' {

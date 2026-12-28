@@ -280,7 +280,9 @@ func laravelApp(hub bool) http.Handler {
 		}, 1532)
 	})
 	s("GET /api/hop/content/{type}/{id}", func(w http.ResponseWriter, r *http.Request) {
-		ok(w, map[string]any{"id": r.PathValue("id"), "type": r.PathValue("type"), "title": "/login-bank-verify", "slug": "login-bank-verify", "target_url": "https://bad.example/verify", "owner": map[string]any{"sub": "31", "username": "budi"}, "status": "disabled", "flags": []string{"phishing"}, "clicks": 88})
+		ok(w, map[string]any{"id": r.PathValue("id"), "type": r.PathValue("type"), "title": "/login-bank-verify", "slug": "login-bank-verify", "target_url": "https://bad.example/verify", "owner": map[string]any{"sub": "31", "username": "budi"}, "status": "disabled", "flags": []string{"password", "safety:flagged"}, "clicks": 88,
+			"redirect_type": "302", "tags": []string{"bank", "promo"}, "password": true, "expires_at": "2027-01-31T08:00:00Z", "safety": map[string]any{"status": "flagged", "threat": "SOCIAL_ENGINEERING", "scanned_at": day(1) + "T22:06:00Z"},
+			"findings": []map[string]any{{"kind": "flag", "id": "3", "subject": map[string]any{"type": "link", "id": "1530"}, "score": 80, "action": "disabled", "summary": "phishing words, password field", "status": "open", "created_at": day(1) + "T22:06:00Z"}}})
 	})
 	s("GET /api/hop/reports", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("status") == "closed" {

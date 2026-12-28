@@ -1,7 +1,6 @@
 package app
 
 import (
-	"encoding/json"
 	"fmt"
 	"html/template"
 	"net/http"
@@ -598,26 +597,18 @@ func (a *App) itemDetailPage(r *http.Request, ap *db.App, m *Manifest, typ, id s
 	for _, k := range sortedAnyKeys(it.Extra) {
 		// The menu's actions and the creation time are already on the page, and an empty value says nothing. The
 		// address of the uploader is only here for owners and admins (addresses.go).
-		if k == "actions" || k == "created" || emptyValue(it.Extra[k]) {
+		// NoteHop's features are its flags, which are chips beside the title.
+		if k == "actions" || k == "created" || k == "features" && len(it.Flags) > 0 || emptyValue(it.Extra[k]) {
 			continue
 		}
-		// The content warning is a word of the apps ("adult", "none"), a switch is On or Off.
-		if v, ok := it.Extra[k].(bool); ok {
-			kv = append(kv, uiKV{keyLabel(l, k), txt(tl(l, map[bool]string{true: "settings.on", false: "settings.off"}[v]))})
+		if k == "content_warning" && str(it.Extra[k]) == "none" {
 			continue
 		}
-		if k == "content_warning" {
-			if v := str(it.Extra[k]); v != "none" {
-				kv = append(kv, uiKV{keyLabel(l, k), txt(keyLabel(l, v))})
-			}
+		if k == "album_id" {
+			kv = append(kv, uiKV{keyLabel(l, k), hLink("/apps/"+ap.Slug+"/content/album/"+url.PathEscape(str(it.Extra[k])), str(it.Extra[k]))})
 			continue
 		}
-		// An address in the extra fields (direct_url, …) is a link with Visit and Copy too, not plain text.
-		if v, ok := it.Extra[k].(string); ok && webURL(v) {
-			kv = append(kv, uiKV{keyLabel(l, k), template.HTML(`<a href="`+esc(v)+`" target="_blank" rel="noopener">`+esc(v)+`</a> `) + visitButtons(l, v)})
-			continue
-		}
-		kv = append(kv, uiKV{keyLabel(l, k), txt(jsonCompact(it.Extra[k]))})
+		kv = append(kv, uiKV{keyLabel(l, k), fieldHTML(l, k, it.Extra[k])})
 	}
 	sec := uiSection{KV: kv}
 	if it.Picture() != "" {
@@ -646,14 +637,6 @@ func emptyValue(v any) bool {
 }
 
 func reQuote(s string) string { return "^" + regexp.QuoteMeta(s) + "$" }
-
-func jsonCompact(v any) string {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return ""
-	}
-	return strings.Trim(string(b), `"`)
-}
 
 // suffix is " (12 albums)": the count and its unit in parentheses, or nothing when the count is empty.
 func suffix(l string, v any, unitKey string) string {

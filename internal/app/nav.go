@@ -71,6 +71,12 @@ func keyLabel(l, k string) string {
 			return v
 		}
 	}
+	if same := sameField[k]; same != "" {
+		return tl(l, same)
+	}
+	if v, ok := strings.CutPrefix(k, "safety:"); ok { // LinkHop's flag "safety:pending"
+		return tl(l, "lbl.safety") + ": " + keyLabel(l, v)
+	}
 	return plainWords(k)
 }
 
@@ -386,7 +392,7 @@ func kvRows(l string, data any) []kvRow {
 		case map[string]any, []any:
 			continue
 		}
-		out = append(out, kvRow{Key: k, Value: cell(l, m[k])})
+		out = append(out, kvRow{Key: k, Value: fieldValue(l, k, m[k])})
 	}
 	return out
 }

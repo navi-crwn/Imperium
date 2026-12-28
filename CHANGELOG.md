@@ -19,7 +19,6 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - **Backup, all apps.** The nightly backup now also holds the hub's and BioHop's uploaded files and .env (profile photos, feedback pictures, page pictures, audio, PDFs) and Imperium's database and settings. hop-restore.sh puts them back; older archives without them still restore. Run step 1 of scripts/tahap0-sudo.sh once: it adds the permissions to read these parts, and until then the backup names them as missing. Backups get larger by the size of those uploads.
 - **Backup, server settings.** The archive also holds the parts the nginx sites include, every service and timer of the apps with a note of what was running, the scripts and crontabs that belong to them, and the settings of the off-site copy. A part the server does not have is named.
 - **Backup, Telegram message.** When the nightly backup stops, or finishes with something missing, one message goes to the Telegram chat that Imperium already uses.
-
 - **Activity log, search and pages.** Find a line by who, what, the item or the reason. The HOP ID tab finds the lines about one id. Previous and Next lead through the whole log.
 
 ### Changed
@@ -41,6 +40,9 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - **Database file.** Only the account that runs Imperium can read it; it holds the secrets of all apps. On installs made with install.sh every account on the computer could. Existing files are closed at the next start.
 - **install.sh, run again.** It keeps the hub, port, address, database and language of the Imperium that is there. Without a flag it used to install a second hub and tell it the default port. With --port, --url, --lang, --data or --hub it changes them in .env too, and it does not start an empty database next to the old one.
 - **install.sh and update.sh, special characters.** A secret or path with a quote, a backslash, a dollar sign or an ampersand is written to .env and read back unchanged. It used to come back in another form.
+- **install.sh, a database that is not there.** When .env names a database whose disk is not connected, the script stops and says so. It used to make an empty one in its place.
+- **install.sh, options.** An option without its value, such as --port at the end of the line, is named in the message. The script used to end with an error of the shell.
+- **uninstall.sh without .env.** It takes the program away. It used to end without a word.
 - **Lists on a phone.** The checkbox of a row can be ticked again, so bulk actions work there. The first cell of the row was covering it.
 - **Reports, NoteHop.** Each report names the note and links to it, and the takedown dialog says what is deleted with it. The column was empty before.
 - **update.sh, database not found.** When the folder of the database could not be reached, or IMPERIUM_DB was missing from .env, the script said there was no database yet and went on without a copy. It now says so only when that is certain and stops otherwise. Without IMPERIUM_DB it copies imperium.db, which is what the program uses.
@@ -50,6 +52,7 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - **Keyboard and contrast.** Closing the window of an action puts you back on the Actions menu it came from. Chips and warning numbers have enough contrast in the light theme. A chart is one stop for screen readers, with its values in the table below it.
 - **App settings, Save.** Only the settings you changed are sent, and the activity log says what each one was and what it is now. A page opened earlier used to undo what another admin had changed in the meantime. If somebody changed the same setting, nothing is saved and you see their value.
 - **App settings, explanations.** Names and explanations are in your language for every app. BioHop's settings had no proper name, and the explanations came in English or Indonesian. The owner finds the app's own text under Technical details.
+- **Page of an item, lists under More.** Fields, states and options have a name in your language, such as "Can be opened at most", "Frozen" or "Scheduled". Dates, sizes and lists read like the rest of the page, and an album links to its page. Many of them were English code names with the date or list as raw data.
 - **Previews that cannot be loaded.** A neutral placeholder says so, for example when PixelHop does not hand out the pictures of a suspended account. You used to see the browser's broken picture.
 - **An app's dashboard, open reports.** The list names what was reported and links to it. For PixelHop and NoteHop the links were empty.
 - **Lists on a small laptop.** The name of an item or person stays readable. With long columns next to it, it shrank to two letters. Long user names, column headings and status chips take a second line.

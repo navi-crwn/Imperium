@@ -160,7 +160,8 @@ func pixelDemo() *demoApp {
 	return &demoApp{
 		accounts: []map[string]any{person("26", "rani", "Rani Dewi", 148, 412_000_000), person("31", "budi", "Budi Santoso", 9, 61_000_000), person("40", "sari", "Sari", 31, 88_000_000), person("1", "helena", "Helena", 5, 9_000_000)},
 		items: []map[string]any{
-			{"id": "k3f9a", "type": "image", "title": "sunset.jpg", "owner": map[string]any{"sub": "26", "username": "rani", "name": "Rani Dewi"}, "status": "live", "size": 2_480_000, "views": 310, "created_at": day(0) + "T07:10:00Z", "url": "http://" + *pxAddr + "/i/k3f9a", "preview": "http://" + *pxAddr + "/t/k3f9a", "flags": []string{}, "content_warning": "none"},
+			{"id": "k3f9a", "type": "image", "title": "sunset.jpg", "owner": map[string]any{"sub": "26", "username": "rani", "name": "Rani Dewi"}, "status": "live", "size": 2_480_000, "views": 310, "created_at": day(0) + "T07:10:00Z", "url": "http://" + *pxAddr + "/i/k3f9a", "preview": "http://" + *pxAddr + "/t/k3f9a", "flags": []string{"listed"}, "content_warning": "none",
+				"kind": "image", "mime": "image/jpeg", "width": 4032, "height": 3024, "expires": "2027-01-31T08:00:00Z", "album_id": "a1", "direct_url": "http://" + *pxAddr + "/d/k3f9a.jpg", "content_warning_locked": false},
 			{"id": "p0q2z", "type": "image", "title": "IMG_2231.png", "owner": nil, "preview": "http://" + *pxAddr + "/t/p0q2z", "status": "hidden", "size": 5_100_000, "views": 12, "created_at": day(0) + "T05:42:00Z", "flags": []string{"adult", "nsfw"}, "content_warning": "adult", "warning_reason": "Nudity"},
 			{"id": "m7x1c", "type": "image", "title": "menu.pdf", "owner": map[string]any{"sub": "40", "username": "sari", "name": "Sari"}, "status": "live", "size": 880_000, "views": 1_920, "created_at": day(1) + "T19:00:00Z", "flags": []string{}},
 			{"id": "d4r8t", "type": "image", "title": "clip.mp4", "owner": map[string]any{"sub": "", "username": "", "name": "Studio Kecil"}, "status": "live", "size": 48_000_000, "views": 77, "created_at": day(2) + "T12:00:00Z", "flags": []string{"sensitive"}, "content_warning": "sensitive", "warning_reason": "Surgery footage"},
@@ -176,7 +177,9 @@ func noteDemo() *demoApp {
 	return &demoApp{
 		accounts: []map[string]any{person("26", "26", "rani", "Rani Dewi", 64, 12, true), person("", "local:7", "tukang.spam", "Promo Kilat", 412, 412, false), person("40", "40", "sari", "Sari", 8, 0, true), person("", "local:9", "arsip", "Arsip Desa", 23, 20, false)},
 		items: []map[string]any{
-			{"id": "3120", "type": "note", "title": "(terenkripsi)", "owner": map[string]any{"sub": "26", "id": "26", "username": "rani"}, "status": "encrypted", "size": 2_048, "views": 3, "created_at": day(0) + "T08:00:00Z", "flags": []string{"burn"}, "inbox": true, "watch": true},
+			{"id": "3120", "type": "note", "title": "(terenkripsi)", "owner": map[string]any{"sub": "26", "id": "26", "username": "rani"}, "status": "encrypted", "size": 2_048, "views": 3, "created_at": day(0) + "T08:00:00Z", "flags": []string{"lock_at", "watermark"}, "inbox": true, "watch": true,
+				"encrypted": true, "password": false, "max_views": 5, "expires": "2027-01-31T08:00:00Z", "updated": day(0) + "T08:05:00Z", "last_open": day(0) + "T08:09:00Z",
+				"links": []map[string]any{{"token": "rapat", "mode": "read"}, {"token": "rapat-tim", "mode": "edit"}}, "features": []string{"lock_at", "watermark"}},
 			{"id": "3119", "type": "note", "title": "Daftar belanja", "owner": nil, "status": "public", "size": 512, "views": 41, "created_at": day(0) + "T06:30:00Z", "url": "http://" + *nhAddr + "/n/3119", "flags": []string{}, "inbox": false, "watch": false},
 			{"id": "3118", "type": "note", "title": "Promo pinjaman kilat", "owner": map[string]any{"sub": "", "id": "local:7", "username": "tukang.spam"}, "status": "public", "size": 90_000, "views": 2_310, "created_at": day(1) + "T21:00:00Z", "flags": []string{}, "inbox": false, "watch": false},
 			{"id": "f1", "type": "file", "title": "backup.zip", "owner": nil, "status": "encrypted", "size": 240_000_000, "created_at": day(2) + "T10:00:00Z"},

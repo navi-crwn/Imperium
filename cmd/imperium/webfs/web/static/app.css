@@ -730,5 +730,6 @@ dialog.confirm textarea, dialog.confirm select, dialog.confirm input[type=number
 .menu-item { height:auto; min-height:var(--hop-ctl-h); padding-block:6px; }
 /* A preview that cannot be loaded */
 .thumb, .preview { background:var(--panel2); }
+ul.rows{margin:0;padding:0;list-style:none}ul.rows li+li{margin-top:6px}
 .no-pic, .thumb.sm.no-pic { display:inline-flex; align-items:center; justify-content:center; gap:8px; box-sizing:border-box; border:1px solid var(--line); background:var(--panel2); color:var(--muted); }
 .preview.no-pic { padding:20px 24px; font-size:14px; }

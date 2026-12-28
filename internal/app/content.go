@@ -1044,10 +1044,10 @@ func tables(l string, data any) []table {
 			var r []string
 			if m, ok := it.(map[string]any); ok {
 				for _, c := range cols {
-					r = append(r, cell(l, m[c]))
+					r = append(r, fieldValue(l, c, m[c]))
 				}
 			} else {
-				r = append(r, cell(l, it))
+				r = append(r, fieldValue(l, name, it))
 			}
 			t.Rows = append(t.Rows, r)
 		}
@@ -1074,10 +1074,8 @@ func cell(l string, v any) string {
 	case nil:
 		return ""
 	case string:
-		if len(x) >= 20 && x[4] == '-' && x[10] == 'T' { // an ISO time: a date people read
-			if t := parseWhen(x); !t.IsZero() {
-				return t.UTC().Format("2006-01-02 15:04") + " UTC"
-			}
+		if isoTime(x) { // a date people read
+			return parseWhen(x).UTC().Format("2006-01-02 15:04") + " UTC"
 		}
 		return x
 	case float64:
