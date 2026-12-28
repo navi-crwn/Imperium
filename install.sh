@@ -81,19 +81,21 @@ confirm() {
 proceed() { [ "$YES" = 1 ] && return 0; confirm "$1" n; }
 rand_hex() { if have openssl; then openssl rand -hex "$1"; else LC_ALL=C tr -dc 'a-f0-9' </dev/urandom | head -c $(( $1 * 2 )); fi; }
 
-# set_env FILE KEY VALUE: replace "KEY=" or "#KEY=" in place, or append. A shell, systemd and Docker all read the file,
+# set_env FILE KEY VALUE: replace "KEY=" in place, else "#KEY=", else append. A shell, systemd and Docker all read the file,
 # so anything but plain characters goes in quotes. The new text is made next to FILE and moved over it: FILE is never half written.
 _ENV_TMP=''
 cleanup_env_tmp() { [ -z "$_ENV_TMP" ] || rm -f "$_ENV_TMP"; _ENV_TMP=''; }
 set_env() {
-  local f="$1" k="$2" v="$3"
+  local f="$1" k="$2" v="$3" p
   case "$v" in ''|*[!A-Za-z0-9_./:@%+,=-]*) v="\"$(printf '%s' "$v" | sed 's/[\\"$`]/\\&/g')\"" ;; esac
   if [ -L "$f" ]; then f="$(readlink -f "$f")" || return 1; fi   # the file a link points to, not the link
   _ENV_TMP="$(umask 077; mktemp "$f.XXXXXX")" || return 1
   if [ -f "$f" ]; then cp -p "$f" "$_ENV_TMP" 2>/dev/null || chmod 600 "$_ENV_TMP"; fi   # same owner, group and mode
+  # a line in use comes before one behind a #, which may be a sentence about the setting
+  p="^$k="; grep -q "$p" "$f" 2>/dev/null || p="^#[ \t]*$k="
   # through the environment: awk -v would eat the backslashes
-  { cat "$f" 2>/dev/null || true; } | ENV_K="$k" ENV_V="$v" awk '
-    !d && $0 ~ "^#?[ \t]*" ENVIRON["ENV_K"] "=" { print ENVIRON["ENV_K"] "=" ENVIRON["ENV_V"]; d = 1; next } { print }
+  { cat "$f" 2>/dev/null || true; } | ENV_K="$k" ENV_V="$v" ENV_P="$p" awk '
+    !d && $0 ~ ENVIRON["ENV_P"] { print ENVIRON["ENV_K"] "=" ENVIRON["ENV_V"]; d = 1; next } { print }
     END { if (!d) print ENVIRON["ENV_K"] "=" ENVIRON["ENV_V"] }' >"$_ENV_TMP" || { cleanup_env_tmp; return 1; }
   mv -f "$_ENV_TMP" "$f" || { cleanup_env_tmp; return 1; }
   _ENV_TMP=''

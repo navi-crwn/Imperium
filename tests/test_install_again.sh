@@ -42,6 +42,12 @@ for f in install update uninstall; do
   { echo 'set -eu; set -o pipefail'; sed -n '/^get_env() {/,/^}/p' "$repo/$f.sh"; echo 'X="$(get_env "$1/none" KEY)"; printf "KEY=\"a \\\"b\\\"\"\n" > "$1/some"; X="$X$(get_env "$1/some" NONE)$(get_env "$1/some" KEY)"; echo "[$X]"'; } > "$T/get_env"
   [ "$(bash "$T/get_env" "$T" 2>&1)" = '[a "b"]' ] || fail "$f.sh: get_env without a file, without the key or with quotes"
 done
+# A comment that begins with the name of a setting stays, and the line in use changes. Without one the commented line is used.
+for f in install update uninstall; do
+  { echo 'set -eu; set -o pipefail'; sed -n "/^_ENV_TMP=/p; /^cleanup_env_tmp() /p; /^set_env() {/,/^}/p" "$repo/$f.sh"; echo 'set_env "$1" "$2" "$3"'; } > "$T/set_env"
+  printf '# KEY=off goes without it\nKEY=true\n# OTHER=1\n' > "$T/some"; bash "$T/set_env" "$T/some" KEY false; bash "$T/set_env" "$T/some" OTHER 2; bash "$T/set_env" "$T/some" NEW 'a\b'
+  [ "$(cat "$T/some")" = "$(printf '# KEY=off goes without it\nKEY=false\nOTHER=2\nNEW="a\\\\b"')" ] || { cat "$T/some"; fail "$f.sh: set_env writes over a comment"; }
+done
 # The first install, from a downloaded script into a folder that does not exist yet.
 mkdir -p "$T/git/Imperium/cmd/imperium" "$T/home" "$T/dl"; cp "$repo"/{install,update,uninstall}.sh "$repo/go.mod" "$T/git/Imperium/"; : > "$T/git/Imperium/cmd/imperium/main.go"; cp "$repo/install.sh" "$T/dl/"
 ( cd "$T/git/Imperium" && git init -q -b main && git add . && git -c user.name=t -c user.email=t@example.test commit -qm t && git clone -q --bare . ../Imperium.git )

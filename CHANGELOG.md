@@ -41,6 +41,7 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - **Database file.** Only the account that runs Imperium can read it; it holds the secrets of all apps. On installs made with install.sh every account on the computer could. Existing files are closed at the next start.
 - **install.sh, run again.** It keeps the hub, port, address, database and language of the Imperium that is there. Without a flag it used to install a second hub and tell it the default port. With --port, --url, --lang, --data or --hub it changes them in .env too, and it does not start an empty database next to the old one.
 - **install.sh and update.sh, special characters.** A secret or path with a quote, a backslash, a dollar sign or an ampersand is written to .env and read back unchanged. It used to come back in another form.
+- **install.sh and update.sh, comments in .env.** A comment that begins with the name of a setting stays as it is, and the setting itself is changed. The new value used to go in place of the comment, so the old one stayed in use.
 - **install.sh, a database that is not there.** When .env names a database whose disk is not connected, the script stops and says so. It used to make an empty one in its place.
 - **install.sh, options.** An option without its value, such as --port at the end of the line, is named in the message. The script used to end with an error of the shell.
 - **uninstall.sh without .env.** It takes the program away. It used to end without a word.
