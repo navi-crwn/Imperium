@@ -43,6 +43,8 @@ All notable changes to Imperium are listed here. The format follows [Keep a Chan
 - **Reports, NoteHop.** Each report names the note and links to it, and the takedown dialog says what is deleted with it. The column was empty before.
 - **update.sh, database not found.** When the folder of the database could not be reached, or IMPERIUM_DB was missing from .env, the script said there was no database yet and went on without a copy. It now says so only when that is certain and stops otherwise. Without IMPERIUM_DB it copies imperium.db, which is what the program uses.
 - **uninstall.sh --purge.** Without IMPERIUM_DB in .env it left the database behind. It now deletes imperium.db, and names the path when the database is not found there.
+- **People, roles.** The last role of a person can be taken away. With no role ticked HOP ID refused the change.
+- **App pages, unexpected answers.** When an app answers in a form Imperium does not know, the page still opens. If a page cannot be made at all, you see a message with the menu around it, where there used to be only the words "internal error".
 - **Feedback, pages.** Previous goes back one page from any page, and the page number stays right. From the third page on it used to jump to the first.
 - **Sign-in after the session has ended.** Saving a form after the session had ended led to an error page once you had signed in. You now return to the page with the form and are told that nothing was sent.
 - **Telegram, an app that is already down.** An app that was down before Imperium started, for example after the server was restarted, was never reported. It is now reported after the second failed check, and once only.

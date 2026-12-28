@@ -90,7 +90,8 @@ func (a *App) funcs(l string) template.FuncMap {
 		"since":       func(t time.Time) string { return since(l, t) },
 		"date":        func(t time.Time) string { return t.Local().Format("2006-01-02 15:04") },
 		"datez":       func(t time.Time) template.HTML { return dateWithZone(l, t) },
-		"datesz":      func(v string) template.HTML { return datesz(l, v) },
+		"datesz":      func(v any) template.HTML { return datesz(l, str(v)) },
+		"obj":         func(v any) map[string]any { m, _ := v.(map[string]any); return m },
 		"label":       func(k any) string { return keyLabel(l, str(k)) },
 		"tabsMain":    func(it []navItem) []navItem { m, _ := splitTabs(it); return m },
 		"tabsMore":    func(it []navItem) []navItem { _, m := splitTabs(it); return m },
@@ -247,7 +248,7 @@ func (a *App) Handler() http.Handler {
 	cop := http.NewCrossOriginProtection()
 	cop.AddInsecureBypassPattern("POST /hop/notify") // server to server; the HMAC is the authentication
 	var h http.Handler = m
-	h = cop.Handler(h)
+	h = a.recoverer(cop.Handler(h)) // inside withSession, so the error page has the menu
 	h = a.withSession(h)
 	h = a.securityHeaders(h)
 	h = a.withIP(h)
@@ -322,7 +323,7 @@ func (a *App) recoverer(next http.Handler) http.Handler {
 		defer func() {
 			if e := recover(); e != nil {
 				log.Printf("panic %s %s: %v", r.Method, r.URL.Path, e)
-				http.Error(w, "internal error", 500)
+				a.brokenPage(w, r)
 			}
 		}()
 		next.ServeHTTP(w, r)
@@ -532,7 +533,11 @@ func (a *App) renderStatus(w http.ResponseWriter, r *http.Request, status int, n
 	var buf bytes.Buffer
 	if err := a.tpls[a.langOf(r)].ExecuteTemplate(&buf, name, p); err != nil {
 		log.Printf("render %s: %v", name, err)
-		http.Error(w, "internal error", http.StatusInternalServerError)
+		if name == "error.html" {
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		a.brokenPage(w, r)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -540,6 +545,15 @@ func (a *App) renderStatus(w http.ResponseWriter, r *http.Request, status int, n
 		w.WriteHeader(status)
 	}
 	_, _ = buf.WriteTo(w)
+}
+
+// brokenPage tells that a page could not be made, inside the normal page so the menu stays usable.
+func (a *App) brokenPage(w http.ResponseWriter, r *http.Request) {
+	retry := ""
+	if r.Method == http.MethodGet {
+		retry = r.URL.RequestURI()
+	}
+	a.renderStatus(w, r, http.StatusInternalServerError, "error.html", a.Tr(r, "err.page"), map[string]any{"Err": a.Tr(r, "err.page_why"), "Back": "/", "Retry": retry})
 }
 
 func (a *App) flash(w http.ResponseWriter, msg string) {

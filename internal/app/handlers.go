@@ -440,7 +440,8 @@ func (a *App) userAction(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/users/"+url.PathEscape(id), http.StatusFound)
 			return
 		}
-		params["roles"] = r.Form["roles"]
+		// Nothing ticked takes the last role away. That must go out as an empty list: HOP ID refuses null.
+		params["roles"] = append([]string{}, r.Form["roles"]...)
 	case "delete":
 		params["confirm"] = strings.TrimSpace(r.FormValue("confirm"))
 	}
