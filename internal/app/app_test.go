@@ -392,19 +392,34 @@ func newApp(t *testing.T, hop *fakeHop) (*App, *httptest.Server) {
 	}
 	srv := httptest.NewServer(a.Handler())
 	a.cfg.BaseURL = srv.URL
+	testApps.Store(srv.URL, a)
+	t.Cleanup(func() { testApps.Delete(srv.URL) })
 	return a, srv
 }
+
+// testApps is the app behind a test server's address.
+var testApps sync.Map
 
 func client(t *testing.T) *http.Client {
 	jar, _ := cookiejar.New(nil)
 	return &http.Client{Jar: jar}
 }
 
+// login signs in and waits for the copy of HOP ID's app list, which a sign-in makes in the background: a page asked for
+// right after it found no apps on a busy machine.
 func login(t *testing.T, c *http.Client, srv *httptest.Server) *http.Response {
 	t.Helper()
 	res, err := c.Get(srv.URL + "/auth/sso?next=/users")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if a, ok := testApps.Load(srv.URL); ok {
+		done := make(chan struct{})
+		go func() { a.(*App).syncs.Wait(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second): // a test in which HOP ID never answers
+		}
 	}
 	return res
 }

@@ -55,4 +55,4 @@ Memori (perlu accessor): liveHub rooms/peers, nearbyHub, limiter buckets, dayQuo
 
 ## Ide belum dibangun (docs)
 
-Kuota catatan per IP, recovery code, rate limit konfigurabel, lepas hold lewat admin, index profil hanya akun terverifikasi, watch via Telegram/email, X-Robots-Tag. **Tidak ada dokumen yang menyebut admin dashboard, antrean laporan, manajemen user, atau ban list: semuanya baru.** Aturan CLAUDE.md: panel hanya boleh membaca isi catatan publik.
+Kuota catatan per IP, recovery code, rate limit konfigurabel, lepas hold lewat admin, index profil hanya akun terverifikasi, watch via Telegram/email, X-Robots-Tag. **Tidak ada dokumen yang menyebut admin dashboard, antrean laporan, manajemen user, atau ban list: semuanya baru.** Aturan di repo NoteHop: panel hanya boleh membaca isi catatan publik.

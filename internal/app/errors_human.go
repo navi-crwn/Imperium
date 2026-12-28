@@ -135,6 +135,11 @@ func (a *App) failPage(w http.ResponseWriter, r *http.Request, status int, title
 	a.renderStatus(w, r, status, "error.html", title, map[string]any{"Err": msg, "Tech": tech, "Back": back, "Retry": retry})
 }
 
+// noSuchPage answers an address Imperium does not have, also a mistyped one and one that only takes a form.
+func (a *App) noSuchPage(w http.ResponseWriter, r *http.Request) {
+	a.failPage(w, r, http.StatusNotFound, a.Tr(r, "err.h.title"), a.Tr(r, "err.h.no_address"), "", "/")
+}
+
 // healthLine is the one line a tile or a card says about an app: "Working", "Under maintenance",
 // "Offline since 01:30", "Not checked yet". The latency and the raw error go into the tooltip (healthTip).
 func healthLine(l string, h Health) string {

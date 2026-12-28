@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -185,6 +186,40 @@ type queueRow struct {
 	When time.Time
 }
 
+// queueStep is how many reports one page of the queue shows. Every report brings the dialogs of its actions, about 5 KB.
+const queueStep = 50
+
+// cutPage keeps the reports of the page in ?page= (the last one when it is past the end) and sets the page links.
+func (p *listPage) cutPage(rows []queueRow, q url.Values) []queueRow {
+	last := (len(rows)-1)/queueStep + 1
+	if len(rows) <= queueStep {
+		return rows
+	}
+	n, _ := strconv.Atoi(q.Get("page"))
+	n = min(max(n, 1), last)
+	link := func(n int) string {
+		v := url.Values{}
+		if app := q.Get("app"); app != "" {
+			v.Set("app", app)
+		}
+		if n > 1 {
+			v.Set("page", strconv.Itoa(n))
+		}
+		if len(v) == 0 {
+			return p.Path
+		}
+		return p.Path + "?" + v.Encode()
+	}
+	p.PageNo = n
+	if n > 1 {
+		p.First, p.Prev = link(1), link(n-1)
+	}
+	if n < last {
+		p.Next = link(n + 1)
+	}
+	return rows[(n-1)*queueStep : min(n*queueStep, len(rows))]
+}
+
 // GET /reports: every open report of every app the reader may see, newest first, with the subject as a link or a
 // picture, and the app's own actions (Keep it, Hide, Delete ...) each in one dialog.
 func (a *App) reportsQueue(w http.ResponseWriter, r *http.Request) {
@@ -201,6 +236,10 @@ func (a *App) reportsQueue(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	p.Cols = []uiCol{{Label: tl(l, "col.subject")}, {Label: tl(l, "col.summary")}, {Label: tl(l, "col.kind")}, {Label: tl(l, "col.when")}}
+	if len(rows) > 0 {
+		p.Count = humanIntL(l, int64(len(rows)))
+	}
+	rows = p.cutPage(rows, r.URL.Query())
 	for i, q := range rows {
 		row, ap, m := q.Row, q.App.App, q.App.M
 		id, ks := str(row["id"]), str(row["kind"])
@@ -225,9 +264,6 @@ func (a *App) reportsQueue(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		p.Rows = append(p.Rows, ur)
-	}
-	if len(rows) > 0 {
-		p.Count = humanIntL(l, int64(len(rows)))
 	}
 	if len(cut) > 0 {
 		p.Count += "+"

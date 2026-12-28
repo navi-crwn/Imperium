@@ -38,6 +38,7 @@ type App struct {
 	mu      sync.Mutex
 	health  map[string]Health // last health per app slug
 	start   time.Time
+	syncs   sync.WaitGroup // the registry refresh that a sign-in starts; the tests wait for it
 
 	manifests manifestCache
 	inbox     *notifyInbox
@@ -240,11 +241,13 @@ func (a *App) Handler() http.Handler {
 	m.HandleFunc("GET /apps/{app}/x/{ext}", a.member(a.extension))
 	m.HandleFunc("POST /apps/{app}/x/{ext}/actions", a.member(a.extensionAction))
 	m.HandleFunc("POST /hop/notify", a.hopNotify) // signed by the sending app, not a browser session
+	m.HandleFunc("/hop/notify", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusMethodNotAllowed) })
 	m.HandleFunc("GET /notifications", a.member(a.notifications))
 	m.HandleFunc("GET /notifications/{id}", a.member(a.notification))
 	m.HandleFunc("POST /notifications/{id}/actions", a.member(a.notificationAction))
 	m.HandleFunc("GET /audit", a.member(a.audit))
 	m.HandleFunc("GET /me", a.member(a.me))
+	m.HandleFunc("/", a.noSuchPage)
 
 	cop := http.NewCrossOriginProtection()
 	cop.AddInsecureBypassPattern("POST /hop/notify") // server to server; the HMAC is the authentication

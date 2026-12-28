@@ -1,6 +1,8 @@
-{{template "head" .}}{{template "top" .}}
+{{template "head" .}}{{if .Session}}{{template "top" .}}
 <div class="page-head"><h1>{{.Title}}</h1></div>
-<div class="note err" role="alert"><p>{{.Data.Err}}</p></div>
+{{else}}<main class="login-wrap"><div class="login"><img class="login-logo" src="/static/imperium.svg" alt=""><span class="brand brand-xl">IMPERIUM</span>
+<div class="card login-card"><h1>{{.Title}}</h1>
+{{end}}<div class="note err" role="alert"><p>{{.Data.Err}}</p></div>
 {{with .Data.Tech}}<details class="tech mt14"><summary>{{t "err.tech"}}</summary><pre class="mono">{{.}}</pre></details>{{end}}
 <p class="row mt14">{{with .Data.Retry}}<a class="btn primary" href="{{.}}">{{t "appinfo.retry"}}</a> {{end}}<a class="btn" href="{{.Data.Back}}">← {{t "back"}}</a></p>
-{{template "foot" .}}
+{{if .Session}}{{template "foot" .}}{{else}}</div></div></main></body></html>{{end}}

@@ -22,6 +22,7 @@ warn() { printf ' %s!%s %s\n' "$Y" "$Z" "$*" >&2; }
 bad()  { printf ' %s✗%s %s\n' "$R" "$Z" "$*" >&2; }
 die()  { bad "$*"; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
+q()    { printf '%q' "$1"; }   # a path or address inside a command that is printed to be copied
 # PHP_BIN: the PHP that runs the hub's artisan, chosen as the hub installer does: PHP_BIN from the
 # environment, else php8.3 when it is installed, else php.
 if [ -z "${PHP_BIN:-}" ]; then if have php8.3; then PHP_BIN=php8.3; else PHP_BIN=php; fi; fi
@@ -79,7 +80,7 @@ confirm() {
 }
 # proceed "Question": like confirm (default no), but --yes means yes. For steps the person asked for by name.
 proceed() { [ "$YES" = 1 ] && return 0; confirm "$1" n; }
-rand_hex() { if have openssl; then openssl rand -hex "$1"; else LC_ALL=C tr -dc 'a-f0-9' </dev/urandom | head -c $(( $1 * 2 )); fi; }
+rand_hex() { if have openssl; then openssl rand -hex "$1"; else od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n'; fi; }
 
 # set_env FILE KEY VALUE: replace "KEY=" in place, else "#KEY=", else append. A shell, systemd and Docker all read the file,
 # so anything but plain characters goes in quotes. The new text is made next to FILE and moved over it: FILE is never half written.
@@ -104,18 +105,28 @@ set_env() {
 # "pipefail" that would end the script without a word.
 get_env() {
   [ -f "$1" ] || return 0
-  sed -n "s/^$2=//p" "$1" 2>/dev/null | head -1 | sed -e '/^"/!b' -e 's/^"//; s/"$//; s/\\\(["$`\\]\)/\1/g'
+  sed -n "s/^$2=//p" "$1" 2>/dev/null | sed -e '1!d; /^"/!b' -e 's/^"//; s/"$//; s/\\\(["$`\\]\)/\1/g'
 }
 
+# Knock first: lsof does not show a port that a program of another user (Docker) has. In a pipe every reader reads to the
+# end: "grep -q" or "head" that stops early makes the writer fail, and with "pipefail" the whole line.
 port_free() {
+  (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null && return 1
   if have lsof; then ! lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
-  elif have ss; then ! ss -ltn "sport = :$1" 2>/dev/null | grep -q LISTEN
-  else ! (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; fi
+  elif have ss; then ! ss -ltn "sport = :$1" 2>/dev/null | grep LISTEN >/dev/null; fi
 }
 free_port() { local p="$1"; while ! port_free "$p"; do p=$((p + 1)); done; echo "$p"; }
 disk_free_mb() { df -Pm "${1:-.}" 2>/dev/null | awk 'NR==2{print $4}'; }
-version_ge() { [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -1)" = "$2" ]; }  # version_ge HAVE NEED
+version_ge() { [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | sed -n 1p)" = "$2" ]; }  # version_ge HAVE NEED
 open_url() { if have open; then open "$1" >/dev/null 2>&1 || true; elif have xdg-open; then xdg-open "$1" >/dev/null 2>&1 || true; else say "   $1"; fi; }
+
+# old_version ADDR: the version of the Imperium that answers there, nothing when none does. ADDR is IMPERIUM_ADDR.
+answer_at() { case "${1%:*}" in ''|0.0.0.0|'[::]') echo "127.0.0.1:${1##*:}" ;; *) echo "$1" ;; esac; }
+old_version() {
+  local a; have curl || return 0
+  a="$(curl -fsS -m 3 "http://$(answer_at "$1")/healthz" 2>/dev/null)" || return 0
+  case "$a" in *'"app":"imperium"'*'"version":"'*) a="${a#*\"version\":\"}"; printf '%s' "${a%%\"*}" ;; esac
+}
 
 # After a good install: one question, never silent, never repeated, nothing sent anywhere.
 star_prompt() {
@@ -220,7 +231,7 @@ find_db() {
   local mnt; DB_UNSURE=0
   FOUND_DB="$(get_env "$1/.env" IMPERIUM_DB)"; FOUND_DB="${FOUND_DB:-imperium.db}"   # the program's own default
   case "$FOUND_DB" in /data/*)
-    mnt="$(sed -n 's#.*"\(.*\):/data".*#\1#p' "$1/compose.local.yml" 2>/dev/null | head -1)" || mnt=""
+    mnt="$(sed -n 's#.*"\(.*\):/data".*#\1#p' "$1/compose.local.yml" 2>/dev/null | sed -n 1p)" || mnt=""
     if [ -n "$mnt" ]; then FOUND_DB="$mnt/${FOUND_DB#/data/}"; else DB_UNSURE=1; fi ;;
   esac
   case "$FOUND_DB" in /*) ;; *) FOUND_DB="$1/${FOUND_DB#./}" ;; esac

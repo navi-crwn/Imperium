@@ -78,6 +78,11 @@ func (m *Manifest) ReportActions(kind any) []string {
 	return []string{"dismiss", "resolve"}
 }
 
+// takesReportAction is for one row: its buttons, and the Undo that opens a closed report again.
+func (m *Manifest) takesReportAction(kind, action string) bool {
+	return contains(m.ReportActions(kind), action) || (action == "reopen" && reportReopen(m, kind, "close"))
+}
+
 // maxBulk bounds one bulk request, so a mis-click cannot walk thousands of rows.
 const maxBulk = 200
 
@@ -506,6 +511,11 @@ func (a *App) reportAction(w http.ResponseWriter, r *http.Request) {
 	}
 	if !canActIn(s, ap.Slug) || action == "" {
 		a.flashError(w, a.Tr(r, "err.forbidden"))
+		http.Redirect(w, r, back, http.StatusFound)
+		return
+	}
+	if !m.takesReportAction(kind, action) {
+		a.flashError(w, fmt.Sprintf(a.Tr(r, "act.unknown"), ap.Name))
 		http.Redirect(w, r, back, http.StatusFound)
 		return
 	}

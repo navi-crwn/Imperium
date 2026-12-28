@@ -105,7 +105,7 @@ func (a *App) ssoCallback(w http.ResponseWriter, r *http.Request) {
 	a.db.AddAudit(r.Context(), &db.Audit{ActorSub: t.Sub, ActorName: t.Username, IP: clientIP(r), Action: "login", OK: true})
 	a.notify(fmt.Sprintf(a.T("tg.login"), t.Username, clientIP(r)))
 	// A fresh sign-in is a good moment to refresh the registry.
-	go a.syncApps(context.Background(), s)
+	a.syncs.Go(func() { _ = a.syncApps(context.Background(), s) })
 	http.Redirect(w, r, safeNext(next), http.StatusFound)
 }
 
